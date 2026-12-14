@@ -39,7 +39,7 @@ import RNRestart from 'react-native-restart';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { onSessionLost, signOut } from '@/api/auth';
+import { onSessionLost, SessionCheckUnreachableError, signOut } from '@/api/auth';
 import { isLectureVisibleToViewer } from '@/api/lectures';
 import { getResumeTarget } from '@/api/progress';
 import { useCurrentUserId } from '@/hooks/useCurrentUserId';
@@ -270,13 +270,14 @@ function SessionGate({
   // session so the app converges without needing a force-restart.
   const ensureFailed = ensure.isError;
   const ensureMutate = ensure.mutate; // stable identity — the effect must not churn per render
+  // Armed even while a user is shown: when the device's account could not be
+  // checked (SessionCheckUnreachableError) the account stays on screen and this
+  // retry finishes the check. ensureSession never mints an anon session over a
+  // real one — it returns any session already on the device first (a sign-in
+  // or register completed on the (auth) screens wins).
   useEffect(() => {
-    if (Platform.OS === 'web' || user || !ensureFailed) return;
+    if (Platform.OS === 'web' || !ensureFailed) return;
     const retry = () => {
-      // Re-check against the live cache, not this effect's captured `user`: a
-      // sign-in/register completed on the (auth) screens while this listener
-      // was armed must win — never mint an anon session over a real one.
-      if (queryClient.getQueryData(queryKeys.currentUser)) return;
       ensureMutate(undefined, {
         onSuccess: () => void queryClient.invalidateQueries(),
       });
@@ -293,7 +294,7 @@ function SessionGate({
       offReconnect();
       appStateSub.remove();
     };
-  }, [user, ensureFailed, ensureMutate]);
+  }, [ensureFailed, ensureMutate]);
 
   // Mid-session loss: supabase-js dropped the session on its own (a failed
   // token refresh) while the cached user still says "signed in" — see
@@ -304,7 +305,13 @@ function SessionGate({
     return onSessionLost(() => {
       ensureMutate(undefined, {
         onSuccess: () => void queryClient.invalidateQueries(),
-        onError: () => queryClient.setQueryData(queryKeys.currentUser, null),
+        // Unreachable server: keep showing the account (it was not rejected);
+        // the retry effect above finishes the check once the network is back.
+        onError: (e) => {
+          if (!(e instanceof SessionCheckUnreachableError)) {
+            queryClient.setQueryData(queryKeys.currentUser, null);
+          }
+        },
       });
     });
   }, [ensureMutate]);

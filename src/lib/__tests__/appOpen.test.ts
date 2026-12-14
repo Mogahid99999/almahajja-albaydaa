@@ -65,9 +65,12 @@ describe('decideAppOpenEffects (pure)', () => {
     expect(decideAppOpenEffects(r, view({ cachedScheduleVersion: null })).refetchSchedule).toBe(false);
   });
 
-  test('banned or deleted account → sign out and nothing else (was the GoTrue /user check)', () => {
+  test('banned account → sign out and nothing else (was the GoTrue /user check)', () => {
     expect(decideAppOpenEffects(result({ banned: true }), view()).signOut).toBe(true);
-    expect(decideAppOpenEffects(parseAppOpen({ user_exists: false })!, view()).signOut).toBe(true);
+  });
+
+  test('the 2026-12-14 regression: user_exists false (call sent without the user token) never signs out', () => {
+    expect(decideAppOpenEffects(parseAppOpen({ user_exists: false })!, view()).signOut).toBe(false);
   });
 
   test('a newer inbox item → refetch the inbox', () => {
