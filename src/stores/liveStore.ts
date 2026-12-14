@@ -441,6 +441,9 @@ function makeSink(gen: number): LiveSink {
       if (e.type === "rejected") notify("rejected");
       else if (e.type === "mutedByModerator") notify("muted");
       else if (e.type === "publishRevoked") setForegroundMic(false);
+      // A muted mic is published ahead of a tap (instant open): Android 14
+      // needs the service's microphone type for it to capture in the background.
+      else if (e.type === "micReady") setForegroundMic(true);
       else if (e.type === "comments") emitComments(e.msg);
       else if (e.type === "reaction") {
         if (acceptReaction(lastReactionBy, e.identity, Date.now())) {
