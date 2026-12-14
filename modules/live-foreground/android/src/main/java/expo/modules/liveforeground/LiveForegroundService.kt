@@ -52,7 +52,14 @@ class LiveForegroundService : Service() {
       if (withMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
       }
-      startForeground(NOTIFICATION_ID, notification, type)
+      try {
+        startForeground(NOTIFICATION_ID, notification, type)
+      } catch (e: Exception) {
+        // Android 14 refuses the microphone type from the background (mic prepared
+        // while the app was not visible): keep the live playing, without the mic type.
+        if (type == ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) throw e
+        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+      }
     } else {
       startForeground(NOTIFICATION_ID, notification)
     }
