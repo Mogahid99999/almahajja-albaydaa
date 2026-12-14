@@ -29,6 +29,7 @@ import {
   useSetQuizAvailability,
   useSetQuizStatus,
 } from '@/hooks/useQuizzes';
+import { useSetQuizHomePinned } from '@/hooks/useHomeQuizzes';
 import { QUIZ_AVAILABILITY_META } from '@/components/quiz/quizAvailability';
 import { arNum, arQuestionCount } from '@/lib/format';
 
@@ -48,6 +49,24 @@ function StatusPill({ status }: { status: 'draft' | 'published' }) {
     >
       <Txt size={11} weight="semibold" color={published ? colors.stateSuccess : colors.textMuted}>
         {published ? 'منشور' : 'مسودة'}
+      </Txt>
+    </View>
+  );
+}
+
+/** 0185: this quiz is pinned on Home as a card. */
+function HomePill() {
+  return (
+    <View
+      style={{
+        backgroundColor: 'rgba(31,74,66,0.09)',
+        borderRadius: radius.pill,
+        paddingHorizontal: 10,
+        paddingVertical: 3,
+      }}
+    >
+      <Txt size={11} weight="semibold" color={colors.primaryTeal}>
+        في الرئيسية
       </Txt>
     </View>
   );
@@ -75,11 +94,14 @@ function QuizRow({
   quiz,
   onTogglePublish,
   onToggleAvailability,
+  onToggleHome,
   onDelete,
 }: {
   quiz: AdminQuizRow;
   onTogglePublish: () => void;
   onToggleAvailability: () => void;
+  /** 0185: pin / unpin on Home. */
+  onToggleHome: () => void;
   onDelete: () => void;
 }) {
   const router = useRouter();
@@ -107,6 +129,7 @@ function QuizRow({
           </Txt>
           <StatusPill status={quiz.status} />
           <AvailabilityPill quiz={quiz} />
+          {quiz.homePinned ? <HomePill /> : null}
         </View>
         <Txt size={11.5} color={colors.textMuted} tabular>
           {`${arQuestionCount(quiz.questionCount)} · درجة النجاح: ${arNum(quiz.passScore)}`}
@@ -127,6 +150,13 @@ function QuizRow({
             />
           </Pressable>
         ) : null}
+        <Pressable
+          onPress={onToggleHome}
+          accessibilityLabel={quiz.homePinned ? 'إلغاء التثبيت من الرئيسية' : 'تثبيت في الرئيسية'}
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.6 }]}
+        >
+          <Feather name="home" size={15} color={quiz.homePinned ? colors.primaryTeal : colors.textGhost} />
+        </Pressable>
         <Pressable
           onPress={onTogglePublish}
           accessibilityLabel={quiz.status === 'published' ? 'إلغاء النشر' : 'نشر'}
@@ -176,6 +206,7 @@ export default function AdminQuizzesScreen() {
   const deleteQuiz = useDeleteQuiz();
   const setStatus = useSetQuizStatus();
   const setAvailability = useSetQuizAvailability();
+  const setHomePinned = useSetQuizHomePinned();
   const [pendingDelete, setPendingDelete] = useState<AdminQuizRow | null>(null);
   // Publishing fans out a real push notification to every opted-in student
   // (0018_quiz_publish_notify.sql) — confirm before that transition, same as
@@ -240,6 +271,7 @@ export default function AdminQuizzesScreen() {
                 quiz={quiz}
                 onTogglePublish={() => handleTogglePublish(quiz)}
                 onToggleAvailability={() => handleToggleAvailability(quiz)}
+                onToggleHome={() => setHomePinned.mutate({ quizId: quiz.id, pinned: !quiz.homePinned })}
                 onDelete={() => setPendingDelete(quiz)}
               />
             </React.Fragment>

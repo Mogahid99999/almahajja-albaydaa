@@ -72,6 +72,8 @@ export const queryKeys = {
   quizAttempt: (attemptId: string) => ['quizzes', 'attempt', attemptId] as const,
   quizResult: (attemptId: string) => ['quizzes', 'result', attemptId] as const,
   myQuizStats: ['quizzes', 'myStats'] as const,
+  /** 0185: quizzes pinned on Home. */
+  homeQuizzes: ['quizzes', 'home'] as const,
   adminQuizzes: ['admin', 'quizzes'] as const,
   adminQuiz: (quizId: string) => ['admin', 'quiz', quizId] as const,
   adminQuizResults: (quizId: string) => ['admin', 'quizResults', quizId] as const,

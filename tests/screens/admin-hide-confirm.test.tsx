@@ -23,6 +23,9 @@ jest.mock('@/components/admin/TreePicker', () => ({ TreePicker: () => null }));
 const mockSetQuizStatus = { mutate: jest.fn(), isPending: false };
 const mockSetAvailability = { mutate: jest.fn(), isPending: false };
 let mockQuizzes: AdminQuizRow[] = [];
+jest.mock('@/hooks/useHomeQuizzes', () => ({
+  useSetQuizHomePinned: () => ({ mutate: jest.fn(), isPending: false }),
+}));
 jest.mock('@/hooks/useQuizzes', () => ({
   useAdminQuizzes: () => ({ data: mockQuizzes, isLoading: false }),
   usePendingGradings: () => ({ data: [] }),

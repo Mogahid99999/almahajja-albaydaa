@@ -722,6 +722,8 @@ export type AdminQuizRow = {
   availability: QuizAvailability;
   availableFrom: string | null;
   availableUntil: string | null;
+  /** 0185: pinned on Home as a card. */
+  homePinned: boolean;
 };
 
 /** Full quiz as loaded into the admin editor (includes the answer key). */

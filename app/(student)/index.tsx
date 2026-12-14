@@ -26,6 +26,7 @@ import { LiveUpcomingCard } from '@/components/live/LiveUpcomingCard';
 import { useLiveHomeSlot } from '@/components/live/useLiveHomeSlot';
 import { SupportContactLink } from '@/components/SupportContactLink';
 import { ScheduleTodayCard } from '@/components/home/ScheduleTodayCard';
+import { HomeQuizCard } from '@/components/home/HomeQuizCard';
 
 /**
  * Home — student landing screen.
@@ -104,6 +105,9 @@ export default function HomeScreen() {
             <ContinueCard continueListening={data.continueListening} />
           </View>
         ) : null}
+
+        {/* اختبار — quizzes the admin pinned on Home (0185); hides itself when none */}
+        <HomeQuizCard containerStyle={{ paddingHorizontal: spacing.screenH, marginBottom: 28 }} />
 
         {/* دروس اليوم — the weekly schedule (0158); hides itself when empty */}
         <ScheduleTodayCard
