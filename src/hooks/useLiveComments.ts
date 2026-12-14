@@ -228,7 +228,7 @@ export function usePinLiveComment(sessionId: string | null | undefined) {
 export function usePostLiveComment(sessionId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { kind: LiveCommentKind; text: string; anonymous: boolean }) =>
+    mutationFn: (v: { kind: LiveCommentKind; text: string; anonymous: boolean; parentId?: string }) =>
       postLiveComment({ sessionId: sessionId as string, ...v }),
     networkMode: 'always',
     onSuccess: (c) => {

@@ -74,7 +74,9 @@
 // LiveKit data topic "comments" (RELIABLE, UTF-8 JSON); a failed broadcast never
 // fails the request (the DB row is the truth, clients refetch on join).
 //   comment             { sessionId, kind: 'comment'|'question', text,
-//                       anonymous: boolean } → { ok, status, comment: <public +
+//                       anonymous: boolean, parentId?: uuid (0184: a reply,
+//                       stored under the top comment; a parent of another
+//                       session / deleted → 409 invalid_target) } → { ok, status, comment: <public +
 //                       mine:true> }; broadcast {t:'add', c:<public>}. A
 //                       registered participant of a LIVE session: 403
 //                       guest_cannot_comment · 409 not_live (green too) · 409
@@ -714,6 +716,8 @@ async function handleComment(authHeader: string, bearer: string, body: unknown):
         p_kind: r.kind,
         p_body: r.text,
         p_anonymous: r.anonymous,
+        // 0184: only sent for a reply, so this also runs on a DB without 0184.
+        ...(r.parentId ? { p_parent: r.parentId } : {}),
       });
       if (error) return failCommentRpc(error.message);
       const c = toPublicComment(data);

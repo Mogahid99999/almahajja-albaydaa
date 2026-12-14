@@ -162,3 +162,15 @@ describe('owner 2026-11-23: the «n new» count for everyone, from the room mess
     expect(applyArrival(ids, { t: 'pin', c: null })).toBe(ids);
   });
 });
+
+describe('0184 replies', () => {
+  test('deleting a comment removes its replies too', () => {
+    const list = [c('a', T1), c('r1', T2, { parent: 'a' }), c('b', T3)];
+    expect(applyCommentsMessage(list, { t: 'del', id: 'a' }).map((x) => x.id)).toEqual(['b']);
+  });
+
+  test('deleting a reply leaves its comment', () => {
+    const list = [c('a', T1), c('r1', T2, { parent: 'a' })];
+    expect(applyCommentsMessage(list, { t: 'del', id: 'r1' }).map((x) => x.id)).toEqual(['a']);
+  });
+});

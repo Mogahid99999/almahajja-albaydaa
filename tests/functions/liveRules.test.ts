@@ -1120,3 +1120,40 @@ describe('comments 0183: a moderator pins one comment', () => {
     expect(commentsMessage({ t: 'pin', c })).not.toContain('user_id');
   });
 });
+
+describe('comments 0184: replies', () => {
+  const S = '11111111-1111-4111-8111-111111111111';
+  const P = '33333333-3333-4333-8333-333333333333';
+  const row = {
+    id: '22222222-2222-4222-8222-222222222222',
+    kind: 'comment',
+    text: 'رد',
+    name: 'أحمد',
+    gender: 'm',
+    answered: false,
+    edited: false,
+    at: '2026-12-14T18:00:00.000Z',
+  };
+
+  test('parse: a comment may carry parentId (uuid); anything else is bad_request', () => {
+    expect(
+      parseLiveCommentRequest({ action: 'comment', sessionId: S, kind: 'comment', text: 'رد', anonymous: false, parentId: P }),
+    ).toEqual({ ok: true, value: { action: 'comment', sessionId: S, kind: 'comment', text: 'رد', anonymous: false, parentId: P } });
+    expect(
+      parseLiveCommentRequest({ action: 'comment', sessionId: S, kind: 'comment', text: 'رد', anonymous: false, parentId: 'x' }),
+    ).toEqual({ ok: false, error: 'invalid parentId' });
+    expect(
+      parseLiveCommentRequest({ action: 'comment', sessionId: S, kind: 'comment', text: 'x', anonymous: false, parentId: null }),
+    ).toEqual({ ok: true, value: { action: 'comment', sessionId: S, kind: 'comment', text: 'x', anonymous: false } });
+  });
+
+  test('public shape keeps `parent` for a reply, and a top comment has none', () => {
+    expect(toPublicComment({ ...row, parent: P })?.parent).toBe(P);
+    expect(toPublicComment({ ...row, parent: null })).not.toHaveProperty('parent');
+    expect(toPublicComment({ ...row, parent: 5 })).not.toHaveProperty('parent');
+  });
+
+  test('invalid_target from SQL is a 409 for the app', () => {
+    expect(commentRpcErrorCode('live_comment:invalid_target')).toBe('invalid_target');
+  });
+});

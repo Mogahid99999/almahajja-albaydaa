@@ -951,7 +951,8 @@ export const COMMENT_RATE_LIMIT_MS = 10_000;
 export const COMMENTS_TOPIC = "comments";
 
 export type LiveCommentRequest =
-  | { action: "comment"; sessionId: string; kind: CommentKind; text: string; anonymous: boolean }
+  /** 0184: parentId = a reply (stored under the top comment). */
+  | { action: "comment"; sessionId: string; kind: CommentKind; text: string; anonymous: boolean; parentId?: string }
   | { action: "comment_delete" | "comment_block"; sessionId: string; commentId: string }
   | { action: "comment_answered"; sessionId: string; commentId: string; answered: boolean }
   | { action: "comment_edit"; sessionId: string; commentId: string; text: string }
@@ -976,10 +977,18 @@ export function parseLiveCommentRequest(
     }
     if (typeof b.text !== "string") return { ok: false, error: "text required" };
     if (typeof b.anonymous !== "boolean") return { ok: false, error: "anonymous required" };
-    return {
-      ok: true,
-      value: { action: "comment", sessionId, kind: b.kind as CommentKind, text: b.text, anonymous: b.anonymous },
+    const value: LiveCommentRequest = {
+      action: "comment",
+      sessionId,
+      kind: b.kind as CommentKind,
+      text: b.text,
+      anonymous: b.anonymous,
     };
+    if (b.parentId !== undefined && b.parentId !== null) {
+      if (typeof b.parentId !== "string" || !UUID_RE.test(b.parentId)) return { ok: false, error: "invalid parentId" };
+      value.parentId = b.parentId;
+    }
+    return { ok: true, value };
   }
   if (b.action === "comments_close") {
     if (typeof b.closed !== "boolean") return { ok: false, error: "closed required" };
@@ -1142,6 +1151,8 @@ export type PublicLiveComment = {
   /** 0182: edited by its author. */
   edited: boolean;
   at: string;
+  /** 0184: a reply — the id of its (top) comment. Absent on a top comment. */
+  parent?: string;
 };
 
 /**
@@ -1168,6 +1179,7 @@ export function toPublicComment(raw: unknown): PublicLiveComment | null {
     answered: r.answered,
     edited: r.edited === true,
     at: r.at,
+    ...(typeof r.parent === "string" && UUID_RE.test(r.parent) ? { parent: r.parent } : {}),
   };
 }
 

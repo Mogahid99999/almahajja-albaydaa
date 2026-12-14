@@ -31,7 +31,7 @@ const time = (c: LiveComment) => {
  *  - add: dedupe by id — the author receives his own comment twice (the POST
  *    response with `mine: true`, and the room broadcast without it): the copies
  *    merge and `mine` is kept. A new one lands in time order (normally last).
- *  - del: removed.
+ *  - del: removed, with its replies (0184).
  *  - ans: «تمت الإجابة» on / off.
  *  - edit (0182): the author's new text in place (same id, same time, «معدّل»);
  *    an unknown id is ignored (the next read has it).
@@ -59,8 +59,9 @@ export function applyCommentsMessage(list: readonly LiveComment[], msg: LiveComm
       return capComments(next);
     }
     case 'del': {
-      if (!arr.some((x) => x.id === msg.id)) return arr;
-      return arr.filter((x) => x.id !== msg.id);
+      // 0184: a comment's replies go with it (the server deletes them too).
+      if (!arr.some((x) => x.id === msg.id || x.parent === msg.id)) return arr;
+      return arr.filter((x) => x.id !== msg.id && x.parent !== msg.id);
     }
     case 'edit': {
       const i = arr.findIndex((x) => x.id === msg.c.id);

@@ -27,10 +27,16 @@
  * «إلغاء التثبيت» on the card) — it shows atop the list for everyone (and in the
  * room). Whoever holds a microphone (speaker / moderator) gets its toggle beside
  * the composer, so the mic opens and closes without leaving the list.
+ *
+ * 0184 (owner 2026-12-14): Facebook-style replies. Every row has «رد» (for
+ * whoever may write); replies sit indented under their comment, oldest first;
+ * more than two fold into «عرض n ردود» (the last two stay visible). Replying to
+ * a reply files it under the top comment and starts the text with «@name ».
+ * Pinning is for comments, not replies.
  */
 import Feather from '@expo/vector-icons/Feather';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -61,9 +67,12 @@ import {
   commentNameLine,
   commentRemainingLine,
   namedCommentWarning,
+  replyingToLine,
   sexOf,
+  showRepliesLabel,
   type Sex,
 } from '../liveUi';
+import { groupThreads, replyTarget, type LiveCommentThread } from '@/lib/liveCommentThreads';
 import { MicToggle } from '../LiveDock';
 import { PinnedCommentCard } from '../PinnedComment';
 import { LiveSheet } from './LiveSheet';
@@ -124,6 +133,9 @@ export function CommentsSheet({
   const [confirmBlock, setConfirmBlock] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [replying, setReplying] = useState<Replying | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const threads = useMemo(() => groupThreads(comments), [comments]);
   const closeMut = useSetLiveCommentsClosed(sessionId);
   const [closeError, setCloseError] = useState<string | null>(null);
   const pinMut = usePinLiveComment(sessionId);
@@ -141,7 +153,7 @@ export function CommentsSheet({
   // Writing (posting or editing) is open to me: open comments, or I moderate them.
   const mayWrite = writeState === 'ok' && (!closed || canModerate);
 
-  const listRef = useRef<FlatList<LiveComment>>(null);
+  const listRef = useRef<FlatList<LiveCommentThread>>(null);
   const atEnd = useRef(true);
 
   useEffect(() => {
@@ -151,6 +163,7 @@ export function CommentsSheet({
     setConfirmBlock(null);
     setRowError(null);
     setEditing(null);
+    setReplying(null);
     setCloseError(null);
     setPinError(null);
     // Open on the newest: a reopen with the same list never changes the
@@ -170,7 +183,9 @@ export function CommentsSheet({
   const revealKey = selected ? `${selected}:${confirmBlock === selected ? 'confirm' : 'actions'}` : null;
   useEffect(() => {
     if (!revealKey || !selected) return;
-    const index = comments.findIndex((c) => c.id === selected);
+    const index = threads.findIndex(
+      (t) => t.comment.id === selected || t.replies.some((r) => r.id === selected),
+    );
     if (index < 0) return;
     const t = setTimeout(() => {
       try {
@@ -191,11 +206,15 @@ export function CommentsSheet({
       setConfirmBlock(null);
     }
     if (editing && !comments.some((c) => c.id === editing.id)) setEditing(null);
-  }, [comments, selected, editing]);
+    if (replying && !comments.some((c) => c.id === replying.parentId)) setReplying(null);
+  }, [comments, selected, editing, replying]);
 
-  // Closed meanwhile (and I don't moderate): an edit in progress can't be saved.
+  // Closed meanwhile (and I don't moderate): an edit / a reply in progress can't be sent.
   useEffect(() => {
-    if (!mayWrite) setEditing(null);
+    if (!mayWrite) {
+      setEditing(null);
+      setReplying(null);
+    }
   }, [mayWrite]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -224,6 +243,115 @@ export function CommentsSheet({
   };
 
   const busyFor = (id: string) => (action.isPending && action.variables?.id === id ? action.variables.type : null);
+
+  const renderComment = (item: LiveComment, isReply: boolean) => {
+            const mine = !!item.mine;
+            const canDelete = mine || canModerate;
+            const canEdit = mine && mayWrite;
+            const actionable = canDelete;
+            const open = selected === item.id;
+            return (
+              <CommentRow
+                key={item.id}
+                c={item}
+                open={open}
+                reply={isReply}
+                onReply={
+                  mayWrite
+                    ? () => {
+                        setEditing(null);
+                        setSelected(null);
+                        setReplying(replyTarget(item));
+                      }
+                    : undefined
+                }
+                pinned={item.id === pinnedId}
+                onPress={
+                  actionable
+                    ? () => {
+                        setRowError(null);
+                        setConfirmBlock(null);
+                        setSelected(open ? null : item.id);
+                      }
+                    : undefined
+                }
+              >
+                {open ? (
+                  confirmBlock === item.id ? (
+                    <View style={{ marginTop: 10, gap: 8 }}>
+                      <Txt size={12.5} color={colors.textSlate} style={{ lineHeight: 21 }}>
+                        {COPY.blockConfirm}
+                      </Txt>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <RowAction
+                          label={COPY.blockDo}
+                          tone="danger"
+                          busy={busyFor(item.id) === 'block'}
+                          disabled={action.isPending}
+                          onPress={() => run({ type: 'block', id: item.id })}
+                        />
+                        <RowAction label={COPY.back} onPress={() => setConfirmBlock(null)} />
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                      {canEdit ? (
+                        <RowAction
+                          icon="edit-2"
+                          label={COPY.edit}
+                          disabled={action.isPending}
+                          onPress={() => {
+                            setRowError(null);
+                            setSelected(null);
+                            setReplying(null);
+                            setEditing({ id: item.id, text: item.text });
+                          }}
+                        />
+                      ) : null}
+                      {canDelete ? (
+                        <RowAction
+                          icon="trash-2"
+                          label={COPY.delete}
+                          busy={busyFor(item.id) === 'delete'}
+                          disabled={action.isPending}
+                          onPress={() => run({ type: 'delete', id: item.id })}
+                        />
+                      ) : null}
+                      {canModerate && !isReply ? (
+                        <RowAction
+                          glyph={
+                            <MaterialCommunityIcons
+                              name={item.id === pinnedId ? 'pin-off' : 'pin'}
+                              size={14}
+                              color={colors.textSlate}
+                            />
+                          }
+                          label={item.id === pinnedId ? COPY.unpin : COPY.pin}
+                          busy={pinBusyFor(item.id === pinnedId ? null : item.id)}
+                          disabled={pinMut.isPending || action.isPending}
+                          onPress={() => pin(item.id === pinnedId ? null : item.id)}
+                        />
+                      ) : null}
+                      {canModerate && !mine ? (
+                        <RowAction
+                          icon="slash"
+                          label={COPY.block}
+                          tone="danger"
+                          disabled={action.isPending}
+                          onPress={() => {
+                            setRowError(null);
+                            setConfirmBlock(item.id);
+                          }}
+                        />
+                      ) : null}
+                    </View>
+                  )
+                ) : null}
+                {rowError?.id === item.id ? <SheetError text={rowError.text} /> : null}
+                {pinError && pinError.id === item.id ? <SheetError text={pinError.text} /> : null}
+              </CommentRow>
+            );
+  };
 
   return (
     <LiveSheet visible={visible} onClose={onClose} title={COPY.title} sub={COPY.sub} heightRatio={0.82} avoidKeyboard>
@@ -268,10 +396,10 @@ export function CommentsSheet({
         ) : null}
         <FlatList
           ref={listRef}
-          data={comments as LiveComment[]}
+          data={threads}
           // Rows read the open row / confirm / busy state too.
-          extraData={[selected, confirmBlock, rowError, action.isPending, action.variables, pinnedId, pinMut.isPending, pinError]}
-          keyExtractor={(c) => c.id}
+          extraData={[selected, confirmBlock, rowError, action.isPending, action.variables, pinnedId, pinMut.isPending, pinError, expanded, mayWrite]}
+          keyExtractor={(t) => t.comment.id}
           style={{ flex: 1 }}
           contentContainerStyle={{ gap: 8, paddingBottom: 8, flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
@@ -290,100 +418,41 @@ export function CommentsSheet({
               emptyText={canModerate ? COPY.emptyStaff : COPY.empty}
             />
           }
-          renderItem={({ item }) => {
-            const mine = !!item.mine;
-            const canDelete = mine || canModerate;
-            const canEdit = mine && mayWrite;
-            const actionable = canDelete;
-            const open = selected === item.id;
+          renderItem={({ item: t }) => {
+            const replies = t.replies;
+            const folded = replies.length > 2 && !expanded.has(t.comment.id);
+            const shown = folded ? replies.slice(-2) : replies;
+            const toggle = () =>
+              setExpanded((prev) => {
+                const next = new Set(prev);
+                if (next.has(t.comment.id)) next.delete(t.comment.id);
+                else next.add(t.comment.id);
+                return next;
+              });
             return (
-              <CommentRow
-                c={item}
-                open={open}
-                pinned={item.id === pinnedId}
-                onPress={
-                  actionable
-                    ? () => {
-                        setRowError(null);
-                        setConfirmBlock(null);
-                        setSelected(open ? null : item.id);
-                      }
-                    : undefined
-                }
-              >
-                {open ? (
-                  confirmBlock === item.id ? (
-                    <View style={{ marginTop: 10, gap: 8 }}>
-                      <Txt size={12.5} color={colors.textSlate} style={{ lineHeight: 21 }}>
-                        {COPY.blockConfirm}
-                      </Txt>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <RowAction
-                          label={COPY.blockDo}
-                          tone="danger"
-                          busy={busyFor(item.id) === 'block'}
-                          disabled={action.isPending}
-                          onPress={() => run({ type: 'block', id: item.id })}
-                        />
-                        <RowAction label={COPY.back} onPress={() => setConfirmBlock(null)} />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-                      {canEdit ? (
-                        <RowAction
-                          icon="edit-2"
-                          label={COPY.edit}
-                          disabled={action.isPending}
-                          onPress={() => {
-                            setRowError(null);
-                            setSelected(null);
-                            setEditing({ id: item.id, text: item.text });
-                          }}
-                        />
-                      ) : null}
-                      {canDelete ? (
-                        <RowAction
-                          icon="trash-2"
-                          label={COPY.delete}
-                          busy={busyFor(item.id) === 'delete'}
-                          disabled={action.isPending}
-                          onPress={() => run({ type: 'delete', id: item.id })}
-                        />
-                      ) : null}
-                      {canModerate ? (
-                        <RowAction
-                          glyph={
-                            <MaterialCommunityIcons
-                              name={item.id === pinnedId ? 'pin-off' : 'pin'}
-                              size={14}
-                              color={colors.textSlate}
-                            />
-                          }
-                          label={item.id === pinnedId ? COPY.unpin : COPY.pin}
-                          busy={pinBusyFor(item.id === pinnedId ? null : item.id)}
-                          disabled={pinMut.isPending || action.isPending}
-                          onPress={() => pin(item.id === pinnedId ? null : item.id)}
-                        />
-                      ) : null}
-                      {canModerate && !mine ? (
-                        <RowAction
-                          icon="slash"
-                          label={COPY.block}
-                          tone="danger"
-                          disabled={action.isPending}
-                          onPress={() => {
-                            setRowError(null);
-                            setConfirmBlock(item.id);
-                          }}
-                        />
-                      ) : null}
-                    </View>
-                  )
+              <View style={{ gap: 6 }}>
+                {renderComment(t.comment, false)}
+                {replies.length ? (
+                  <View
+                    style={{
+                      marginStart: 18,
+                      paddingStart: 10,
+                      borderStartWidth: 2,
+                      borderColor: colors.borderSand,
+                      gap: 6,
+                    }}
+                  >
+                    {replies.length > 2 ? (
+                      <Pressable onPress={toggle} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'flex-start', paddingVertical: 2 }}>
+                        <Txt size={12.5} weight="semibold" color={colors.primaryTeal600}>
+                          {folded ? showRepliesLabel(replies.length) : COPY.hideReplies}
+                        </Txt>
+                      </Pressable>
+                    ) : null}
+                    {shown.map((r) => renderComment(r, true))}
+                  </View>
                 ) : null}
-                {rowError?.id === item.id ? <SheetError text={rowError.text} /> : null}
-                {pinError && pinError.id === item.id ? <SheetError text={pinError.text} /> : null}
-              </CommentRow>
+              </View>
             );
           }}
         />
@@ -399,7 +468,11 @@ export function CommentsSheet({
           myName={myName}
           onGuestGate={onGuestGate}
           mic={mic}
-          onSent={() => {
+          replying={replying}
+          onReplyDone={() => setReplying(null)}
+          onSent={(wasReply) => {
+            // A reply lands inside its thread, where the person already is.
+            if (wasReply) return;
             // The cache already holds my post (it rendered before this runs):
             // follow it explicitly, a content-size change may have passed.
             atEnd.current = true;
@@ -457,18 +530,26 @@ function ListState({
   );
 }
 
+type Replying = { parentId: string; mention: string | null; label: string };
+
 function CommentRow({
   c,
   open,
   pinned = false,
+  reply = false,
   onPress,
+  onReply,
   children,
 }: {
   c: LiveComment;
   open: boolean;
   /** 0183: this is the pinned comment. */
   pinned?: boolean;
+  /** 0184: a reply (indented under its comment, a little smaller). */
+  reply?: boolean;
   onPress?: () => void;
+  /** 0184: «رد» — whoever may write. */
+  onReply?: () => void;
   children?: React.ReactNode;
 }) {
   const f = sexOf(c.gender) === 'f';
@@ -480,7 +561,7 @@ function CommentRow({
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={onPress ? { expanded: open } : undefined}
       style={({ pressed }) => ({
-        padding: 12,
+        padding: reply ? 10 : 12,
         borderRadius: 14,
         backgroundColor: c.mine ? colors.surfaceWhite : colors.surfaceCard,
         borderWidth: 1,
@@ -508,6 +589,19 @@ function CommentRow({
       <Txt size={14} color={colors.textInk} selectable style={{ lineHeight: 23, marginTop: 4, alignSelf: 'stretch' }}>
         {c.text}
       </Txt>
+      {onReply ? (
+        <Pressable
+          onPress={onReply}
+          accessibilityRole="button"
+          accessibilityLabel={`${COPY.reply} — ${commentAuthorLabel(c)}`}
+          hitSlop={8}
+          style={{ alignSelf: 'flex-start', marginTop: 6, paddingVertical: 2 }}
+        >
+          <Txt size={12} weight="semibold" color={colors.textMuted}>
+            {COPY.reply}
+          </Txt>
+        </Pressable>
+      ) : null}
       {children}
     </Pressable>
   );
@@ -581,6 +675,8 @@ function Composer({
   onGuestGate,
   onSent,
   mic = null,
+  replying = null,
+  onReplyDone,
 }: {
   sessionId: string;
   visible: boolean;
@@ -593,9 +689,13 @@ function Composer({
   me: { gender: Sex; hidden: boolean } | null;
   myName?: string | null;
   onGuestGate: () => void;
-  onSent: () => void;
+  /** `wasReply`: a reply was posted (0184). */
+  onSent: (wasReply: boolean) => void;
   /** 0183: my microphone toggle, at the start of the composer row. */
   mic?: CommentsMic | null;
+  /** 0184: replying to this thread, or null (a new comment). */
+  replying?: Replying | null;
+  onReplyDone: () => void;
 }) {
   const post = usePostLiveComment(sessionId);
   const edit = useEditLiveComment(sessionId);
@@ -620,6 +720,17 @@ function Composer({
     // Only when the edited comment changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
+
+  // Replying to a reply starts the text with «@name ».
+  const replyKey = replying ? `${replying.parentId}:${replying.mention ?? ''}` : null;
+  useEffect(() => {
+    if (!replying) return;
+    setError(null);
+    setWarn(false);
+    if (replying.mention) setText(`@${replying.mention} `);
+    // Only when the reply target changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replyKey]);
 
   useEffect(() => {
     if (visible) return;
@@ -681,13 +792,17 @@ function Composer({
       );
       return;
     }
+    const parentId = replying?.parentId;
     post.mutate(
       // One kind in the UI (owner 2026-09-30); the server still stores it.
-      { kind: 'comment', text: body, anonymous: anon },
+      parentId
+        ? { kind: 'comment', text: body, anonymous: anon, parentId }
+        : { kind: 'comment', text: body, anonymous: anon },
       {
         onSuccess: () => {
           setText('');
-          onSent();
+          if (parentId) onReplyDone();
+          onSent(!!parentId);
         },
         onError: (e) => setError(commentErrorText(e, 'send')),
       },
@@ -718,6 +833,28 @@ function Composer({
               {COPY.editingTitle}
             </Txt>
             <Pressable onPress={onEditDone} disabled={busy} accessibilityRole="button" hitSlop={8}>
+              <Txt size={12.5} weight="medium" color={colors.textMuted}>
+                {COPY.cancel}
+              </Txt>
+            </Pressable>
+          </>
+        ) : replying ? (
+          <>
+            <Feather name="corner-down-left" size={13} color={colors.primaryTeal} />
+            <Txt size={12.5} weight="semibold" color={colors.primaryTeal} numberOfLines={1} style={{ flexShrink: 1 }}>
+              {replyingToLine(replying.label)}
+            </Txt>
+            <Pressable
+              onPress={() => {
+                // Drop only the «@name » this reply put there, never a draft.
+                const m = replying.mention;
+                onReplyDone();
+                if (m) setText((t) => (t.trim() === `@${m}` ? '' : t));
+              }}
+              disabled={busy}
+              accessibilityRole="button"
+              hitSlop={8}
+            >
               <Txt size={12.5} weight="medium" color={colors.textMuted}>
                 {COPY.cancel}
               </Txt>
@@ -773,10 +910,10 @@ function Composer({
             editable={!busy}
             multiline
             maxLength={1000}
-            placeholder={COPY.placeholder}
+            placeholder={replying ? COPY.replyPlaceholder : COPY.placeholder}
             placeholderTextColor={colors.textGhost}
             textAlign="right"
-            accessibilityLabel={COPY.placeholder}
+            accessibilityLabel={replying ? COPY.replyPlaceholder : COPY.placeholder}
             style={{
               flex: 1,
               minHeight: 44,

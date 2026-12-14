@@ -46,6 +46,8 @@ export type LiveComment = {
   mine?: boolean;
   /** admin_live_comments only. */
   deleted?: boolean;
+  /** 0184: a reply — the id of its (top) comment. Absent on a comment. */
+  parent?: string;
 };
 
 export type LiveCommentsMessage =
@@ -112,6 +114,7 @@ export function toLiveComment(raw: unknown): LiveComment | null {
   if (r.edited === true) c.edited = true;
   if (typeof r.mine === 'boolean') c.mine = r.mine;
   if (typeof r.deleted === 'boolean') c.deleted = r.deleted;
+  if (isId(r.parent)) c.parent = r.parent;
   return c;
 }
 
@@ -171,6 +174,8 @@ export async function postLiveComment(input: {
   kind: LiveCommentKind;
   text: string;
   anonymous: boolean;
+  /** 0184: reply to this comment (the server files it under the top comment). */
+  parentId?: string;
 }): Promise<LiveComment> {
   const len = liveCommentLength(input.text);
   if (len === 0) throw new LiveControlError('empty');
@@ -180,6 +185,7 @@ export async function postLiveComment(input: {
     kind: input.kind,
     text: input.text,
     anonymous: input.anonymous,
+    ...(input.parentId ? { parentId: input.parentId } : {}),
   });
   const c = toLiveComment(d.comment);
   if (!c) throw new LiveControlError('unknown');

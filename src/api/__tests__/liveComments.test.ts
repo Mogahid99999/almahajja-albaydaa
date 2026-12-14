@@ -289,3 +289,22 @@ test('query keys: under the never-persisted live root', () => {
   expect(queryKeys.liveComments(SESSION)).toEqual(['live', 'comments', SESSION]);
   expect(queryKeys.liveAdminComments(SESSION)).toEqual(['live', 'admin', 'comments', SESSION]);
 });
+
+describe('0184 replies', () => {
+  test('a reply keeps its parent; a top comment has none', () => {
+    expect(toLiveComment({ ...named, parent: C2 })?.parent).toBe(C2);
+    expect(toLiveComment(named)).not.toHaveProperty('parent');
+    expect(toLiveComment({ ...named, parent: 'x' })).not.toHaveProperty('parent');
+  });
+
+  test('postLiveComment sends parentId for a reply', async () => {
+    mockInvoke.mockResolvedValue({ data: { ok: true, status: 'live', comment: { ...named, parent: C2, mine: true } }, error: null });
+    await expect(
+      postLiveComment({ sessionId: SESSION, kind: 'comment', text: named.text, anonymous: false, parentId: C2 }),
+    ).resolves.toEqual({ ...named, parent: C2, mine: true });
+    expect(mockInvoke).toHaveBeenCalledWith('live-control', {
+      body: { action: 'comment', sessionId: SESSION, kind: 'comment', text: named.text, anonymous: false, parentId: C2 },
+      timeout: expect.any(Number),
+    });
+  });
+});

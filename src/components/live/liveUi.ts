@@ -677,7 +677,21 @@ export const LIVE_COMMENTS_COPY = {
   unpin: 'إلغاء التثبيت',
   pinned: 'تعليق مثبّت',
   pinnedOpenA11y: 'تعليق مثبّت، اضغط لفتح التعليقات',
+  // 0184 (owner 2026-12-14): replies, Facebook-style
+  reply: 'رد',
+  replyPlaceholder: 'اكتب ردّك',
+  hideReplies: 'إخفاء الردود',
 } as const;
+
+/** 0184: «الرد على أحمد» above the composer while replying. */
+export function replyingToLine(label: string): string {
+  return `الرد على ${label}`;
+}
+
+/** 0184: a folded thread — «عرض ٣ ردود», «عرض ١١ ردًّا». Only used for 3 or more. */
+export function showRepliesLabel(n: number): string {
+  return n <= 10 ? `عرض ${arNum(n)} ردود` : `عرض ${arNum(n)} ردًّا`;
+}
 
 /**
  * The label under a floating reaction: the name the viewer sees on that seat
