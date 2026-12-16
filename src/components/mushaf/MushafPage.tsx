@@ -14,6 +14,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { colors, fonts } from '@/constants/theme';
+import { wordsOfPieces } from '@/hifz/linePieces';
 import { lookOf, type WordMask, type WordRef } from '@/hifz/wordMask';
 import type { GlyphIndex } from '@/mushaf/pack';
 import { ensurePageFont, isPageFontLoaded, qcfFamily } from '@/mushaf/qcfFonts';
@@ -127,7 +128,10 @@ const SessionWord = memo(function SessionWord({
       style={[look === 'stumble' && styles.stumble, look === 'outside' && styles.outside]}
       accessibilityLabel={look === 'hidden' ? 'كلمة مخفية' : undefined}
     >
-      <Word {...word} color={look === 'hidden' ? 'transparent' : word.color} />
+      {/* Not a transparent text colour: Android draws that as black. */}
+      <View style={look === 'hidden' && styles.hiddenWord}>
+        <Word {...word} />
+      </View>
       {look === 'hidden' ? <View style={styles.hiddenBar} /> : null}
     </Pressable>
   );
@@ -220,10 +224,9 @@ function FixedPage({
       const g = glyphs!;
       const words = g.pages[page - 1][li].split(' ');
       const size = g.fx.font * (g.shrink[`${page}.${li + 1}`] ?? 1);
-      const refs = session ? lineWords(l.tokens) : null;
-      const whole = refs && refs.length !== words.length ? refs.filter((r) => r !== null) : null;
+      const pieces = session ? wordsOfPieces(page, li + 1, lineWords(l.tokens), words.length) : null;
       return words.map((w, i) => {
-        const mine = whole ?? (refs?.[i] ? [refs[i]] : null);
+        const mine = pieces?.[i];
         const look = { size, family: qcfFamily(page), color: INK, room: ROOM_PRINT, children: w };
         return mine ? <SessionWord key={i} session={session!} words={mine} {...look} /> : <Word key={i} {...look} />;
       });
@@ -388,6 +391,7 @@ export const MushafPage = memo(function MushafPage(props: {
 export const MUSHAF_PAPER = PAPER;
 
 const styles = StyleSheet.create({
+  hiddenWord: { opacity: 0 },
   hiddenBar: { position: 'absolute', left: '3%', right: '3%', top: '62%', height: 3, borderRadius: 2, backgroundColor: '#d8c9a6' },
   stumble: { backgroundColor: '#f3cfc4', borderRadius: 6 },
   outside: { opacity: 0.2 },

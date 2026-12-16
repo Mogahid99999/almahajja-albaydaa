@@ -11,6 +11,7 @@ jest.mock('@/mushaf/qcfFonts', () => ({
   ensurePageFont: () => Promise.resolve(),
 }));
 
+import { EXCEPTIONS, wordsOfPieces } from '@/hifz/linePieces';
 import { lookOf, WordMask, type WordRef } from '@/hifz/wordMask';
 import { pageLines, type Token } from '@/mushaf/quran';
 
@@ -32,8 +33,10 @@ const pieces = (extra = 0) =>
 const glyphs = (extra = 0) => ({ v: 1, fx: { width: 340, font: 21, gap: 2 }, shrink: {}, pages: pieces(extra) });
 const text = Array.from({ length: 6236 }, (_, g) => Array.from({ length: 130 }, (_, w) => `k${g}_${w}`).join(' '));
 const base = { page: PAGE, level: 0, text, packUri: 'file:///pack', width: 360, height: 640 };
-const colorOf = (node: { parent: unknown }) =>
-  StyleSheet.flatten((node.parent as { props: { style: object } }).props.style as { color?: string }).color;
+type Node = { parent: Node | null; props: { style?: object } };
+/** Nothing of the word is drawn. A «transparent» colour does not count: Android draws it black. */
+const isInvisible = (node: Node | null): boolean =>
+  !!node && ((StyleSheet.flatten(node.props.style || {}) as { opacity?: number } | undefined)?.opacity === 0 || isInvisible(node.parent));
 
 test.each(['simple', 'flex', 'print'] as const)('%s: a hidden word keeps its place and a tap names it', async (mode) => {
   const mask = new WordMask((g, w) => (g === first.g && w === first.from ? 'hidden' : 'plain'));
@@ -41,11 +44,12 @@ test.each(['simple', 'flex', 'print'] as const)('%s: a hidden word keeps its pla
   const session = { mask, onWord };
   const view = await render(<MushafPage {...base} glyphs={glyphs()} mode={mode} session={session} />);
   const label = mode === 'print' ? `G${li}-0` : `k${first.g}_${first.from}`;
-  expect(colorOf(view.getByText(label, { includeHiddenElements: true }))).toBe('transparent');
+  expect(isInvisible(view.getByText(label, { includeHiddenElements: true }) as unknown as Node)).toBe(true);
   await fireEvent.press(view.getByLabelText('كلمة مخفية'));
   expect(onWord).toHaveBeenCalledWith([[first.g, first.from]]);
   await act(async () => mask.set([[first.g, first.from]], 'plain'));
   expect(view.queryByLabelText('كلمة مخفية')).toBeNull();
+  expect(isInvisible(view.getByText(label) as unknown as Node)).toBe(false);
 });
 
 test('revealing one word reads the state of that word only', async () => {
@@ -81,4 +85,21 @@ test('lookOf: hidden wins, then a stumble', () => {
   expect(lookOf(mask, [[0, 1], [0, 3]])).toBe('hidden');
   mask.reset();
   expect(lookOf(mask, [[0, 1], [0, 3]])).toBe('plain');
+});
+
+test('the ten known lines: each word is on exactly the pieces that print it', () => {
+  for (const [page, [line, at]] of Object.entries(EXCEPTIONS)) {
+    const l = pageLines(+page)[line - 1] as { tokens: Token[] };
+    const refs = l.tokens.flatMap((t): (WordRef | null)[] =>
+      t.k === 'n' ? [null] : Array.from({ length: t.to - t.from + 1 }, (_, i) => [t.g, t.from + i] as const),
+    );
+    const joined = wordsOfPieces(+page, line, refs, refs.length - 1);
+    expect(joined).toHaveLength(refs.length - 1);
+    expect(joined[at]).toEqual([refs[at], refs[at + 1]]);
+    expect(joined.flatMap((x): readonly (WordRef | null)[] => x ?? [null])).toEqual(refs);
+    const cut = wordsOfPieces(+page, line, refs, refs.length + 1);
+    expect(cut).toHaveLength(refs.length + 1);
+    expect([cut[at], cut[at + 1]]).toEqual([[refs[at]], [refs[at]]]);
+    expect(cut.filter((_, i) => i !== at).flatMap((x): readonly (WordRef | null)[] => x ?? [null])).toEqual(refs);
+  }
 });
