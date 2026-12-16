@@ -295,6 +295,44 @@ async function run() {
     isDenied(await rpc(anonTok, 'send_buddy_request', { p_to_user_id: '00000000-0000-0000-0000-000000000001' })),
   );
 
+  // Study-companion requests are written by the RPCs only (0186). The guest gets
+  // a gender first, or the call above would be refused for that reason alone.
+  const [aId] = fixtures.userIds;
+  await fetch(`${URL}/rest/v1/profiles?id=in.(${fixtures.anonId},${aId},${bId})`, {
+    method: 'PATCH',
+    headers: svcHeaders,
+    body: JSON.stringify({ gender: 'male' }),
+  });
+  const guestInvite = await rpc(anonTok, 'send_buddy_request', { p_to_user_id: aId });
+  record(
+    'guest with a gender: send_buddy_request rejected as a guest',
+    isDenied(guestInvite) && String(guestInvite.body?.message).includes('يلزم إنشاء حساب'),
+  );
+  record(
+    'guest: respond_buddy_request rejected as a guest',
+    String(
+      (await rpc(anonTok, 'respond_buddy_request', {
+        p_request_id: '00000000-0000-0000-0000-000000000000',
+        p_accept: true,
+      })).body?.message,
+    ).includes('يلزم إنشاء حساب'),
+  );
+  record(
+    'student: direct insert into buddy_requests rejected',
+    isDenied(await insertRow(tokA, 'buddy_requests', { from_user_id: aId, to_user_id: bId, status: 'accepted' })),
+  );
+  const invite = await rpc(tokA, 'send_buddy_request', { p_to_user_id: bId });
+  const selfAccept = await fetch(`${URL}/rest/v1/buddy_requests?from_user_id=eq.${aId}`, {
+    method: 'PATCH',
+    headers: { apikey: ANON_KEY, Authorization: `Bearer ${tokA}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'accepted' }),
+  });
+  const own = await select(tokA, 'buddy_requests', `select=status&from_user_id=eq.${aId}`);
+  record(
+    'student: cannot accept their own invitation',
+    invite.ok && !selfAccept.ok && own.body?.[0]?.status === 'pending',
+  );
+
   await teardown();
 }
 
