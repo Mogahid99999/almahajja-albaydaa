@@ -9,11 +9,12 @@
  * spacing only; the few lines wider than the page get one uniform shrink
  * (precomputed at build time). Text and diacritics are never changed.
  */
-import { memo, useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { colors, fonts } from '@/constants/theme';
+import { lookOf, type WordMask, type WordRef } from '@/hifz/wordMask';
 import type { GlyphIndex } from '@/mushaf/pack';
 import { ensurePageFont, isPageFontLoaded, qcfFamily } from '@/mushaf/qcfFonts';
 import {
@@ -27,6 +28,7 @@ import {
   suraName,
   tokenWords,
   type Line,
+  type Token,
 } from '@/mushaf/quran';
 import { FONT_LEVELS } from '@/mushaf/store';
 
@@ -100,8 +102,52 @@ function Word({
     </Text>
   );
 }
+/** A memorization session on this page: what each word looks like, and what a tap on it does. */
+export type SessionWords = { mask: WordMask; onWord?: (words: readonly WordRef[]) => void };
+
+type WordProps = { size: number; family: string; color: string; room: number; children: string };
+
+/**
+ * A word that can be hidden. The wrapper is exactly the word's own width, so the
+ * line keeps its justification, and the hidden word still holds its place.
+ */
+const SessionWord = memo(function SessionWord({
+  session,
+  words,
+  ...word
+}: WordProps & { session: SessionWords; words: readonly WordRef[] }) {
+  const { mask, onWord } = session;
+  const id = words.map((w) => w.join('.')).join(' ');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `id` is the value of `words`
+  const subscribe = useCallback((fn: () => void) => mask.subscribe(words, fn), [mask, id]);
+  const look = useSyncExternalStore(subscribe, () => lookOf(mask, words));
+  return (
+    <Pressable
+      onPress={onWord ? () => onWord(words) : undefined}
+      style={[look === 'stumble' && styles.stumble, look === 'outside' && styles.outside]}
+      accessibilityLabel={look === 'hidden' ? 'كلمة مخفية' : undefined}
+    >
+      <Word {...word} color={look === 'hidden' ? 'transparent' : word.color} />
+      {look === 'hidden' ? <View style={styles.hiddenBar} /> : null}
+    </Pressable>
+  );
+}, (a, b) => a.session === b.session && a.children === b.children && a.size === b.size && a.family === b.family &&
+  a.color === b.color && a.words.length === b.words.length && a.words.every((w, i) => w[0] === b.words[i][0] && w[1] === b.words[i][1]));
+
+/** What a line holds, in reading order: its words, and null for each ayah number. */
+function lineWords(tokens: readonly Token[]): (WordRef | null)[] {
+  return tokens.flatMap((t): (WordRef | null)[] =>
+    t.k === 'n' ? [null] : Array.from({ length: t.to - t.from + 1 }, (_, i) => [t.g, t.from + i] as const),
+  );
+}
+
 const ROOM_PRINT = 3;
 const ROOM_HAFS = 5;
+
+function hafsWord(key: string, size: number, w: string, session: SessionWords | undefined, ref: WordRef) {
+  const look = { size, family: HAFS_FAMILY, color: INK, room: ROOM_HAFS, children: w };
+  return session ? <SessionWord key={key} session={session} words={[ref]} {...look} /> : <Word key={key} {...look} />;
+}
 
 function SuraHeader({ sura, flex }: { sura: number; flex?: boolean }) {
   return (
@@ -149,8 +195,10 @@ function FixedPage({
   packUri,
   width,
   height,
+  session,
 }: {
   page: number;
+  session?: SessionWords;
   mode: 'print' | 'simple';
   text: readonly string[];
   glyphs: GlyphIndex | null;
@@ -172,11 +220,13 @@ function FixedPage({
       const g = glyphs!;
       const words = g.pages[page - 1][li].split(' ');
       const size = g.fx.font * (g.shrink[`${page}.${li + 1}`] ?? 1);
-      return words.map((w, i) => (
-        <Word key={i} size={size} family={qcfFamily(page)} color={INK} room={ROOM_PRINT}>
-          {w}
-        </Word>
-      ));
+      const refs = session ? lineWords(l.tokens) : null;
+      const whole = refs && refs.length !== words.length ? refs.filter((r) => r !== null) : null;
+      return words.map((w, i) => {
+        const mine = whole ?? (refs?.[i] ? [refs[i]] : null);
+        const look = { size, family: qcfFamily(page), color: INK, room: ROOM_PRINT, children: w };
+        return mine ? <SessionWord key={i} session={session!} words={mine} {...look} /> : <Word key={i} {...look} />;
+      });
     }
     const size = FIXED.font * l.shrink;
     const out: ReactNode[] = [];
@@ -189,11 +239,7 @@ function FixedPage({
         );
       } else {
         tokenWords(text, t).forEach((w, wi) =>
-          out.push(
-            <Word key={`${ti}.${wi}`} size={size} family={HAFS_FAMILY} color={INK} room={ROOM_HAFS}>
-              {w}
-            </Word>,
-          ),
+          out.push(hafsWord(`${ti}.${wi}`, size, w, session, [t.g, t.from + wi])),
         );
       }
     });
@@ -248,7 +294,7 @@ function FixedPage({
   );
 }
 
-function FlexPage({ page, text, level, bottomPad }: { page: number; text: readonly string[]; level: number; bottomPad: number }) {
+function FlexPage({ page, text, level, bottomPad, session }: { page: number; text: readonly string[]; level: number; bottomPad: number; session?: SessionWords }) {
   const size = FLEX_BASE * FONT_LEVELS[level];
   const blocks: ReactNode[] = [];
   let para: ReactNode[] = [];
@@ -287,11 +333,7 @@ function FlexPage({ page, text, level, bottomPad }: { page: number; text: readon
           );
         } else {
           tokenWords(text, t).forEach((w, wi) =>
-            para.push(
-              <Word key={`${i}.${ti}.${wi}`} size={size} family={HAFS_FAMILY} color={INK} room={ROOM_HAFS}>
-                {w}
-              </Word>,
-            ),
+            para.push(hafsWord(`${i}.${ti}.${wi}`, size, w, session, [t.g, t.from + wi])),
           );
         }
       });
@@ -320,11 +362,13 @@ export const MushafPage = memo(function MushafPage(props: {
   packUri: string | null;
   width: number;
   height: number;
+  /** Only a memorization session passes this. Keep the object stable between renders. */
+  session?: SessionWords;
 }) {
   return (
     <View style={{ width: props.width, height: props.height, backgroundColor: PAPER }}>
       {props.mode === 'flex' ? (
-        <FlexPage page={props.page} text={props.text} level={props.level} bottomPad={72} />
+        <FlexPage page={props.page} text={props.text} level={props.level} bottomPad={72} session={props.session} />
       ) : (
         <FixedPage
           page={props.page}
@@ -334,6 +378,7 @@ export const MushafPage = memo(function MushafPage(props: {
           packUri={props.packUri}
           width={props.width}
           height={props.height}
+          session={props.session}
         />
       )}
     </View>
@@ -343,6 +388,9 @@ export const MushafPage = memo(function MushafPage(props: {
 export const MUSHAF_PAPER = PAPER;
 
 const styles = StyleSheet.create({
+  hiddenBar: { position: 'absolute', left: '3%', right: '3%', top: '62%', height: 3, borderRadius: 2, backgroundColor: '#d8c9a6' },
+  stumble: { backgroundColor: '#f3cfc4', borderRadius: 6 },
+  outside: { opacity: 0.2 },
   fxRow: { height: LINE_H, flexDirection: 'row', alignItems: 'center' },
   hdOuter: {
     width: '92%',

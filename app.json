@@ -3,7 +3,7 @@
     "name": "المحجة البيضاء",
     "slug": "riwaq-al-ilm",
     "scheme": "riwaqalilm",
-    "version": "1.1.10",
+    "version": "1.2.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -111,7 +111,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "يستخدم التطبيق الميكروفون لتسجيل الإجابات الصوتية على أسئلة طلبة العلم، وللتحدث في البث المباشر عندما يُؤذن لك بالتحدث.",
+          "microphonePermission": "يستخدم التطبيق الميكروفون لتسجيل الإجابات الصوتية على أسئلة طلبة العلم، وللتحدث في البث المباشر عندما يُؤذن لك بالتحدث، وللتسميع: تسجيل خاص يبقى على هاتفك، أو جلسة مباشرة مع رفيقك.",
           "recordAudioAndroid": true
         }
       ],
@@ -135,6 +135,7 @@
       "./plugins/withReleaseSigning.js",
       "./plugins/withLiveKitProguard.js",
       "./plugins/withOptionalFeatures.js",
+      "./plugins/withHifzBackupRules.js",
       "expo-sharing",
       [
         "@livekit/react-native-expo-plugin",
@@ -143,7 +144,8 @@
             "audioType": "media"
           }
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true

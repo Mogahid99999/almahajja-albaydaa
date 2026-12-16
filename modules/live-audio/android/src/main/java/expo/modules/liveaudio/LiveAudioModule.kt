@@ -1,6 +1,12 @@
 package expo.modules.liveaudio
 
+import android.content.Context
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.media.AudioTrack
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import expo.modules.kotlin.modules.Module
@@ -30,9 +36,52 @@ class LiveAudioModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("LiveAudio")
 
+    Events("onMicSilenced")
+
+    Function("startMicWatch") { startMicWatch() }
+
+    Function("stopMicWatch") { stopMicWatch() }
+
+    OnDestroy { stopMicWatch() }
+
     AsyncFunction("restartPlayout") {
       restartPlayout()
     }
+  }
+
+  private var micWatch: AudioManager.AudioRecordingCallback? = null
+  private var micSilenced = false
+
+  private fun audioManager(): AudioManager? =
+    appContext.reactContext?.getSystemService(Context.AUDIO_SERVICE) as AudioManager?
+
+  /**
+   * During a call Android keeps the app's recorder running but feeds it silence,
+   * and tells nobody. The list covers every app's recordings and does not say
+   * whose each one is, so this only raises the question: the caller checks its
+   * own recorder's level before acting on it.
+   */
+  private fun startMicWatch(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    if (micWatch != null) return true
+    val manager = audioManager() ?: return false
+    val watch = object : AudioManager.AudioRecordingCallback() {
+      override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+        val silenced = configs.orEmpty().any { it.isClientSilenced }
+        if (silenced == micSilenced) return
+        micSilenced = silenced
+        sendEvent("onMicSilenced", mapOf("silenced" to silenced))
+      }
+    }
+    manager.registerAudioRecordingCallback(watch, Handler(Looper.getMainLooper()))
+    micWatch = watch
+    return true
+  }
+
+  private fun stopMicWatch() {
+    micWatch?.let { audioManager()?.unregisterAudioRecordingCallback(it) }
+    micWatch = null
+    micSilenced = false
   }
 
   private fun restartPlayout(): Boolean {
