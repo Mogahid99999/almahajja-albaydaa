@@ -28,6 +28,7 @@ import { saveLectureProgress } from '@/api/progress';
 import { badgeCelebration } from '@/constants/badges';
 import { celebrate } from '@/stores/celebrationStore';
 import { queryKeys } from '@/constants/queryKeys';
+import { registerAudioOwner, takeAudio } from '@/lib/audioOwner';
 import { isOnlineSync, onReconnect, refreshOnline } from '@/lib/connectivity';
 import {
   findDownloadedNeighbor,
@@ -865,6 +866,7 @@ export function onBeforeLecturePlay(fn: (() => void) | null): void {
 
 function loadLecture(lectureId: string, opts?: LoadOpts): Promise<void> {
   beforeLecturePlay?.();
+  void takeAudio('lecture');
   // Switching to a genuinely different lecture — pause whatever's currently
   // playing right away. Without this, a NEW lecture that fails to load (e.g.
   // offline and not downloaded) left the OLD one playing silently behind the
@@ -1117,6 +1119,7 @@ export function toggle() {
     invalidateProgressViews();
   } else {
     beforeLecturePlay?.();
+    void takeAudio('lecture');
     // Resuming a track that already ran to its natural end: the native player is
     // in an ENDED state where a bare play() is a silent no-op. Reload it fresh
     // from the start so "play" actually replays the finished lecture — reached
@@ -1150,6 +1153,14 @@ export function pause() {
     invalidateProgressViews();
   }
 }
+
+// A recitation, a personal recording or a shared session starting (audioOwner):
+// a playing lecture pauses and saves its place; one still loading is dropped,
+// or it would start on top of them a moment later.
+registerAudioOwner('lecture', {
+  isActive: () => !!player?.playing || pendingId !== null || intendPlay,
+  stop: () => (player?.playing ? pause() : stop()),
+});
 
 /**
  * Close the player entirely (the MiniPlayer ×): persist the final position,

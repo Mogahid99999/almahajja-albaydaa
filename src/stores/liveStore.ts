@@ -38,6 +38,7 @@ import {
 } from "@/api/live";
 import type { LiveCommentsMessage } from "@/api/liveComments";
 import { queryKeys } from "@/constants/queryKeys";
+import { registerAudioOwner, takeAudio } from "@/lib/audioOwner";
 import {
   onBeforeLecturePlay,
   stop as stopLecture,
@@ -493,6 +494,12 @@ async function startJoin(
   } catch {
     /* no lecture loaded */
   }
+  // A personal recording is saved before the live takes the microphone.
+  const others = takeAudio("live");
+  if (others) {
+    await others;
+    if (my !== joinGen) return;
+  }
 
   let token: LiveToken;
   try {
@@ -804,6 +811,12 @@ export const useLiveStore = create<LiveState>()(
 // live leaves the live — one audio owner at a time.
 onBeforeLecturePlay(() => {
   if (getState().session) void getState().leave();
+});
+
+// The same for a recitation, a personal recording or a shared session.
+registerAudioOwner("live", {
+  isActive: () => getState().session !== null,
+  stop: () => getState().leave(),
 });
 
 /**

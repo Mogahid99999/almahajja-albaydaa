@@ -35,6 +35,8 @@ import Animated, {
 import { getAnswerAudioUrl } from '@/api/questions';
 import { Txt } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
+import { useAudioOwner } from '@/hooks/useAudioOwner';
+import { takeAudio } from '@/lib/audioOwner';
 import { arDuration, toArabicDigits } from '@/lib/format';
 
 const TRACK_HEIGHT = 5;
@@ -132,6 +134,7 @@ const SPEED_STEPS = [1, 1.25, 1.5, 2] as const;
 
 function LoadedPlayer({ player, showSpeed }: { player: AudioPlayer; showSpeed: boolean }) {
   const status = useAudioPlayerStatus(player);
+  useAudioOwner('voice', status.playing, () => player.pause());
   const [trackWidth, setTrackWidth] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
   const [rateIdx, setRateIdx] = useState(0);
@@ -244,11 +247,15 @@ function LoadedPlayer({ player, showSpeed }: { player: AudioPlayer; showSpeed: b
       } catch {
         // ignore
       }
+      void takeAudio('voice');
       player.play();
       return;
     }
     if (status.playing) player.pause();
-    else player.play();
+    else {
+      void takeAudio('voice');
+      player.play();
+    }
   }
 
   const showReplay = finished && !status.playing;

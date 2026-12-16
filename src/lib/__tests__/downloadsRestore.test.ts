@@ -201,6 +201,17 @@ describe('restoreDownloadsFromPublicFolder (V19)', () => {
     expect(dl.readDownloadMeta('lec-1')?.positionSec).toBe(321);
   });
 
+  test('personal recitation recordings are skipped without probing a single file', async () => {
+    const dl = freshDownloads();
+    seedPublicFolder({ التوحيد: ['الدرس الأول.mp3'], 'تسجيلات التسميع': ['2026-12-17 البقرة.aac', 'قديم.mp3'] });
+    const { StorageAccessFramework } = jest.requireMock('expo-file-system/legacy');
+    StorageAccessFramework.readDirectoryAsync.mockClear();
+    const res = await dl.restoreDownloadsFromPublicFolder([LEC({})]);
+    expect(res).toEqual({ restored: 1, alreadyPresent: 0, unmatched: 0 });
+    const read = StorageAccessFramework.readDirectoryAsync.mock.calls.flat();
+    expect(read.filter((u: string) => u.includes(enc('تسجيلات التسميع')))).toEqual([]);
+  });
+
   test('empty folder → nothing restored', async () => {
     const dl = freshDownloads();
     seedPublicFolder({});
