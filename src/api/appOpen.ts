@@ -31,7 +31,11 @@ export type AppOpenResult = {
    * gender / role / email / phone edit shows up without a re-login.
    */
   profile: AppOpenProfile | null;
+  /** 0187: the memorization module's rollout flags for this caller. null = older server. */
+  hifz: AppOpenHifz | null;
 };
+
+export type AppOpenHifz = { enabled: boolean; social: boolean; pair: boolean };
 
 export type AppOpenProfile = {
   displayName: string | null;
@@ -60,6 +64,7 @@ export function parseAppOpen(raw: unknown): AppOpenResult | null {
       live: null,
       scheduleVersion: null,
       profile: null,
+      hifz: null,
     };
   }
   const b = (r.buddy ?? {}) as Record<string, unknown>;
@@ -74,7 +79,15 @@ export function parseAppOpen(raw: unknown): AppOpenResult | null {
     live: r.live ?? null,
     scheduleVersion: str(r.schedule_version),
     profile: parseProfile(r.profile),
+    hifz: parseHifz(r.hifz),
   };
+}
+
+function parseHifz(raw: unknown): AppOpenHifz | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const h = raw as Record<string, unknown>;
+  const enabled = h.enabled === true;
+  return { enabled, social: enabled && h.social === true, pair: enabled && h.pair === true };
 }
 
 function parseProfile(raw: unknown): AppOpenProfile | null {
