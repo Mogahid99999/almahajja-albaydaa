@@ -103,6 +103,9 @@ test('heard in the session: where the reciter is, pausing, and the way of repeat
   expect(seen()).toContain('متوقف مؤقتًا');
   await tap('القارئ: القارئ الأول');
   await tap('القارئ الثاني');
+  // The list closes by itself, at the same ayah.
+  expect(seen()).toContain('الناس · آية ٣');
+  await tap('التكرار: لا تكرار');
   await tap('كل آية');
   await tap('بقدر الآية');
   expect(h().prefs.hear).toMatchObject({ who: 'two', loop: 'ayah', gap: 1, n: 5 });

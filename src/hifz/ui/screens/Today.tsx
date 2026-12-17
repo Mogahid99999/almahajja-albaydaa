@@ -135,15 +135,14 @@ export function Today() {
           ) : null}
         </View>
       ) : null}
+      {ward ? <H3>{items.length ? 'أو اختر بنفسك' : 'تريد المزيد؟'}</H3> : null}
+      <Actions />
       {ward && (done.length || items.length) ? (
         <Card style={s.list}>
           {done.map((e) => <DoneRow key={e.id} e={e} ward />)}
           {items.map((x) => <ItemRow key={x.key} x={x} resumed={resume?.src === x.key} onMore={() => setOpen(x.key)} />)}
         </Card>
       ) : null}
-
-      {ward ? <H3>{items.length ? 'أو اختر بنفسك' : 'تريد المزيد؟'}</H3> : null}
-      <Actions />
       {!ward && done.length ? <Card style={s.list}><H3 style={{ paddingHorizontal: 8, paddingTop: 6 }}>أنجزت اليوم</H3>{done.map((e) => <DoneRow key={e.id} e={e} ward={false} />)}</Card> : null}
       {ward ? null : <OfferWard />}
       {anyKept(h.st) ? null : <Li icon="plus" t="أضف ما تحفظه من قبل" d="أجزاء أو سور، لتراجعها هنا" onPress={() => to('own')} />}

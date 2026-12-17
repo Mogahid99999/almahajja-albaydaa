@@ -245,6 +245,27 @@ describe('الاستماع', () => {
     expect(mockLists.at(-1)).toBe(l);
     expect(l.playbackRate).toBe(0.75);
   });
+  test('قارئ آخر: يكمل من الآية نفسها، ولا يتكلم إن كان متوقفًا', async () => {
+    const l = await start(0, 3);
+    l.go();
+    const other = { ...current(null)!, name: 'آخر' };
+    changeHow({ ...other, id: `${other.id}x` }, how);
+    await flush();
+    expect(useListening.getState().g).toBe(1);
+    stopListening();
+    const m = await start(0, 3);
+    m.go();
+    pause();
+    const made = mockLists.length;
+    changeHow(current(null)!, { ...how, loop: 'ayah' });
+    await flush();
+    expect(mockLists).toHaveLength(made);
+    expect(useListening.getState()).toMatchObject({ state: 'paused', g: 1 });
+    await resume();
+    await flush(200);
+    expect(mockLists).toHaveLength(made + 1);
+    expect(useListening.getState()).toMatchObject({ state: 'on', g: 1 });
+  });
   test('ما يبدأ بعده يوقفه، ولا يعود وحده', async () => {
     const l = await start(0, 3);
     await takeAudio('recording');

@@ -47,6 +47,8 @@ type Run = {
   starved: boolean;
 };
 let run: Run | null = null;
+/** Changed while paused: nothing plays, and the next press begins from the same ayah this way. */
+let held: { r: Reciter; how: How } | null = null;
 let calm: AudioPlayer | null = null;
 /** The silent player was seen playing since the last press: only then is its stopping the student's. */
 let calmOn = false;
@@ -182,6 +184,7 @@ async function fill(me: Run): Promise<void> {
 let turn = 0;
 export async function listen(r: Reciter, a: number, b: number, from: number, how: How): Promise<void> {
   const mine = ++turn;
+  held = null;
   drop();
   set({ state: 'wait', a, b, g: from, k: 'ayah', at: 1 });
   await takeAudio('recitation');
@@ -205,7 +208,9 @@ export function pause(): void {
 }
 export async function resume(): Promise<void> {
   const me = run;
-  if (!me || get().state !== 'paused') return;
+  const { state, a, b, g } = get();
+  if (state !== 'paused') return;
+  if (!me) return held ? listen(held.r, a, b, g, held.how) : undefined;
   set({ state: 'wait' });
   await takeAudio('recitation');
   if (run !== me || get().state !== 'wait') return;
@@ -215,21 +220,25 @@ export async function resume(): Promise<void> {
 /** Finished, or left. */
 export function stopListening(): void {
   turn++;
+  held = null;
   drop();
   letGo();
   set(OFF);
 }
 /** To the ayah before or after. */
 export function step(by: 1 | -1): void {
-  const me = run;
+  const me = run ?? held;
   if (!me) return;
-  const g = Math.min(me.order.b, Math.max(me.order.a, get().g + by));
-  void listen(me.r, me.order.a, me.order.b, g, me.how);
+  const { a, b, g } = get();
+  void listen(me.r, a, b, Math.min(b, Math.max(a, g + by)), me.how);
 }
 /** Another reciter, or another way of repeating: from the same ayah. The speed changes at once. */
 export function changeHow(r: Reciter, how: How): void {
   const me = run;
-  if (!me) return;
+  if (!me) {
+    if (held) held = { r, how };
+    return;
+  }
   const same = me.r.id === r.id && me.how.loop === how.loop && me.how.n === how.n && me.how.gap === how.gap;
   if (same) {
     me.how = how;
@@ -238,5 +247,9 @@ export function changeHow(r: Reciter, how: How): void {
   }
   const was = get();
   if (active()) void listen(r, me.order.a, me.order.b, was.g, how);
-  else stopListening();
+  else if (was.state === 'paused') {
+    turn++;
+    drop();
+    held = { r, how };
+  } else stopListening();
 }

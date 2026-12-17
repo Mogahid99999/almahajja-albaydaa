@@ -44,7 +44,7 @@ export function ListenBar({ a, b, from }: { a: number; b: number; /** Where the 
   const r = useReciter();
   const noList = useRecite((x) => x.noList);
   const s = useListening();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'how' | 'who' | null>(null);
   if (!r)
     return noList ? (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -77,17 +77,43 @@ export function ListenBar({ a, b, from }: { a: number; b: number; /** Where the 
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 6 }}>
-        {([['القارئ', r.name], ['التكرار', again(hear)], ['السرعة', speed(hear.speed)]] as const).map(([t, v]) => (
-          <Pressable key={t} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${t}: ${v}`} style={({ pressed }) => [st.pill, t === 'السرعة' && { flex: 0.7 }, pressed && { opacity: 0.75 }]}>
+        {([['القارئ', r.name, 'who'], ['التكرار', again(hear), 'how'], ['السرعة', speed(hear.speed), 'how']] as const).map(([t, v, what]) => (
+          <Pressable key={t} onPress={() => setOpen(what)} accessibilityRole="button" accessibilityLabel={`${t}: ${v}`} style={({ pressed }) => [st.pill, t === 'السرعة' && { flex: 0.7 }, pressed && { opacity: 0.75 }]}>
             <Mut size={11.5} style={{ lineHeight: 16 }}>{t}</Mut>
             <Fit size={13} weight="semibold" color={C.primaryTeal} numberOfLines={1} style={{ lineHeight: 20 }}>{v}</Fit>
           </Pressable>
         ))}
       </View>
-      <Sheet open={open} onClose={() => setOpen(false)} title="تلاوة القارئ" foot={<Btn t="تم" onPress={() => setOpen(false)} />}>
+      <Sheet open={open === 'who'} onClose={() => setOpen(null)} title="اختر القارئ">
+        <Reciters now={r} pages={pagesOf(a, b)} onPick={(who) => { setHear({ who }); setOpen(null); }} />
+      </Sheet>
+      <Sheet open={open === 'how'} onClose={() => setOpen(null)} title="تلاوة القارئ" foot={<Btn t="تم" onPress={() => setOpen(null)} />}>
         <HearSettings />
         <Get r={r} pages={pagesOf(a, b)} what="هذا المقطع" />
       </Sheet>
+    </View>
+  );
+}
+
+/** Whom to listen to: one press, and he goes on from the same ayah. */
+function Reciters({ now, pages, onPick }: { now: Reciter; pages: readonly number[]; onPick: (id: string) => void }) {
+  const catalog = useRecite((x) => x.catalog);
+  const kept = useRecite((x) => x.kept);
+  return (
+    <View accessibilityRole="radiogroup">
+      {offered(catalog).map((x) => {
+        const on = x.id === now.id;
+        const here = pages.every((p) => kept[x.id]?.has(p));
+        return (
+          <Pressable key={x.id} onPress={() => onPick(x.id)} accessibilityRole="radio" accessibilityLabel={x.name} accessibilityState={{ selected: on }} style={({ pressed }) => [st.who, on && { backgroundColor: C.picked }, pressed && { opacity: 0.75 }]}>
+            <View style={{ flex: 1 }}>
+              <Txt size={15.5} weight={on ? 'semibold' : 'medium'} style={{ lineHeight: 25 }}>{x.name}</Txt>
+              <Mut size={12.5}>{[x.riwaya, here && 'هذا المقطع على هاتفك'].filter(Boolean).join(' · ')}</Mut>
+            </View>
+            {on ? <Ic name="check" size={20} /> : null}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -208,5 +234,6 @@ export const hearText = (h: Hear, r: Reciter | null): string => [r?.name, again(
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   play: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.primaryTeal, alignItems: 'center', justifyContent: 'center' },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   pill: { flex: 1, minHeight: 46, borderRadius: 13, backgroundColor: C.surfaceInset, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
 });
