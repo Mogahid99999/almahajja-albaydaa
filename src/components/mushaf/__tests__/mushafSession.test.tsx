@@ -44,12 +44,13 @@ test.each(['simple', 'flex', 'print'] as const)('%s: a hidden word keeps its pla
   const session = { mask, onWord };
   const view = await render(<MushafPage {...base} glyphs={glyphs()} mode={mode} session={session} />);
   const label = mode === 'print' ? `G${li}-0` : `k${first.g}_${first.from}`;
-  expect(isInvisible(view.getByText(label, { includeHiddenElements: true }) as unknown as Node)).toBe(true);
+  // Two texts: the unseen copy that sizes the box, then the word itself.
+  expect(isInvisible(view.getAllByText(label, { includeHiddenElements: true }).at(-1) as unknown as Node)).toBe(true);
   await fireEvent.press(view.getByLabelText('كلمة مخفية'));
   expect(onWord).toHaveBeenCalledWith([[first.g, first.from]]);
   await act(async () => mask.set([[first.g, first.from]], 'plain'));
   expect(view.queryByLabelText('كلمة مخفية')).toBeNull();
-  expect(isInvisible(view.getByText(label) as unknown as Node)).toBe(false);
+  expect(isInvisible(view.getAllByText(label, { includeHiddenElements: true }).at(-1) as unknown as Node)).toBe(false);
 });
 
 test('revealing one word reads the state of that word only', async () => {

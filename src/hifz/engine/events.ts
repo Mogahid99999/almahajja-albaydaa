@@ -46,6 +46,10 @@ export type HifzEvent = {
   dur?: number;
   note?: string;
   quiz?: QuizAnswer[];
+  /** Times repeated in the session, as the student counted them. */
+  rp?: number;
+  /** Random places: how many. */
+  n?: number;
   edited_at: number;
   deleted?: boolean;
 };
@@ -72,6 +76,11 @@ export type CycleDoc = {
   from: string;
   /** Pauses: [from, to], the last one open while paused. */
   off: [string, string | null][];
+  /** «سرد المحفوظ»: its words and icon; `how` is what its portion opens as. */
+  sard?: boolean;
+  how?: 'review' | 'test';
+  /** Times finished before it was last edited. */
+  runs?: number;
 };
 export type DateDoc = { a: number; b: number; d: number; from: string };
 export type HifzSetup = {

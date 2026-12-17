@@ -1,0 +1,39 @@
+/** Opens the student's own file while a screen needs it. Nothing is opened, read or planned while the module is off. */
+import { useEffect } from 'react';
+
+import { useCurrentUserId } from '@/hooks/useCurrentUserId';
+import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
+
+import { clearReminders, watchReminders } from './reminders';
+import { closeHifz, NO_ACCOUNT, openHifz, useHifz } from './store';
+
+let users = 0;
+let stopWatching: (() => void) | null = null;
+
+export function useHifzOpen(): boolean {
+  const uid = useCurrentUserId();
+  const enabled = useHifzFlagsStore((s) => s.enabled);
+  const ready = useHifz((s) => s.status === 'ready');
+  useEffect(() => {
+    if (!enabled) return;
+    if (uid) return void openHifz(uid);
+    // No account yet: usually a moment away, or no connection on the first launch.
+    const t = setTimeout(() => void openHifz(NO_ACCOUNT), 1500);
+    return () => clearTimeout(t);
+  }, [uid, enabled]);
+  useEffect(() => {
+    if (!enabled) return;
+    if (users++ === 0) stopWatching = watchReminders();
+    return () => {
+      if (--users > 0) return;
+      stopWatching?.();
+      stopWatching = null;
+    };
+  }, [enabled]);
+  useEffect(() => {
+    if (enabled || useHifz.getState().status === 'off') return;
+    closeHifz();
+    void clearReminders();
+  }, [enabled]);
+  return enabled && ready;
+}

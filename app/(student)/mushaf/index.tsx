@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BOTTOM_NAV_CLEARANCE } from '@/components/navigation/BottomNavBar';
 import { IconButton, Screen, Txt } from '@/components/ui';
 import { colors, fonts } from '@/constants/theme';
+import { MushafRow } from '@/hifz/ui/Entry';
 import { useMiniPlayerPad } from '@/hooks/useMiniPlayerPad';
 import { openMushafReader, takeIndexSearchRequest } from '@/mushaf/open';
 import { initPack, usePackStore } from '@/mushaf/pack';
@@ -178,6 +179,7 @@ export default function MushafIndex() {
         ) : null}
       </View>
 
+      {searching ? null : <MushafRow />}
       {searching ? null : (
         <View style={styles.seg}>
           {(

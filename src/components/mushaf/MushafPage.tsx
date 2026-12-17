@@ -10,7 +10,7 @@
  * (precomputed at build time). Text and diacritics are never changed.
  */
 import { memo, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { colors, fonts } from '@/constants/theme';
@@ -39,16 +39,16 @@ export type MushafMode = 'print' | 'simple' | 'flex';
 export const HAFS_FAMILY = 'UthmanicHafsV22';
 
 const PAPER = '#f8f1e1';
-const INK = '#231f1b';
-const MARK = '#8a6a35';
+export const INK = '#231f1b';
+export const MARK = '#8a6a35';
 const PAGE_W = FIXED.width; // 340
 const PAGE_H = 588;
 // The frame is drawn around exactly this box; a mismatch would shift lines.
 if (PAGE_W !== TEXT_W || PAGE_H !== TEXT_H) throw new Error('mushaf text box and frame disagree');
 const LINE_H = PAGE_H / 15;
-const FLEX_BASE = 20.5;
+export const FLEX_BASE = 20.5;
 /** Hafs line box ≈ (2371 + 1217) / 2048 = 1.75 em; + 0.3 em = the old 2.05 em pitch. */
-const FLEX_ROW_GAP_EM = 0.3;
+export const FLEX_ROW_GAP_EM = 0.3;
 
 /**
  * Ink room (2026-11-21, a student's report: word starts, their first diacritics,
@@ -66,16 +66,17 @@ const FLEX_ROW_GAP_EM = 0.3;
  * plus 0.15 em of vertical padding. Equal negative margins put the word exactly
  * where it was: lines and justification don't move.
  */
-const NBSP_EM = 450 / 2048;
+export const NBSP_EM = 450 / 2048;
 const V_ROOM_EM = 0.15;
 const NBSP = String.fromCharCode(0xa0);
 
-function Word({
+export function Word({
   size,
   family,
   color,
   room,
   children,
+  boxed,
 }: {
   size: number;
   family: string;
@@ -83,18 +84,25 @@ function Word({
   /** No-break spaces on each side. */
   room: number;
   children: string;
+  /**
+   * Inside a WordBox, which takes the side margins. 'size' is the unseen copy that
+   * gives the box its width; 'over' is the word itself, drawn with width to spare.
+   */
+  boxed?: 'size' | 'over';
 }) {
   const pad = NBSP.repeat(room);
   return (
     <Text
       allowFontScaling={false}
+      {...(boxed === 'size' ? { numberOfLines: 1 } : null)}
       style={{
         fontFamily: HAFS_FAMILY,
         fontSize: size,
         color,
-        marginHorizontal: -size * NBSP_EM * room,
+        marginHorizontal: boxed ? 0 : -size * NBSP_EM * room,
         paddingVertical: size * V_ROOM_EM,
         marginVertical: -size * V_ROOM_EM,
+        ...(boxed === 'size' ? styles.sizer : boxed === 'over' ? { ...styles.over, left: -size, right: -size } : null),
       }}
     >
       {pad}
@@ -104,9 +112,53 @@ function Word({
   );
 }
 /** A memorization session on this page: what each word looks like, and what a tap on it does. */
-export type SessionWords = { mask: WordMask; onWord?: (words: readonly WordRef[]) => void };
+export type AyahMark = { note?: boolean; stumble?: boolean };
+export type SessionWords = {
+  mask: WordMask;
+  onWord?: (words: readonly WordRef[]) => void;
+  /** A tap on an ayah's number. */
+  onAyah?: (g: number) => void;
+  /** Ayat the student wrote on or stumbled in. */
+  marks?: ReadonlyMap<number, AyahMark>;
+};
 
 type WordProps = { size: number; family: string; color: string; room: number; children: string };
+
+/**
+ * A word that can be pressed or marked. Android lays a word out again in a box a
+ * hair narrower than the one it measured, and short words («قَدۡ», «فِي», «ثُمَّ») then
+ * break in two lines. So an unseen copy gives the box its size, and the word is
+ * drawn over it with one em to spare on both sides («فِي» asks for over 12dp more).
+ * The press and the colour lie under the word and cover its letters only, not its ink room.
+ */
+export function WordBox({ style, textStyle, label, role, selected, hitSlop, onPress, over, ...word }: WordProps & {
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<ViewStyle>;
+  label?: string;
+  role?: 'button';
+  selected?: boolean;
+  hitSlop?: number;
+  onPress?: () => void;
+  over?: ReactNode;
+}) {
+  const room = word.size * NBSP_EM * word.room;
+  const under: ViewStyle = { position: 'absolute', top: 0, bottom: 0, left: room, right: room };
+  return (
+    <View style={{ marginHorizontal: -room }} pointerEvents="box-none">
+      {onPress ? (
+        <Pressable onPress={onPress} hitSlop={hitSlop} accessibilityRole={role} accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} style={[under, style]}>
+          {over}
+        </Pressable>
+      ) : <View style={[under, style]}>{over}</View>}
+      <View pointerEvents="none" style={textStyle} importantForAccessibility={onPress ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={!!onPress}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Word {...word} boxed="size" />
+        </View>
+        <Word {...word} boxed="over" />
+      </View>
+    </View>
+  );
+}
 
 /**
  * A word that can be hidden. The wrapper is exactly the word's own width, so the
@@ -123,20 +175,37 @@ const SessionWord = memo(function SessionWord({
   const subscribe = useCallback((fn: () => void) => mask.subscribe(words, fn), [mask, id]);
   const look = useSyncExternalStore(subscribe, () => lookOf(mask, words));
   return (
-    <Pressable
+    <WordBox
+      {...word}
       onPress={onWord ? () => onWord(words) : undefined}
-      style={[look === 'stumble' && styles.stumble, look === 'outside' && styles.outside]}
-      accessibilityLabel={look === 'hidden' ? 'كلمة مخفية' : undefined}
-    >
-      {/* Not a transparent text colour: Android draws that as black. */}
-      <View style={look === 'hidden' && styles.hiddenWord}>
-        <Word {...word} />
-      </View>
-      {look === 'hidden' ? <View style={styles.hiddenBar} /> : null}
-    </Pressable>
+      // The pieces of the printed page are not letters: nothing to read out.
+      label={look === 'hidden' ? 'كلمة مخفية' : word.family === HAFS_FAMILY ? word.children : undefined}
+      style={look === 'stumble' && styles.stumble}
+      // Not a transparent text colour: Android draws that as black.
+      textStyle={look === 'hidden' ? styles.hiddenWord : look === 'outside' && styles.outside}
+      over={look === 'hidden' ? <View style={styles.hiddenBar} /> : null}
+    />
   );
 }, (a, b) => a.session === b.session && a.children === b.children && a.size === b.size && a.family === b.family &&
   a.color === b.color && a.words.length === b.words.length && a.words.every((w, i) => w[0] === b.words[i][0] && w[1] === b.words[i][1]));
+
+/** An ayah's number during a session: it opens what can be done with that ayah. */
+export function AyahNumber({ session, g, ...word }: WordProps & { session: SessionWords; g: number }) {
+  const { onAyah, marks } = session;
+  const m = marks?.get(g);
+  const said = [`الآية ${ar(ayahNumber(g))}`, m?.stumble && 'موضع تعثر', m?.note && 'عليها ملاحظة'].filter(Boolean).join('، ');
+  return (
+    <WordBox
+      {...word}
+      color={m?.stumble ? '#8c2f20' : word.color}
+      onPress={onAyah ? () => onAyah(g) : undefined}
+      role={onAyah ? 'button' : undefined}
+      label={said}
+      hitSlop={10}
+      style={m && (m.note ? styles.noted : styles.stumble)}
+    />
+  );
+}
 
 /** What a line holds, in reading order: its words, and null for each ayah number. */
 function lineWords(tokens: readonly Token[]): (WordRef | null)[] {
@@ -146,9 +215,13 @@ function lineWords(tokens: readonly Token[]): (WordRef | null)[] {
 }
 
 const ROOM_PRINT = 3;
-const ROOM_HAFS = 5;
+export const ROOM_HAFS = 5;
 
-function hafsWord(key: string, size: number, w: string, session: SessionWords | undefined, ref: WordRef) {
+function numberWord(key: string, size: number, g: number, session: SessionWords | undefined) {
+  const look = { size, family: HAFS_FAMILY, color: MARK, room: ROOM_HAFS, children: ar(ayahNumber(g)) };
+  return session ? <AyahNumber key={key} session={session} g={g} {...look} /> : <Word key={key} {...look} />;
+}
+export function hafsWord(key: string, size: number, w: string, session: SessionWords | undefined, ref: WordRef) {
   const look = { size, family: HAFS_FAMILY, color: INK, room: ROOM_HAFS, children: w };
   return session ? <SessionWord key={key} session={session} words={[ref]} {...look} /> : <Word key={key} {...look} />;
 }
@@ -224,10 +297,16 @@ function FixedPage({
       const g = glyphs!;
       const words = g.pages[page - 1][li].split(' ');
       const size = g.fx.font * (g.shrink[`${page}.${li + 1}`] ?? 1);
-      const pieces = session ? wordsOfPieces(page, li + 1, lineWords(l.tokens), words.length) : null;
+      const refs = session ? lineWords(l.tokens) : null;
+      const pieces = refs ? wordsOfPieces(page, li + 1, refs, words.length) : null;
+      // The line's ayah numbers, in order: the pieces that stand for no word.
+      const numbers = refs ? l.tokens.flatMap((t) => (t.k === 'n' ? [t.g] : [])) : [];
+      let n = 0;
       return words.map((w, i) => {
         const mine = pieces?.[i];
         const look = { size, family: qcfFamily(page), color: INK, room: ROOM_PRINT, children: w };
+        if (pieces && mine === null && numbers[n] !== undefined)
+          return <AyahNumber key={i} session={session!} g={numbers[n++]} {...look} />;
         return mine ? <SessionWord key={i} session={session!} words={mine} {...look} /> : <Word key={i} {...look} />;
       });
     }
@@ -235,11 +314,7 @@ function FixedPage({
     const out: ReactNode[] = [];
     l.tokens.forEach((t, ti) => {
       if (t.k === 'n') {
-        out.push(
-          <Word key={ti} size={size} family={HAFS_FAMILY} color={MARK} room={ROOM_HAFS}>
-            {ar(ayahNumber(t.g))}
-          </Word>,
-        );
+        out.push(numberWord(`${ti}`, size, t.g, session));
       } else {
         tokenWords(text, t).forEach((w, wi) =>
           out.push(hafsWord(`${ti}.${wi}`, size, w, session, [t.g, t.from + wi])),
@@ -329,11 +404,7 @@ function FlexPage({ page, text, level, bottomPad, session }: { page: number; tex
     } else if (l.t === 'x') {
       l.tokens.forEach((t, ti) => {
         if (t.k === 'n') {
-          para.push(
-            <Word key={`${i}.${ti}`} size={size} family={HAFS_FAMILY} color={MARK} room={ROOM_HAFS}>
-              {ar(ayahNumber(t.g))}
-            </Word>,
-          );
+          para.push(numberWord(`${i}.${ti}`, size, t.g, session));
         } else {
           tokenWords(text, t).forEach((w, wi) =>
             para.push(hafsWord(`${i}.${ti}.${wi}`, size, w, session, [t.g, t.from + wi])),
@@ -347,7 +418,7 @@ function FlexPage({ page, text, level, bottomPad, session }: { page: number; tex
     <ScrollView
       style={{ flex: 1 }}
       // Wide enough for the farthest Hafs mark at the line edges (0.93 em) at every size.
-      contentContainerStyle={{ paddingTop: 56, paddingHorizontal: Math.max(18, size * 0.95), paddingBottom: bottomPad }}
+      contentContainerStyle={{ paddingTop: session ? 12 : 56, paddingHorizontal: Math.max(18, size * 0.95), paddingBottom: bottomPad }}
       showsVerticalScrollIndicator={false}
       overScrollMode="never"
     >
@@ -371,7 +442,7 @@ export const MushafPage = memo(function MushafPage(props: {
   return (
     <View style={{ width: props.width, height: props.height, backgroundColor: PAPER }}>
       {props.mode === 'flex' ? (
-        <FlexPage page={props.page} text={props.text} level={props.level} bottomPad={72} session={props.session} />
+        <FlexPage page={props.page} text={props.text} level={props.level} bottomPad={props.session ? 16 : 72} session={props.session} />
       ) : (
         <FixedPage
           page={props.page}
@@ -391,10 +462,13 @@ export const MushafPage = memo(function MushafPage(props: {
 export const MUSHAF_PAPER = PAPER;
 
 const styles = StyleSheet.create({
+  sizer: { opacity: 0 },
+  over: { position: 'absolute', top: 0, textAlign: 'center' },
   hiddenWord: { opacity: 0 },
   hiddenBar: { position: 'absolute', left: '3%', right: '3%', top: '62%', height: 3, borderRadius: 2, backgroundColor: '#d8c9a6' },
   stumble: { backgroundColor: '#f3cfc4', borderRadius: 6 },
   outside: { opacity: 0.2 },
+  noted: { backgroundColor: '#f1dfae', borderRadius: 6 },
   fxRow: { height: LINE_H, flexDirection: 'row', alignItems: 'center' },
   hdOuter: {
     width: '92%',

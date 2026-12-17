@@ -18,6 +18,7 @@ import { FeaturedRail } from '@/components/home/FeaturedRail';
 import { BuddyCard } from '@/components/home/BuddyCard';
 import { BuddyGoalInvitesCard } from '@/components/home/BuddyGoalInvitesCard';
 import { DoorsRow } from '@/components/home/DoorsRow';
+import { HomeWard } from '@/hifz/ui/Entry';
 import { SectionsGrid } from '@/components/home/SectionsGrid';
 import { StreakCard } from '@/components/home/StreakCard';
 import { JourneyHomeCard } from '@/components/journey/JourneyHomeCard';
@@ -124,6 +125,9 @@ export default function HomeScreen() {
         {/* Sections grid — 22px padding. Top margin keeps the rail above's
             pagination dots from sitting flush against the first card. */}
         <View style={{ paddingHorizontal: spacing.screenH, marginTop: 12 }}>
+          {/* ورد الحفظ — only with the memorization module on, and a portion set */}
+          <HomeWard />
+
           {/* المداومة اليومية — quiet streak state (registered users only) */}
           <StreakCard />
 

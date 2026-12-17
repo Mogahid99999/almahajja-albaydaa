@@ -24,6 +24,7 @@ import { MushafPager } from '@/components/mushaf/MushafPager';
 import { TextSizeIcon } from '@/components/mushaf/TextSizeIcon';
 import { Txt } from '@/components/ui';
 import { colors } from '@/constants/theme';
+import { ReaderAction, ReaderToast } from '@/hifz/ui/Entry';
 import { requestIndexSearch } from '@/mushaf/open';
 import { activePackUri, cachedGlyphIndex, initPack, loadGlyphIndex, usePackStore, type GlyphIndex } from '@/mushaf/pack';
 import { ar, clampPage, pageInfo } from '@/mushaf/quran';
@@ -229,6 +230,7 @@ export default function MushafReader() {
                 <Feather name="search" size={17} color={colors.primaryTeal} />
               </Pressable>
               <View style={{ flex: 1, alignItems: 'center' }}>{wirdLine}</View>
+              <ReaderAction page={page} compact={!!wirdLine || width < 360} />
               {fontButton}
               {bookmarkButton}
             </View>
@@ -275,6 +277,7 @@ export default function MushafReader() {
             </Txt>
             {wirdLine}
           </View>
+          <ReaderAction page={page} compact />
           {fontButton}
           {bookmarkButton}
         </View>
@@ -371,6 +374,7 @@ export default function MushafReader() {
         </Pressable>
       ) : null}
 
+      <ReaderToast />
       {toast ? (
         <View pointerEvents="none" style={[styles.toast, { bottom: insets.bottom + 64 }]}>
           <Txt size={12.5} color={colors.onTealPrimary}>{toast}</Txt>
