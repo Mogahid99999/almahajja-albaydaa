@@ -2642,7 +2642,9 @@ export type Database = {
         Args: { p_attempt_id: string; p_grades: Json }
         Returns: Json
       }
+      hifz_social: { Args: { p: Json }; Returns: Json }
       hifz_sync: { Args: { p: Json }; Returns: Json }
+      quran_companion_search: { Args: { p_q: string }; Returns: { id: string; name: string }[] }
       list_pending_gradings: {
         Args: never
         Returns: {

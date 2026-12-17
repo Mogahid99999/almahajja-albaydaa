@@ -341,6 +341,22 @@ async function run() {
   for (const t of ['hifz_users', 'hifz_events', 'hifz_docs']) closed.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
   record('student: hifz tables neither read nor written directly', closed.every(Boolean));
 
+  // 0190: the same for companions and the comparison; nothing is answered to a guest or about another by name of a function.
+  // Skipped where 0190 is not applied yet.
+  const social = { p: { day: Math.floor(Date.now() / 864e5), st: 0, wd: [], acts: [] } };
+  const asGuest = await rpc(anonTok, 'hifz_social', social);
+  if (asGuest.status !== 404) {
+    record('guest: hifz_social and the companion search rejected', isDenied(asGuest) && isDenied(await rpc(anonTok, 'quran_companion_search', { p_q: 'محمد' })));
+    const shut = [];
+    for (const t of ['quran_companions', 'quran_companion_slots', 'quran_companion_prefs', 'quran_companion_blocks', 'quran_companion_items', 'quran_shared_goals', 'hifz_wards', 'hifz_compare_members', 'hifz_compare_weeks'])
+      shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: companion and comparison tables neither read nor written directly', shut.every(Boolean));
+    record(
+      "student: the inner functions (another's week, another's act) rejected",
+      isDenied(await rpc(tokA, 'hifz_week_of', { p_user: bId, p_from: 20000 })) && isDenied(await rpc(tokA, 'hifz_social_act', { p_me: bId, p_day: 20000, a: {} })),
+    );
+  }
+
   await teardown();
 }
 

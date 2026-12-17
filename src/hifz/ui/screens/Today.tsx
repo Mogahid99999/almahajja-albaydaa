@@ -17,10 +17,11 @@ import { askPick, itemMark, openSession, to } from '../go';
 import { Btn, C, Card, Dot, H3, Ic, IconBtn, Li, Link, Mut, P, Ring, Sheet, Two, type Icon } from '../kit';
 import { itemIcon, itemName, KIND, START } from '../names';
 import { recordOutside, saveWird, setEase } from '../ward';
+import { useSocial } from '../../social';
 
 /** «حفظت النبأ ١–٥» */
 export function doneText(e: HifzEvent): string {
-  if (e.exam) return `${examName(e.exam)}، ${nQuestions(e.exam.q.length)}`;
+  if (e.exam) return `${examName(e.exam)}، ${e.exam.q.length ? nQuestions(e.exam.q.length) : 'دون إجابة'}`;
   if (e.kind === 'quiz') return `اختبار متشابهات، ${nQuestions(e.quiz?.length ?? 0)}`;
   if (e.kind === 'random') return `اختبار ${nSpots(e.n ?? 0)}`;
   const L = workedOn(e);
@@ -58,6 +59,15 @@ function Actions() {
   );
 }
 
+/** One row from «معًا», only when someone waits for an answer. */
+function Asked() {
+  const snap = useSocial((s) => s.snap);
+  if (!snap) return null;
+  const goal = snap.goals.find((g) => g.st === 'ask' && !g.mine);
+  if (snap.in.length && !snap.mate) return <Li icon="user-plus" t={`دعوة من ${snap.in[0].name}`} d="لتكونا رفيقي قرآن" onPress={() => to('invite')} />;
+  return goal && snap.mate ? <Li icon="target" t={`هدف مشترك من ${snap.mate.name}`} d="ينتظر موافقتك" onPress={() => to('companion')} /> : null;
+}
+
 export function Today() {
   const h = useHifz();
   const [open, setOpen] = useState<string | null>(null);
@@ -82,6 +92,7 @@ export function Today() {
         </Card>
       ) : null}
 
+      <Asked />
       <LeftTake />
       {resume && !resumeIn ? (
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

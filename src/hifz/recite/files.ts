@@ -295,6 +295,9 @@ let total = 0;
 let stopped = false;
 let pumping = false;
 let later: ReturnType<typeof setTimeout> | null = null;
+/** How many times in a row the server was asked again by itself: it answers «busy» when many download at once. */
+let again = 0;
+const AGAIN_MS = [4_000, 15_000, 45_000];
 
 async function readQueue(): Promise<void> {
   const q = (await readJson(new File(keepDir(), 'queue.json'))) as { L: Want[]; total: number; stopped: boolean } | null;
@@ -333,6 +336,7 @@ export function stopDownload(): void {
   tell('stopped');
 }
 export function resumeDownload(): void {
+  again = 0;
   stopped = false;
   saveQueue();
   void pump();
@@ -380,6 +384,7 @@ async function pump(): Promise<void> {
         break;
       }
       w.pages = w.pages.filter((o) => o !== p);
+      again = 0;
       if (!w.pages.length) queue = queue.filter((o) => o !== w);
       set((s) => ({ kept: { ...s.kept, [w.id]: new Set(s.kept[w.id]).add(p) } }));
       saveQueue();
@@ -388,7 +393,10 @@ async function pump(): Promise<void> {
     pumping = false;
   }
   tell(stopped ? 'stopped' : why);
+  if (stopped) return;
   if (why === 'live') later = setTimeout(() => void pump(), LIVE_CHECK_MS);
+  // Spread, so that those turned away together do not come back together.
+  else if (why === 'error' && again < AGAIN_MS.length) later = setTimeout(() => void pump(), AGAIN_MS[again++] * (0.5 + Math.random()));
 }
 
 /** Pages taken off the phone. */

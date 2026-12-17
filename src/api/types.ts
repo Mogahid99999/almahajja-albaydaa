@@ -329,7 +329,11 @@ export type NotificationType =
   // inbox row (kept, never pruned) whose route opens that attempt's result.
   | 'quiz_graded'
   // 0170: the student's certificate was issued; opens it.
-  | 'certificate_issued';
+  | 'certificate_issued'
+  // 0189: between two Quran companions (memorization module).
+  | 'quran_companion_request'
+  | 'quran_companion_activity'
+  | 'quran_pair_request';
 
 /**
  * Every notification type, in a stable order. Single source of truth for the
@@ -359,6 +363,9 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   'live_invite',
   'quiz_graded',
   'certificate_issued',
+  'quran_companion_request',
+  'quran_companion_activity',
+  'quran_pair_request',
 ];
 
 /**

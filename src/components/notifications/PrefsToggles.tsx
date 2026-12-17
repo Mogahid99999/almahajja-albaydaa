@@ -18,8 +18,10 @@ import { Card } from '@/components/ui/Card';
 import { Divider } from '@/components/ui/Divider';
 import { SectionTitle } from '@/components/ui/SectionTitle';
 import { Txt } from '@/components/ui/Txt';
+import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 import {
   NOTIFICATION_TYPE_ORDER,
+  QURAN_COMPANION_TYPES,
   buddyActivityDescription,
   notificationTypeDescription,
   notificationTypeIcon,
@@ -83,13 +85,16 @@ export function PrefsToggles() {
   const { data: prefs } = useNotificationPrefs();
   const { data: user } = useCurrentUser();
   const setPref = useSetNotificationPref();
+  const companions = useHifzFlagsStore((s) => s.enabled && s.social);
 
   // `question_received` is the sheikh's «سؤال جديد» pref — irrelevant to
   // students, so it's hidden here (sheikhs control it from their own screen).
-  const types =
-    user?.role === 'sheikh'
+  const types = [
+    ...(user?.role === 'sheikh'
       ? NOTIFICATION_TYPE_ORDER
-      : NOTIFICATION_TYPE_ORDER.filter((type) => type !== 'question_received');
+      : NOTIFICATION_TYPE_ORDER.filter((type) => type !== 'question_received')),
+    ...(companions ? QURAN_COMPANION_TYPES : []),
+  ];
 
   // Buddy matching is same-gender (0015): a female user's buddy is female.
   // The same pref also gates «البث المباشر» buddy invites (live_invite, 0142);

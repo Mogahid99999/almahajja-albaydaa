@@ -32,6 +32,9 @@ export const notificationTypeLabel: Record<NotificationType, string> = {
   live_invite: 'دعوة رفيق إلى بث مباشر',
   quiz_graded: 'تصحيح اختبارك',
   certificate_issued: 'إصدار شهادتك',
+  quran_companion_request: 'دعوة رفيق قرآن',
+  quran_companion_activity: 'تنبيهات رفيق القرآن',
+  quran_pair_request: 'طلبات التسميع المباشر',
 };
 
 /** One-line explanation shown under each toggle. */
@@ -58,6 +61,9 @@ export const notificationTypeDescription: Record<NotificationType, string> = {
   live_invite: 'عند دعوة رفيقك لك إلى مجلس يُبث الآن',
   quiz_graded: 'عند اعتماد تصحيح إجاباتك النصية في اختبار',
   certificate_issued: 'عند صدور شهادة إتمام لك',
+  quran_companion_request: 'عند دعوتك لرفقة القرآن أو قبول دعوتك',
+  quran_companion_activity: 'تشجيع رفيقك في القرآن وتذكيره وأهدافكما',
+  quran_pair_request: 'عند طلب رفيقك التسميع معك، وقبل موعد بينكما',
 };
 
 /** Calm Feather icon per type (rhombus-framed in the row). */
@@ -84,6 +90,9 @@ export const notificationTypeIcon: Record<NotificationType, FeatherName> = {
   live_invite: 'user-plus',
   quiz_graded: 'check-square',
   certificate_issued: 'award',
+  quran_companion_request: 'user-plus',
+  quran_companion_activity: 'users',
+  quran_pair_request: 'mic',
 };
 
 /**
@@ -112,6 +121,9 @@ export const NOTIFICATION_TYPE_ORDER: NotificationType[] = [
   'certificate_issued',
   'question_received',
 ];
+
+/** Shown only to whom «معًا» of the memorization module is on for; quran_pair_request with the live recitation. */
+export const QURAN_COMPANION_TYPES: NotificationType[] = ['quran_companion_request', 'quran_companion_activity'];
 
 /**
  * buddy_activity's line, gendered (buddies are same-gender, 0015). The pref

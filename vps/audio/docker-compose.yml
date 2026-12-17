@@ -1,0 +1,33 @@
+# /opt/almahajja-audio/docker-compose.yml — audio.almahajja.app:8443, the hifz recitations (docs/HIFZ-TRD.md 8.2.1).
+# Straight to this server, NOT through Cloudflare (its terms on large media). Shared VPS rules: our own folder,
+# our own network (this public container can reach no other service), a project-unique name, port 8443 only.
+name: almahajja-audio
+
+services:
+  almahajja-audio:
+    image: nginx:1.28-alpine
+    container_name: almahajja-audio
+    restart: unless-stopped
+    ports: ["8443:8443"]
+    volumes:
+      - ./conf/audio.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./files:/files:ro
+      - ./letsencrypt:/etc/letsencrypt:ro
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    cpus: 0.25
+    mem_limit: 64m
+    cpu_shares: 128
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+    networks: [almahajja_audio_net]
+
+networks:
+  almahajja_audio_net:
+    name: almahajja_audio_net

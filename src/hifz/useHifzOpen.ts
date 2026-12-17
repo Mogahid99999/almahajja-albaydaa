@@ -7,6 +7,7 @@ import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 import { clearReminders, watchReminders } from './reminders';
 import { goOnDownloading } from './recite/files';
 import { tidyRecordings } from './recording';
+import { startSocial, stopSocial } from './social';
 import { noteAccount, stopSync } from './sync';
 import { closeHifz, NO_ACCOUNT, openHifz, useHifz } from './store';
 
@@ -17,6 +18,7 @@ export function useHifzOpen(): boolean {
   const uid = useCurrentUserId();
   const guest = useIsGuestNow();
   const enabled = useHifzFlagsStore((s) => s.enabled);
+  const social = useHifzFlagsStore((s) => s.social);
   const ready = useHifz((s) => s.status === 'ready');
   useEffect(() => {
     if (!enabled) return;
@@ -32,6 +34,11 @@ export function useHifzOpen(): boolean {
     if (enabled && ready) void tidyRecordings().catch((e) => console.warn('hifz: recordings', e instanceof Error ? e.message : ''));
     if (enabled && ready && uid) void noteAccount(uid, guest);
   }, [enabled, ready, uid, guest]);
+  useEffect(() => {
+    // «معًا» is between registered students.
+    if (enabled && ready && social && uid && !guest) void startSocial(uid);
+    else stopSocial();
+  }, [enabled, ready, social, uid, guest]);
   useEffect(() => {
     if (!enabled) return;
     if (users++ === 0) stopWatching = watchReminders();
