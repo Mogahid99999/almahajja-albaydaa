@@ -1,6 +1,6 @@
-/** «اليوم»: the day's portion in the order it is done, and three ways to start by oneself. */
+/** «اليوم»: the day's portion in the order it is done, and four ways to start by oneself. */
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 
@@ -11,13 +11,15 @@ import { eventsOn, progress, workedOn } from '../../model/day';
 import { nearDays, anyKept, guessMode, hasWard, previewDay, template, wirdOn } from '../../model/wird';
 import { amount, ar, cnt, dayName, everyDays, nFaces, nQuestions, nSpots, nTime, passage, passages, planMinutes, when } from '../../model/words';
 import { act, changeToday, endSession, say, setPrefs, useHifz } from '../../store';
+import { examName } from '../exam';
 import { askPick, itemMark, openSession, to } from '../go';
-import { Btn, C, Card, Dot, H3, Ic, IconBtn, Li, Link, Mut, P, Ring, Sheet, Two } from '../kit';
+import { Btn, C, Card, Dot, H3, Ic, IconBtn, Li, Link, Mut, P, Ring, Sheet, Two, type Icon } from '../kit';
 import { itemIcon, itemName, KIND, START } from '../names';
 import { recordOutside, saveWird, setEase } from '../ward';
 
 /** «حفظت النبأ ١–٥» */
 export function doneText(e: HifzEvent): string {
+  if (e.exam) return `${examName(e.exam)}، ${nQuestions(e.exam.q.length)}`;
   if (e.kind === 'quiz') return `اختبار متشابهات، ${nQuestions(e.quiz?.length ?? 0)}`;
   if (e.kind === 'random') return `اختبار ${nSpots(e.n ?? 0)}`;
   const L = workedOn(e);
@@ -30,23 +32,30 @@ const DoneRow = ({ e, ward }: { e: HifzEvent; ward: boolean }) => (
     <Dot icon="check" bg={C.okBg} ink={C.okInk} />
     <View style={{ flex: 1 }}>
       <Txt size={15} color={C.textSlate} style={{ lineHeight: 24 }}>{doneText(e)}</Txt>
-      {ward && !e.src && !e.quiz && e.kind !== 'random' ? <Mut>خارج الورد</Mut> : null}
+      {ward && !e.src && e.kind !== 'quiz' && e.kind !== 'random' ? <Mut>خارج الورد</Mut> : null}
     </View>
     <Txt size={14} weight="semibold" color={C.okInk} style={{ paddingEnd: 8 }}>تم</Txt>
   </View>
 );
 
-/** The three actions: each opens its own choosing screen and changes nothing here. */
-const Actions = () => (
-  <View style={{ flexDirection: 'row', gap: 9 }}>
-    {(['new', 'review', 'test'] as const).map((k) => (
-      <Pressable key={k} onPress={() => askPick({ k })} accessibilityRole="button" accessibilityLabel={START[k].t} style={({ pressed }) => [s.action, pressed && { backgroundColor: C.surfaceInset }]}>
-        <View style={s.actionIcon}><Ic name={START[k].icon} size={24} color={C.accentBrass} /></View>
-        <Txt size={16.5} weight="semibold" align="center" color={C.primaryTeal}>{START[k].t}</Txt>
-      </Pressable>
-    ))}
-  </View>
-);
+/** The four actions: each opens its own screen and changes nothing here. Two by two where one row would squeeze the words. */
+const ACTIONS: [string, Icon, () => void][] = [
+  ...(['new', 'review', 'test'] as const).map((k): [string, Icon, () => void] => [START[k].t, START[k].icon, () => askPick({ k })]),
+  ['اختبارات', 'edit-3', () => to('exams')],
+];
+function Actions() {
+  const narrow = useWindowDimensions().width < 380;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: narrow ? 9 : 7 }}>
+      {ACTIONS.map(([t, icon, go]) => (
+        <Pressable key={t} onPress={go} accessibilityRole="button" accessibilityLabel={t} style={({ pressed }) => [s.action, narrow && { flexBasis: '45%' }, pressed && { backgroundColor: C.surfaceInset }]}>
+          <View style={s.actionIcon}><Ic name={icon} size={24} color={C.accentBrass} /></View>
+          <Txt size={narrow ? 16.5 : 16} weight="semibold" align="center" color={C.primaryTeal} style={{ alignSelf: 'stretch' }}>{t}</Txt>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
 export function Today() {
   const h = useHifz();

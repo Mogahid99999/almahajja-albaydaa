@@ -10,7 +10,7 @@ import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { PAIRS } from '@/hifz/data/similar';
 import { pairKey } from '@/hifz/engine/similar';
-import { suraStart } from '@/hifz/engine/quran';
+import { suraOf, suraStart } from '@/hifz/engine/quran';
 import { newId } from '@/hifz/engine/events';
 import { files, labels, open, path, settle, tap, taps, type } from './hifz/app';
 
@@ -47,13 +47,17 @@ import Random from '@/hifz/ui/screens/Random';
 import Settings from '@/hifz/ui/screens/Settings';
 import { CycleEdit, CycleView } from '@/hifz/ui/screens/Cycles';
 import { Log, Ranges, Spots } from '@/hifz/ui/screens/Records';
-import { PairView, SimilarHome, SimilarQuiz } from '@/hifz/ui/screens/Similar';
+import { PairView, SimilarHome } from '@/hifz/ui/screens/Similar';
+import { ExamLog, ExamNew, ExamReady, ExamsHome } from '@/hifz/ui/screens/Exams';
+import { ExamResult, ExamRun } from '@/hifz/ui/screens/ExamRun';
 import { noteAccount, stopSync, useHifzSync } from '@/hifz/sync';
 import { act, closeHifz, noteOf, openHifz, setDoc, useHifz } from '@/hifz/store';
 /* eslint-enable import/first */
 
 configure({ defaultIncludeHiddenElements: false });
-const ROUTES = { '': Home, pick: Pick, session: Session, own: Own, ward: Ward, 'juz/*': Juz, goal: GoalEdit, quiz: Random, settings: Settings, 'cycle/*': CycleView, 'cycle-edit': CycleEdit, log: Log, ranges: Ranges, spots: Spots, mutashabihat: SimilarHome, pair: PairView, mtquiz: SimilarQuiz };
+// Whole flows over real screens: slow when every core is busy with other suites.
+jest.setTimeout(20_000);
+const ROUTES = { '': Home, pick: Pick, session: Session, own: Own, ward: Ward, 'juz/*': Juz, goal: GoalEdit, quiz: Random, settings: Settings, 'cycle/*': CycleView, 'cycle-edit': CycleEdit, log: Log, ranges: Ranges, spots: Spots, mutashabihat: SimilarHome, pair: PairView, exams: ExamsHome, 'exam-new': ExamNew, 'exam-ready': ExamReady, 'exam-log': ExamLog, exam: ExamRun, 'exam-result': ExamResult };
 const h = () => useHifz.getState();
 const DAY = 86_400_000;
 
@@ -296,16 +300,17 @@ test('back after days away: 2', async () => {
 test('similar ayat: two side by side 3, a quiz 4, and after a session 1', async () => {
   await prior(0, 6235);
   await open(ROUTES);
-  await tap('محفوظي');
+  await tap('اختبارات');
   await tap(/^المتشابهات/);
   await tap(/^البقرة.*البقرة|^البقرة/);
   expect([taps, path()]).toEqual([3, 'pair']);
   await open(ROUTES);
-  await tap('محفوظي');
+  await tap('اختبارات');
   await tap(/^المتشابهات/);
-  await tap('اختبر نفسك');
+  await tap('اختبر نفسك فيها');
   await tap('ابدأ الاختبار');
-  expect([taps, path()]).toEqual([4, 'mtquiz']);
+  expect([taps, path()]).toEqual([4, 'exam']);
+  expect(h().exam!.L.every((q) => q.k.startsWith('mt'))).toBe(true);
   await open(ROUTES);
   await tap('مراجعة');
   await tap(/^سورة البقرة/);
@@ -313,45 +318,142 @@ test('similar ayat: two side by side 3, a quiz 4, and after a session 1', async 
   await tap('أتممت');
   const was = taps;
   await tap(/^اختبر نفسك في متشابهات المقطع/);
-  expect([taps - was, path()]).toEqual([1, 'mtquiz']);
+  expect([taps - was, path()]).toEqual([1, 'exam']);
 });
 
-/** One answer, right or wrong, whatever the question is. */
-async function answer(right: boolean) {
-  const q = labels();
-  const dif = q.includes('تحقّق') || screen.queryByText('المس ما اختلف في الثانية عن الأولى');
-  if (dif) {
-    const cards = screen.getAllByRole('button').filter((n) => !['الخروج من الاختبار', 'تحقّق'].includes(String(n.props.accessibilityLabel)));
-    if (!right || !cards.length) {
-      await tap(String(cards[0].props.accessibilityLabel));
-      return tap('تحقّق');
-    }
+describe('«اختبارات»', () => {
+  const seen = () => screen.getAllByText(/./).map((n) => String(n.props.children)).join(' | ');
+  /** Press a choice of the question on the screen. */
+  async function answer(right: boolean) {
+    const { L, done } = h().exam!;
+    const q = L[done.length];
+    const buttons = screen.getAllByRole('button').map((n) => String(n.props.accessibilityLabel)).filter((x) => !['الخروج من الاختبار', 'لا أعرف'].includes(x));
+    expect(buttons).toHaveLength(3);
+    await tap(buttons[right ? q.a : (q.a + 1) % 3]);
   }
-  await tap(q.filter((x) => x !== 'الخروج من الاختبار' && x !== 'تحقّق')[0]);
-  if (dif) await tap('تحقّق');
-}
-test('the quiz: every answer is recorded as it is given, and nothing memorized changes', async () => {
-  await prior(0, 6235);
-  await open(ROUTES);
-  const kept = JSON.stringify([h().st.ranges, h().plan]);
-  await tap('محفوظي');
-  await tap(/^المتشابهات/);
-  await tap('اختبر نفسك');
-  await tap('ابدأ الاختبار');
-  for (let i = 0; i < 3; i++) {
+  test('a new one: 3, every answer kept, left and taken up again, and the result', async () => {
+    await juz30();
+    await open(ROUTES);
+    const before = JSON.stringify([h().st.ranges, h().plan]);
+    await tap('اختبارات');
+    await tap(/^اختبار جديد/);
+    await tap('ابدأ الاختبار');
+    expect([taps, path()]).toEqual([3, 'exam']);
+    expect(h().exam!.L).toHaveLength(10);
+    await answer(true);
+    expect(seen()).toContain('صواب');
+    await tap('التالي');
     await answer(false);
     await tap('التالي');
-  }
-  await answer(false);
-  await tap('الخروج من الاختبار');
-  const quiz = h().events.filter((e) => e.kind === 'quiz');
-  expect(quiz).toHaveLength(1);
-  expect(quiz[0].quiz).toHaveLength(4);
-  expect(JSON.stringify([h().st.ranges, h().plan])).toBe(kept);
-  await cleanup();
-  closeHifz();
-  await openHifz('u1');
-  expect(h().events.find((e) => e.kind === 'quiz')?.quiz).toHaveLength(4);
+    await tap('لا أعرف');
+    await tap('الخروج من الاختبار');
+    expect(h().events.some((e) => e.kind === 'quiz')).toBe(false);
+    // The app is closed, and opened again.
+    const was = h().exam!;
+    await cleanup();
+    closeHifz();
+    await openHifz('u1');
+    expect(h().exam).toEqual(was);
+    await open(ROUTES, 'exams');
+    expect(seen()).toContain('أجبت عن ٣ من ١٠');
+    await tap(/^أكمل اختبار جديد/);
+    expect(seen()).toContain('السؤال ٤ من ١٠');
+    for (let i = 3; i < 10; i++) {
+      await answer(true);
+      await tap(i === 9 ? 'النتيجة' : 'التالي');
+    }
+    expect(path()).toBe('exam-result');
+    expect(seen()).toContain('أصبت في ٨ من ١٠');
+    expect(seen()).toContain('قلت: لا أعرف');
+    expect(h().exam).toBeNull();
+    const [e, ...more] = h().events.filter((x) => x.kind === 'quiz');
+    expect([more.length, e.exam!.n, e.exam!.q.length]).toEqual([0, 10, 10]);
+    expect(JSON.stringify([h().st.ranges, h().plan])).toBe(before);
+    await tap('أعد ما أخطأت فيه');
+    expect([path(), h().exam!.L.length, h().exam!.m]).toEqual(['exam', 2, 'redo']);
+  }, 20_000);
+  test('one that suits the student: 2, from what they memorized, beginning with what went wrong', async () => {
+    await juz30();
+    await act({ events: [{ id: newId(), day: h().day, kind: 'quiz', exam: { v: 1, m: 'new', n: 1, q: [[7, 100, 1, 0, 0, 1, 101, 103, 99], [5, 5700, 1, 0, 0, 2, 77, 80, 90]] }, edited_at: 0 }] });
+    await open(ROUTES);
+    await tap('اختبارات');
+    expect(seen()).toContain('خطآن لم تصححها بعد');
+    await tap(/^اختبار يناسبك/);
+    expect([taps, path()]).toEqual([2, 'exam']);
+    const { L } = h().exam!;
+    expect(L[0].g).toBe(5700);
+    for (const q of L) if (q.k !== 'ord') expect(q.g >= suraStart(77) || q.x >= suraStart(77)).toBe(true);
+  });
+  test('a student with nothing recorded gets one too', async () => {
+    await open(ROUTES, 'exams');
+    await tap(/^اختبار يناسبك/);
+    expect([path(), h().exam!.L.length]).toEqual(['exam', 10]);
+  });
+  test('a ready-made one: 3, the same questions, and the last result beside it', async () => {
+    await open(ROUTES);
+    await tap('اختبارات');
+    await tap(/^اختبارات جاهزة/);
+    await tap(/^القرآن كاملًا، الاختبار ١/);
+    expect([taps, path()]).toEqual([3, 'exam']);
+    const keys = h().exam!.L.map((q) => `${q.k}${q.g}`);
+    await answer(true);
+    await tap('الخروج من الاختبار');
+    await tap(/^القرآن كاملًا، الاختبار ١/);
+    expect(h().exam!.L.map((q) => `${q.k}${q.g}`)).toEqual(keys);
+    // The one left was recorded with what was answered in it.
+    expect(h().events.filter((e) => e.exam).map((e) => [e.exam!.t, e.exam!.q.length, e.exam!.n])).toEqual([['all1', 1, 30]]);
+  });
+  test('several suras, some types, and fewer questions than asked for', async () => {
+    await open(ROUTES, 'exam-new');
+    await tap('سور');
+    await tap(/الإخلاص/);
+    await tap(/الكوثر/);
+    await tap(/^أنواع الأسئلة/);
+    await tap('تتابع السور');
+    await tap('المتشابهات');
+    await tap('٥٠');
+    await tap('ابدأ الاختبار');
+    expect(path()).toBe('exam-new');
+    expect(seen()).toContain('لا يتسع لعدد أكبر');
+    await tap('ابدأ بها');
+    const { L } = h().exam!;
+    expect(path()).toBe('exam');
+    expect(L.length).toBeGreaterThan(2);
+    for (const q of L) expect([107, 111]).toContain(suraOf(q.g));
+    expect(L.some((q) => q.k === 'ord' || q.k.startsWith('mt'))).toBe(false);
+  });
+  test('the words that differ are touched, and the two ayat compared', async () => {
+    await prior(0, 6235);
+    await open(ROUTES, 'exam-new', { ty: 'mt' });
+    await tap('٥٠');
+    await tap('ابدأ الاختبار');
+    const x = h().exam!;
+    const at = x.L.findIndex((q) => q.k === 'mtd');
+    expect(at).toBeGreaterThanOrEqual(0);
+    await step(async () => useHifz.setState({ exam: { ...x, L: [x.L[at]] } }));
+    await open(ROUTES, 'exam');
+    expect(seen()).toContain('المس ما اختلف في الثانية عن الأولى');
+    const words = labels().filter((w) => !['الخروج من الاختبار', 'تحقّق', 'لا أعرف'].includes(w));
+    await tap(words[0]);
+    await tap('تحقّق');
+    expect(seen()).toContain('قارن بينهما');
+    await tap('النتيجة');
+    expect(path()).toBe('exam-result');
+    const row = h().events.find((e) => e.exam)!.exam!.q[0];
+    expect(row.slice(6)).toHaveLength(1);
+  });
+  test('the record: newest first, progress, and each opens again', async () => {
+    const exam = (ok: boolean) => ({ id: newId(), day: h().day, kind: 'quiz' as const, exam: { v: 1 as const, m: 'new' as const, n: 1, q: [[7, 100, 1, 0, 0, ok ? 0 : 1, 101, 103, 99]] }, edited_at: 0 });
+    await act({ events: [exam(false), exam(true)] });
+    await open(ROUTES, 'exam-log');
+    expect(seen()).toContain('تقدمك');
+    await tap(/^اختبار جديد/);
+    expect(seen()).toContain('أصبت في ١ من ١');
+  });
+  test('four actions: two by two on a narrow screen', async () => {
+    await open(ROUTES);
+    expect(['حفظ', 'مراجعة', 'تسميع', 'اختبارات'].every((x) => labels().includes(x))).toBe(true);
+  });
 });
 test('the app closed in the middle of a session: the place is kept', async () => {
   await prior(0, 6235);
@@ -427,7 +529,7 @@ test('every button on every screen has a name and is at least 36 high', async ()
         if (high < 36 && pad < 16) bad.push(`${where}: ${name} ${high}/${pad}`);
       }
   };
-  for (const [at, params] of [['', {}], ['', { t: 'mine' }], ['', { t: 'plans' }], ['own', {}], ['juz/1', {}], ['ranges', {}], ['spots', {}], ['log', {}], ['ward', {}], ['cycle-edit', {}], ['cycle-edit', { sard: '1' }], ['goal', {}], ['quiz', {}], ['settings', {}], ['mutashabihat', {}], ['mutashabihat', { tab: 'test' }], ['pair', { k: pairKey(PAIRS[0]) }], ['mtquiz', { a: '0', b: '6235' }]] as [string, Record<string, string>][]) {
+  for (const [at, params] of [['', {}], ['', { t: 'mine' }], ['', { t: 'plans' }], ['own', {}], ['juz/1', {}], ['ranges', {}], ['spots', {}], ['log', {}], ['ward', {}], ['cycle-edit', {}], ['cycle-edit', { sard: '1' }], ['goal', {}], ['quiz', {}], ['settings', {}], ['mutashabihat', {}], ['pair', { k: pairKey(PAIRS[0]) }], ['exams', {}], ['exam-new', {}], ['exam-new', { ty: 'mt' }], ['exam-ready', {}], ['exam-log', {}]] as [string, Record<string, string>][]) {
     await open(ROUTES, at, params);
     expect(labels().length).toBeGreaterThan(0);
     look(`${at} ${JSON.stringify(params)}`);

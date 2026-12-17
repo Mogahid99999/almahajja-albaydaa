@@ -66,6 +66,6 @@ test('from a page of the mushaf: a session on it, or into what is memorized', as
   expect(useHifz.getState().st.ranges).toMatchObject([{ a: suraStart(77), st: 'kept' }]);
 });
 test('the app bars leave the screens with their own buttons alone', () => {
-  expect(['/hifz/session', '/hifz/pick', '/hifz/mtquiz', '/hifz/cycle-edit'].map(isFocus)).toEqual([true, true, true, true]);
+  expect(['/hifz/session', '/hifz/pick', '/hifz/exam', '/hifz/cycle-edit'].map(isFocus)).toEqual([true, true, true, true]);
   expect(['/', '/hifz', '/hifz/juz/3', '/hifz/cycle/x', '/mushaf'].map(isFocus)).toEqual([false, false, false, false, false]);
 });

@@ -144,16 +144,17 @@ export async function tidy(db: Db, today: number, now: number): Promise<void> {
  * set up stays, here and, being marked as older than anything (0), on the server.
  */
 export async function moveAll(from: Db, to: Db): Promise<void> {
-  const [events, docs, session] = [await readEvents(from), await readDocs(from), await readSession(from)];
-  if (!events.length && !docs.length && !session) return;
+  const [events, docs, session, exam] = [await readEvents(from), await readDocs(from), await readSession(from), await readMeta(from, 'exam')];
+  if (!events.length && !docs.length && !session && !exam) return;
   const days = await from.all<{ day: number; body: string }>('select day, body from days');
   const mine = new Set((await readDocs(to)).map((d) => `${d.kind}:${d.key}`));
   await to.tx(async (t) => {
     for (const e of events) await writeEvent(t, e, true);
     for (const d of docs) if (!mine.has(`${d.kind}:${d.key}`)) await writeDoc(t, { ...d, edited_at: 0 }, true);
     for (const r of days) await t.run('insert or ignore into days (day, body) values (?, ?)', [r.day, r.body]);
+    if (exam) await t.run('insert or ignore into meta (k, v) values (?, ?)', ['exam', exam]);
     if (session) await t.run('insert or ignore into session (one, body, at) values (1, ?, ?)', [JSON.stringify(session), Date.now()]);
   });
   // Only once the copy is safely written.
-  await from.exec('delete from events; delete from docs; delete from session; delete from days;');
+  await from.exec('delete from events; delete from docs; delete from session; delete from days; delete from meta where k = \'exam\';');
 }

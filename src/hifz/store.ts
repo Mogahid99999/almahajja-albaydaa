@@ -21,6 +21,7 @@ import type { DayPlan } from './engine/plan';
 import type { Segs } from './engine/segs';
 import { EMPTY_TODAY, planToday, withShown, type Today } from './model/day';
 import type { By, Start } from './model/picker';
+import { examEvent, type LiveExam } from './model/exam';
 import type { Mark } from './model/session';
 import { dayOf } from './model/words';
 
@@ -75,12 +76,14 @@ export type HifzStore = {
   /** A session left before it was finished. */
   resume: Mark | null;
   last: LastPicks;
+  /** An exam left before it was finished. */
+  exam: LiveExam | null;
   toast: Toast | null;
 };
 
 const EMPTY: Omit<HifzStore, 'uid' | 'status' | 'toast'> = {
   day: 0, events: [], docs: new Map(), setup: { wird: null, cycles: {}, dates: {}, ease: 0 }, st: emptyState(), today: EMPTY_TODAY,
-  plan: { items: [], notes: [], w: 0 }, prefs: DEFAULT_PREFS, resume: null, last: {},
+  plan: { items: [], notes: [], w: 0 }, prefs: DEFAULT_PREFS, resume: null, last: {}, exam: null,
 };
 export const useHifz = create<HifzStore>(() => ({ uid: null, status: 'off', toast: null, ...EMPTY }));
 const { getState: get, setState: set } = useHifz;
@@ -136,12 +139,13 @@ export async function openHifz(uid: string): Promise<void> {
       await readSession<SessionRow>(opened),
       await readMeta(opened, 'last'),
     ];
+    const exam = await readMeta(opened, 'exam');
     if (mine !== opening) return void opened.close().catch(() => {});
     db = opened;
     const x = derive(events, new Map(docs.map((d) => [docKey(d.kind, d.key), d])), day, row ?? EMPTY_TODAY);
     show(x, row ?? EMPTY_TODAY);
     // A session still «live» here was cut off by the app closing.
-    set({ status: 'ready', resume: session?.live ?? session?.resume ?? null, last: last ? (JSON.parse(last) as LastPicks) : {} });
+    set({ status: 'ready', resume: session?.live ?? session?.resume ?? null, last: last ? (JSON.parse(last) as LastPicks) : {}, exam: exam ? (JSON.parse(exam) as LiveExam | null) : null });
     quiet(tidy(opened, day, Date.now()));
     await retryRefused(opened, day).catch((e) => console.warn('hifz: refused', e));
   } catch (e) {
@@ -297,6 +301,21 @@ export function rememberPick(k: Start, L: Segs, kept: boolean): void {
   const last = { ...get().last, [k]: { L, kept } };
   set({ last });
   if (db) quiet(writeMeta(db, 'last', JSON.stringify(last)));
+}
+
+// ── The exam under way ──
+/** Kept on the phone with every answer; nothing is sent until it ends. */
+export function keepExam(x: LiveExam | null): void {
+  set({ exam: x });
+  if (db) quiet(writeMeta(db, 'exam', JSON.stringify(x)));
+}
+/** Write what was answered, once, whatever happens in between: the event has the exam's own id. */
+export async function endExam(): Promise<string | null> {
+  const { exam, day } = get();
+  const e = exam && examEvent(exam, day);
+  if (e) await act({ events: [e] });
+  keepExam(null);
+  return e?.id ?? null;
 }
 
 // ── The session under way ──

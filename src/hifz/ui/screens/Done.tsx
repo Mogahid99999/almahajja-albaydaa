@@ -19,6 +19,7 @@ import { ar, nAyatObj, nOf, nSpots, nTimesObj, pageNo, pageSeg, passage, passage
 import { act, endSession, say, spotsOf, stumbled, useHifz } from '../../store';
 import { WordMask } from '../../wordMask';
 import { Ayat } from '../ayah';
+import { examSimilar, run } from '../exam';
 import { itemMark, leave, markOf, to } from '../go';
 import { Btn, C, Card, Chips, Field, Fold, H3, Head, Ic, Li, Link, Mut, P, Page, Seg as Choice, useBack, useFolds } from '../kit';
 import { noteText, NoteSheet, toggleStumble } from '../notes';
@@ -125,7 +126,7 @@ export function Done({ rec, setRec, text, onNext, onBack }: { rec: Recorded; set
             <Btn soft t={o.status === 'kept' ? 'إلغاء الإضافة' : 'أضفه إلى محفوظي'} onPress={() => set({ status: o.status === 'kept' ? '' : 'kept' })} />
           </Card>
         ) : null}
-        {similar && !learn ? <Li icon="copy" t="اختبر نفسك في متشابهات المقطع" d={`${nSpots(similar)}، في دقيقة أو دقيقتين`} onPress={go(() => to('mtquiz', { a: String(a), b: String(b) }))} /> : null}
+        {similar && !learn ? <Li icon="copy" t="اختبر نفسك في متشابهات المقطع" d={`${nSpots(similar)}، في دقيقة أو دقيقتين`} onPress={go(() => run(examSimilar(a, b)))} /> : null}
 
         <H3>كيف كان حفظك؟ <Mut>اختياري</Mut></H3>
         <Choice L={RATINGS} v={o.self || null} onPick={(v) => set({ self: (o.self === v ? 0 : v) as SelfRating })} />

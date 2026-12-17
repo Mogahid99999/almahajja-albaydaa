@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { suraOf, suraStart } from '../../engine/quran';
-import { buildQuiz, canAsk, difference, isDifference, isRepeated, pairKey, question, quizResults } from '../../engine/similar';
+import { canAsk, difference, isDifference, isRepeated, pairKey, question, quizResults } from '../../engine/similar';
 import { asks, PAIRS } from '../similar';
 import file from '../similar.json';
 
@@ -71,7 +71,7 @@ test('what is offered for a quiz is exactly what a question can be made from', (
   expect(PAIRS.filter((p) => !asks(p)).map(pairKey)).toEqual(see);
 }, 120_000);
 
-test('what keeps going wrong comes first, and leaves after two right answers in a row', () => {
+test('what keeps going wrong stays so until two right answers in a row', () => {
   const p = PAIRS.find((x) => question(text, x, 'dif', 0) ?? question(text, x, 'cpl', 0))!;
   const events = (oks: boolean[]) => oks.map((ok, i) => ({ id: `0${i}`, day: 100 + i, kind: 'quiz' as const, edited_at: i, quiz: [{ a: p[0], b: p[1], ty: 'dif' as const, ok }] }));
   const of = (oks: boolean[]) => quizResults(events(oks));
@@ -80,5 +80,4 @@ test('what keeps going wrong comes first, and leaves after two right answers in 
   expect(isRepeated(of([false, false]).get(key))).toBe(true);
   expect(isRepeated(of([false, false, true]).get(key))).toBe(true);
   expect(isRepeated(of([false, false, true, true]).get(key))).toBe(false);
-  for (let i = 0; i < 20; i++) expect(pairKey(buildQuiz(text, PAIRS, of([false, false, true]), 10)[0].pair)).toBe(key);
 });

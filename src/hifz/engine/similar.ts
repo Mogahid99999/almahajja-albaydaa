@@ -138,7 +138,7 @@ export function questionsOf(text: readonly string[], pair: Pair, random: Random 
 /** Slow over a long list: the app asks data/similar.ts instead. */
 export const canAsk = (text: readonly string[], pair: Pair): boolean => questionsOf(text, pair, () => 0).length > 0;
 
-// ── Results and what comes first ──
+// ── Results ──
 export type PairResult = { n: number; wrong: number; /** Right answers in a row since the last wrong one. */ run: number; day: number; wrongType: QuestionType | null };
 export const pairKey = (p: Pair): string => `${p[0]}-${p[1]}`;
 export function quizResults(events: readonly HifzEvent[]): Map<string, PairResult> {
@@ -159,36 +159,3 @@ export function quizResults(events: readonly HifzEvent[]): Map<string, PairResul
 }
 /** Wrong twice or more, and not yet right twice in a row since. */
 export const isRepeated = (r: PairResult | undefined): boolean => !!r && r.wrong >= 2 && r.run < 2;
-const rank = (r: PairResult | undefined): number => (isRepeated(r) ? 0 : !r ? 2 : r.run === 0 ? 1 : 3);
-
-/** Up to `max` questions: what keeps going wrong, then last time's mistakes, then never asked, then the oldest. */
-export function buildQuiz(text: readonly string[], pairs: readonly Pair[], results: ReadonlyMap<string, PairResult>, max = 10, random: Random = Math.random): Question[] {
-  const of = (p: Pair) => results.get(pairKey(p));
-  const inTurn = shuffled(pairs, random).sort((a, b) => rank(of(a)) - rank(of(b)) || (of(a)?.day ?? 0) - (of(b)?.day ?? 0));
-  const made = new Map<Pair, { L: Question[]; missed: boolean }>();
-  // Made when its turn comes: the list is long, the quiz is ten.
-  const questionsFor = (p: Pair) => {
-    let x = made.get(p);
-    if (!x) {
-      const L = questionsOf(text, p, random);
-      const r = of(p);
-      // Ask the kind that went wrong last time first.
-      if (r && !r.run) L.sort((a, b) => Number(b.ty === r.wrongType) - Number(a.ty === r.wrongType));
-      made.set(p, (x = { L, missed: !!r && !r.run }));
-    }
-    return x;
-  };
-  const out: Question[] = [];
-  const used: Record<QuestionType, number> = { dif: 0, cpl: 0, sur: 0 };
-  for (let round = 0; round < 2; round++)
-    for (const p of inTurn) {
-      if (out.length >= max) return out;
-      const { L, missed } = questionsFor(p);
-      if (!L.length) continue;
-      if (round === 0 && !missed) L.sort((a, b) => used[a.ty] - used[b.ty]);
-      const q = L.shift()!;
-      used[q.ty]++;
-      out.push(q);
-    }
-  return out;
-}

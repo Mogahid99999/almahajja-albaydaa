@@ -117,7 +117,7 @@ export function Log() {
         keyExtractor={(x) => x.id}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: bottom + BOTTOM_NAV_CLEARANCE + mini + 20 }}
         ListEmptyComponent={<Empty t="لا جلسات بعد." />}
-        renderItem={({ item: x }) => <Li icon={KINDS[x.kind]!.icon} t={doneText(x)} d={`${when(x.day, day)} · ${length(x)}`} onPress={() => setE(x)} />}
+        renderItem={({ item: x }) => <Li icon={KINDS[x.kind]!.icon} t={doneText(x)} d={`${when(x.day, day)} · ${length(x)}`} onPress={() => (x.exam ? to('exam-result', { id: x.id }) : setE(x))} />}
       />
       <Sheet open={!!e} onClose={() => setE(null)} title={e ? (segs.length ? passages(segs) : KINDS[e.kind]!.t) : ''} foot={segs.length ? <><Btn big t="راجعه الآن" onPress={go('review')} /><Btn soft t="سمّعه" onPress={go('test')} /></> : <Btn t="تم" onPress={() => setE(null)} />}>
         {e ? (

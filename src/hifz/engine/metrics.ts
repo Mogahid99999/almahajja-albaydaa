@@ -10,9 +10,9 @@ import { both, faces, minus, size, some, union, type Segs } from './segs';
 
 const EVERY = 1e9;
 const live = (E: readonly HifzEvent[]) => E.filter((e) => !e.deleted);
-/** The student did something about memorization that day; opening a session is not enough. */
+/** The student did something about memorization that day; opening a session is not enough, and neither is an exam. */
 const active = (e: HifzEvent): boolean =>
-  e.kind === 'quiz' || e.kind === 'random' || some(e.nw ?? []) || some(e.ks ?? []) || some(e.pr ?? []);
+  (e.kind === 'quiz' && !e.exam) || e.kind === 'random' || some(e.nw ?? []) || some(e.ks ?? []) || some(e.pr ?? []);
 /** Adding what was memorized before, or removing, is bookkeeping and not a day's work. */
 const work = (E: readonly HifzEvent[]) => live(E).filter((e) => e.kind !== 'prior' && e.kind !== 'remove');
 

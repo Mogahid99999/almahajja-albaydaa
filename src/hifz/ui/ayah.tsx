@@ -14,8 +14,8 @@ export const useWarmText = () => useEffect(() => void loadQuranText().catch(() =
 
 export type Look = 'mark' | 'picked';
 /** Words of one ayah, from `from` to `to` (both included). `lead`/`tail`: «…» where the ayah goes on. */
-export function AyahWords({ text, g, from = 0, to, size = 20, look, onWord, lead, tail, center, quiet }: {
-  text: readonly string[]; g: number; from?: number; to?: number; size?: number; look?: (w: number) => Look | undefined; onWord?: (w: number) => void; lead?: boolean; tail?: boolean; center?: boolean; /** Inside a row that says what it is itself. */ quiet?: boolean;
+export function AyahWords({ text, g, from = 0, to, size = 20, look, onWord, lead, tail, center, quiet, gap }: {
+  text: readonly string[]; g: number; from?: number; to?: number; size?: number; look?: (w: number) => Look | undefined; onWord?: (w: number) => void; lead?: boolean; tail?: boolean; center?: boolean; /** Inside a row that says what it is itself. */ quiet?: boolean; /** The word left out: its place is shown empty. */ gap?: number;
 }) {
   const all = text[g].split(' ');
   const shown = all.slice(from, to === undefined ? undefined : to + 1);
@@ -24,12 +24,13 @@ export function AyahWords({ text, g, from = 0, to, size = 20, look, onWord, lead
       accessible={!onWord && !quiet}
       accessibilityElementsHidden={quiet}
       importantForAccessibility={quiet ? 'no-hide-descendants' : 'auto'}
-      accessibilityLabel={onWord || quiet ? undefined : shown.join(' ')}
+      accessibilityLabel={onWord || quiet ? undefined : shown.map((w, i) => (from + i === gap ? 'كلمة ناقصة' : w)).join(' ')}
       style={[s.words, { columnGap: size * NBSP_EM * 1.2, rowGap: size * FLEX_ROW_GAP_EM }, center && { justifyContent: 'center' }]}
     >
       {lead ? <Dots /> : null}
       {shown.map((w, i) => {
         const at = from + i;
+        if (at === gap) return <View key={at} style={[s.gap, { width: size * 2.6, height: size * 1.5 }]} />;
         const l = look?.(at);
         const style = l === 'mark' ? s.mark : l === 'picked' ? s.picked : undefined;
         const word = { size, family: HAFS_FAMILY, color: INK, room: ROOM_HAFS, children: w };
@@ -71,6 +72,7 @@ export function Ayat({ text, from, to, level, session }: { text: readonly string
 const s = StyleSheet.create({
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   mark: { backgroundColor: '#f1dfae', borderRadius: 6 },
+  gap: { borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.accentBrass, backgroundColor: C.paper },
   picked: { backgroundColor: '#efc7b8', borderRadius: 6 },
   tap: { minHeight: 40 },
 });

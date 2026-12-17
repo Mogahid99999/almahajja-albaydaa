@@ -96,6 +96,24 @@ test('two phones: what each did alone is on both, and both work out the same sta
   expect(r).toMatchObject({ day: today, ks: [[0, 20]], note: 'ملاحظة', self: 0, rp: 5, dur: 300, src: 'new' });
 });
 
+test('an exam of fifty questions: whole on the other phone, once, and nothing memorized changes', async () => {
+  const who = await person('exam');
+  const [a, b] = [await Phone.make(who), await Phone.make(who)];
+  const q = Array.from({ length: 50 }, (_, i) => [1, 6000 + i, 10, 100, 2, i % 3, 3192320 + i, 3192320 - i - 1, 3000000 + i]);
+  const e = done({ kind: 'quiz', nw: undefined, self: undefined, rp: undefined, src: undefined, exam: { v: 1, m: 'ready', t: 'all1', n: 50, q } });
+  await a.do({ events: [e] });
+  const before = await a.state();
+  await a.sync('after'); // it arrived; the phone was not told
+  await a.do({ events: [e] }); // written again with its own id
+  await a.sync();
+  await b.sync();
+  const L = (await b.events()).filter((x) => x.kind === 'quiz');
+  expect(L).toHaveLength(1);
+  expect(L[0].exam).toEqual(e.exam);
+  expect(await b.state()).toBe(before);
+  expect((await rowsOf(who.uid)).events).toHaveLength(1);
+});
+
 test('cut before, during and after: nothing lost, nothing twice', async () => {
   const who = await person('cut');
   const a = await Phone.make(who);

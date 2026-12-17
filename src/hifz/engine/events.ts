@@ -17,12 +17,16 @@ export type EventKind =
   | 'remove'
   /** Done outside the app, recorded without a rating. */
   | 'external'
-  /** Similar ayat: an activity, no effect on anything else. */
+  /** An exam: an activity, no effect on anything else. */
   | 'quiz';
 
 /** 1 needed the text a lot · 2 stumbled in places · 3 easily · 0 no rating. */
 export type SelfRating = 0 | 1 | 2 | 3;
 
+/** One made for the student · for what they need · a ready-made one · similar ayat alone · what went wrong before. */
+export type ExamMode = 'new' | 'fit' | 'ready' | 'mt' | 'redo';
+/** `t`: which ready-made one. `n`: how many questions it had. `q`: those answered, numbers only (model/exam.ts). */
+export type ExamRecord = { v: 1; m: ExamMode; t?: string; n: number; q: number[][] };
 export type QuizAnswer = { a: number; b: number; ty: 'dif' | 'cpl' | 'sur'; ok: boolean };
 
 export type HifzEvent = {
@@ -45,7 +49,9 @@ export type HifzEvent = {
   /** Seconds. */
   dur?: number;
   note?: string;
+  /** Similar ayat, as recorded before the exams were one. */
   quiz?: QuizAnswer[];
+  exam?: ExamRecord;
   /** Times repeated in the session, as the student counted them. */
   rp?: number;
   /** Random places: how many. */
