@@ -17,7 +17,7 @@ import { colors, fonts } from '@/constants/theme';
 import { wordsOfPieces } from '@/hifz/linePieces';
 import { lookOf, type WordMask, type WordRef } from '@/hifz/wordMask';
 import type { GlyphIndex } from '@/mushaf/pack';
-import { ensurePageFont, isPageFontLoaded, qcfFamily } from '@/mushaf/qcfFonts';
+import { ensurePageFont, isPageFontLoaded, qcfFamily, type FontSet } from '@/mushaf/qcfFonts';
 import {
   ar,
   ayahNumber,
@@ -215,6 +215,8 @@ function lineWords(tokens: readonly Token[]): (WordRef | null)[] {
 }
 
 const ROOM_PRINT = 3;
+/** The coloured fonts' marks reach 1.05 em past a word; the few that reach farther are listed in the pack (build-tajweed-pack.mjs). */
+const ROOM_TAJWEED = 5;
 export const ROOM_HAFS = 5;
 
 function numberWord(key: string, size: number, g: number, session: SessionWords | undefined) {
@@ -248,20 +250,25 @@ function SuraHeader({ sura, flex }: { sura: number; flex?: boolean }) {
  * new page's glyph codes before its font exists (blank words that never redraw).
  * The state only triggers the redraw once the font has loaded.
  */
-function usePageFont(packUri: string | null, page: number, enabled: boolean) {
+function usePageFont(packUri: string | null, page: number, lines: readonly string[] | null, set: FontSet) {
   const [, setLoadedTick] = useState(0);
+  // A coloured page may borrow a few words from its neighbour's font: it waits for both.
+  const need = lines ? [page, ...new Set(lines.flatMap((l) => [...l.matchAll(/(\d+):/g)].map((m) => +m[1])))] : [];
+  const key = need.join(' ');
   useEffect(() => {
-    if (!enabled || !packUri || isPageFontLoaded(page)) return;
+    if (!packUri || !key) return;
+    const missing = key.split(' ').map(Number).filter((p) => !isPageFontLoaded(p, set));
+    if (!missing.length) return;
     let alive = true;
-    ensurePageFont(packUri, page).then(
+    Promise.all(missing.map((p) => ensurePageFont(packUri, p, set))).then(
       () => alive && setLoadedTick((n) => n + 1),
       () => {},
     );
     return () => {
       alive = false;
     };
-  }, [packUri, page, enabled]);
-  return isPageFontLoaded(page);
+  }, [packUri, key, set]);
+  return need.every((p) => isPageFontLoaded(p, set));
 }
 
 function FixedPage({
@@ -270,11 +277,13 @@ function FixedPage({
   text,
   glyphs,
   packUri,
+  fontSet = 'madinah',
   width,
   height,
   session,
 }: {
   page: number;
+  fontSet?: FontSet;
   session?: SessionWords;
   mode: 'print' | 'simple';
   text: readonly string[];
@@ -284,7 +293,7 @@ function FixedPage({
   height: number;
 }) {
   const print = mode === 'print' && !!glyphs;
-  const fontReady = usePageFont(packUri, page, print);
+  const fontReady = usePageFont(packUri, page, print ? glyphs!.pages[page - 1] : null, fontSet);
   const lines = pageLines(page);
   const opening = isOpeningPage(page);
   const geo = sheetGeometry(width, height);
@@ -304,7 +313,9 @@ function FixedPage({
       let n = 0;
       return words.map((w, i) => {
         const mine = pieces?.[i];
-        const look = { size, family: qcfFamily(page), color: INK, room: ROOM_PRINT, children: w };
+        const [from, code] = w.includes(':') ? w.split(':') : [page, w];
+        const room = fontSet === 'tajweed' ? (g.room?.[`${page}.${li + 1}.${i}`] ?? ROOM_TAJWEED) : ROOM_PRINT;
+        const look = { size, family: qcfFamily(+from, fontSet), color: INK, room, children: code };
         if (pieces && mine === null && numbers[n] !== undefined)
           return <AyahNumber key={i} session={session!} g={numbers[n++]} {...look} />;
         return mine ? <SessionWord key={i} session={session!} words={mine} {...look} /> : <Word key={i} {...look} />;
@@ -434,6 +445,8 @@ export const MushafPage = memo(function MushafPage(props: {
   text: readonly string[];
   glyphs: GlyphIndex | null;
   packUri: string | null;
+  /** Whose page fonts `glyphs` and `packUri` are. */
+  fontSet?: FontSet;
   width: number;
   height: number;
   /** Only a memorization session passes this. Keep the object stable between renders. */
@@ -450,6 +463,7 @@ export const MushafPage = memo(function MushafPage(props: {
           text={props.text}
           glyphs={props.glyphs}
           packUri={props.packUri}
+          fontSet={props.fontSet}
           width={props.width}
           height={props.height}
           session={props.session}

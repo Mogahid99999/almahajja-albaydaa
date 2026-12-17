@@ -26,7 +26,11 @@ jest.mock('@/mushaf/text', () => {
   return { useQuranText: () => ({ text, error: false }), loadQuranText: async () => text };
 });
 jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), useFonts: () => [true, null] }));
-jest.mock('@/mushaf/pack', () => ({ initPack: async () => {}, activePackUri: () => null, cachedGlyphIndex: () => null, loadGlyphIndex: async () => null, usePackStore: (f: (s: unknown) => unknown) => f({ status: { state: 'none' } }) }));
+const mockTajweed = { status: { state: 'idle', total: 68527197 } as object, start: jest.fn() };
+jest.mock('@/mushaf/pack', () => {
+  const pack = (status: () => object) => ({ initPack: async () => {}, activePackUri: () => null, cachedGlyphIndex: () => null, loadGlyphIndex: async () => null, fetchDownloadSize: async () => null, startPackDownload: () => mockTajweed.start(), stopPackDownload: () => {}, usePackStore: (f: (s: unknown) => unknown) => f({ status: status() }) });
+  return { madinahPack: pack(() => ({ state: 'none' })), tajweedPack: pack(() => mockTajweed.status), toMB: (b: number) => Math.ceil(b / 1048576) };
+});
 jest.mock('@/hooks/useMiniPlayerPad', () => ({ useMiniPlayerPad: () => 0 }));
 jest.mock('@/components/navigation/BottomNavBar', () => ({ BOTTOM_NAV_CLEARANCE: 70 }));
 jest.mock('@/lib/notifications', () => ({ ensurePermission: async () => 'granted' }));
@@ -240,6 +244,14 @@ test('in the session: a note on an ayah 3 and typing, repetition 3, the mushaf 3
   expect(path()).toBe('session');
   expect(screen.getByLabelText(/الحالي: سورة عبس/)).toBeTruthy();
 });
+test('the coloured mushaf: what it costs is said, and it is fetched only when asked', async () => {
+  await open(ROUTES, 'settings');
+  await tap('مصحف التجويد');
+  expect(mockTajweed.start).not.toHaveBeenCalled();
+  await tap('نزّل مصحف التجويد (٦٦ م.ب)');
+  expect(mockTajweed.start).toHaveBeenCalledTimes(1);
+});
+
 test('random places: 3', async () => {
   await juz30();
   await open(ROUTES);

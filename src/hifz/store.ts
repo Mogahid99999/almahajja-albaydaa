@@ -35,8 +35,8 @@ export type Prefs = {
   /** The ready-made portion was turned down. */
   noOffer: boolean;
   view: View;
-  /** «مصحف المدينة» as printed, or the simplified script that needs no download. */
-  mushaf: 'print' | 'simple';
+  /** «مصحف المدينة» as printed, the same page in the coloured letters, or the simplified script that needs no download. */
+  mushaf: 'print' | 'tajweed' | 'simple';
   by: By;
   /** A page was turned by a swipe: the hint has done its work. */
   swiped: boolean;

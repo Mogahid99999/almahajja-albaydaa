@@ -4,7 +4,7 @@
  * approved changes nothing.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 // Its scrolling and the swipe between pages settle natively which of them a touch is.
 import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sheetHeight } from '@/components/mushaf/MushafFrame';
 import { MushafPage, type AyahMark, type SessionWords } from '@/components/mushaf/MushafPage';
 import { Txt } from '@/components/ui';
+import { tajweedPack, toMB, type PackState } from '@/mushaf/pack';
 import { FONT_LEVELS } from '@/mushaf/store';
 import { useQuranText } from '@/mushaf/text';
 
@@ -26,7 +27,7 @@ import { endSession, keepPlace, say, setPrefs, spotsOf, useHifz, wirdOf, type Sp
 import { WordMask } from '../../wordMask';
 import { Ayat } from '../ayah';
 import { askPick, leave, markOf, openSession, swapTo, takeMark } from '../go';
-import { Btn, C, Fit, Ic, IconBtn, Li, Link, Mut, Row, Seg, Sheet, Step, Tog, Two, useBack, useTop, type Icon } from '../kit';
+import { Btn, C, Chips, Fit, Ic, IconBtn, Li, Link, Mut, Row, Seg, Sheet, Step, Tog, Two, useBack, useTop, type Icon } from '../kit';
 import { sourceName, START } from '../names';
 import { AyahSheet, noteText, NoteSheet } from '../notes';
 import { Swipe } from '../Swipe';
@@ -206,7 +207,7 @@ function Run({ first }: { first: Mark }) {
     }
     const p = x + i;
     const need = flow ? box.h : Math.max(box.h, sheetHeight(box.w));
-    const page = <MushafPage page={p} mode={flow ? 'flex' : look.mode} level={prefs.size + 1} text={text} glyphs={look.glyphs} packUri={look.packUri} width={box.w} height={need} session={session} />;
+    const page = <MushafPage page={p} mode={flow ? 'flex' : look.mode} level={prefs.size + 1} text={text} glyphs={look.glyphs} packUri={look.packUri} fontSet={look.fontSet} width={box.w} height={need} session={session} />;
     return flow ? page : <ToPassage y={startsAt(p, a, box.h, need)} room={box.h}>{page}{tip}</ToPassage>;
   };
   const paper = !text || !font || !box.w ? <ActivityIndicator color={C.primaryTeal} style={{ marginTop: 60 }} /> : (
@@ -392,14 +393,45 @@ export function SizeRow() {
   const size = useHifz((x) => x.prefs.size);
   return <Row t="حجم النص"><Step name="حجم النص" v={SIZES[size]} onStep={(d) => setPrefs({ size: Math.min(3, Math.max(0, size + d)) })} /></Row>;
 }
+/** Seen in emulators, 2026-12-17: Android 10 draws the fonts' colours, Android 8 draws the same words in one colour. Android 9 was not tried. */
+const NO_COLOURS = Platform.OS === 'android' && Number(Platform.Version) < 29;
+/** The coloured pages are not on the phone yet: what that costs, and how far it got. */
+function GetTajweed({ s: st, now }: { s: PackState; now: string }) {
+  useEffect(() => void tajweedPack.initPack().then(() => tajweedPack.fetchDownloadSize()), []);
+  if (st.state === 'checking' || st.state === 'verifying') return <Mut>جارٍ التجهيز…</Mut>;
+  const total = 'total' in st && st.total ? st.total : null;
+  const done = 'done' in st ? st.done : 0;
+  const why = st.state !== 'paused' ? '' : {
+    offline: 'لا اتصال بالإنترنت. ما نُزّل محفوظ. ',
+    nospace: `المساحة في الهاتف لا تكفي، يلزم نحو ${ar(toMB(st.needBytes ?? 0))} م.ب. `,
+    interrupted: 'توقف التنزيل، وما نُزّل محفوظ. ',
+    error: 'تعذّر إكمال التنزيل، وما نُزّل محفوظ. ',
+  }[st.reason];
+  if (st.state === 'downloading')
+    return (
+      <View style={{ gap: 4 }}>
+        <Mut>{`جارٍ تنزيل مصحف التجويد: ${ar(Math.floor((done / Math.max(1, st.total)) * 100))}٪. تظهر الصفحة الآن ${now}.`}</Mut>
+        <Link t="أوقف التنزيل" align="right" onPress={tajweedPack.stopPackDownload} />
+      </View>
+    );
+  return (
+    <View style={{ gap: 8 }}>
+      <Mut>{`${why}${why ? '' : 'يُنزَّل مرة واحدة ثم يعمل دون إنترنت. '}تظهر الصفحة الآن ${now}.`}</Mut>
+      <Btn t={done ? 'أكمل التنزيل' : total ? `نزّل مصحف التجويد (${ar(toMB(total))} م.ب)` : 'نزّل مصحف التجويد'} icon="download" soft onPress={() => void tajweedPack.startPackDownload()} />
+    </View>
+  );
+}
 export function MushafChoice() {
   const want = useHifz((x) => x.prefs.mushaf);
-  const { mode } = useMushaf();
+  const { mode, fontSet } = useMushaf();
+  const coloured = tajweedPack.usePackStore((x) => x.status);
+  const L = [['print', 'مصحف المدينة'], ['tajweed', 'مصحف التجويد'], ['simple', 'الخط المبسّط']] as const;
   return (
     <View style={{ gap: 6 }}>
       <Mut>مصحف الصفحة</Mut>
-      <Seg L={[['print', 'مصحف المدينة'], ['simple', 'الخط المبسّط']]} v={want} onPick={(mushaf) => setPrefs({ mushaf })} />
-      {want === 'print' && mode === 'simple' ? <Mut>لم تُنزَّل صفحات مصحف المدينة بعد، فتظهر الصفحة بالخط المبسّط. تنزّلها من شاشة «المصحف».</Mut> : <Mut>النص واحد فيهما، والأسطر نفسها.</Mut>}
+      <Chips L={L.filter(([k]) => k !== 'tajweed' || (!NO_COLOURS && coloured.state !== 'unsupported'))} on={(k) => k === want} onPick={(mushaf) => setPrefs({ mushaf })} />
+      {NO_COLOURS ? <Mut>مصحف التجويد الملوّن يحتاج أندرويد ١٠ أو أحدث.</Mut> : null}
+      {want === 'tajweed' && coloured.state !== 'ready' ? <GetTajweed s={coloured} now={mode === 'simple' ? 'بالخط المبسّط' : 'بمصحف المدينة'} /> : want === 'tajweed' && fontSet === 'tajweed' ? <Mut>ألوان مجمع الملك فهد لأحكام التجويد، على أسطر مصحف المدينة نفسها.</Mut> : want === 'print' && mode === 'simple' ? <Mut>لم تُنزَّل صفحات مصحف المدينة بعد، فتظهر الصفحة بالخط المبسّط. تنزّلها من شاشة «المصحف».</Mut> : <Mut>النص واحد فيها كلها، والأسطر نفسها.</Mut>}
     </View>
   );
 }

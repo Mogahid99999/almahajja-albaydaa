@@ -362,4 +362,36 @@ describe('Madinah pack download', () => {
     await app.initPack();
     expect(app.usePackStore.getState().status).toEqual({ state: 'unsupported' });
   });
+
+  it('the coloured pack lives in its own folder: downloading or dropping it never touches the Madinah one', async () => {
+    publish('v1');
+    const app = launch();
+    await app.startPackDownload();
+    const madinah = [...mockDisk.files].filter(([k]) => k.startsWith(ROOT));
+
+    const plain = mockServer.manifest;
+    const coloured = publish('tajweed/t1');
+    coloured.version = 't1';
+    const real = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string) => {
+      const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+      if (url === `${mockBase}/tajweed/current.json`) return json({ version: 't1' });
+      if (url === `${mockBase}/tajweed/t1/manifest.json`) return json(coloured);
+      mockServer.manifest = plain;
+      return real(url);
+    });
+    mockServer.fail.set('tajweed/t1/p003.ttf.gz', 99);
+    await app.tajweedPack.startPackDownload();
+    expect(app.tajweedPack.usePackStore.getState().status.state).toBe('paused');
+    expect(app.tajweedPack.activePackUri()).toBeNull();
+    expect(app.usePackStore.getState().status).toEqual({ state: 'ready', version: 'v1' });
+
+    mockServer.fail.clear();
+    await app.tajweedPack.startPackDownload();
+    expect(app.tajweedPack.activePackUri()).toBe('file:///doc/mushaf-tajweed/t1');
+    expect((await app.tajweedPack.loadGlyphIndex()).pages[0][0]).toBe('tajweed/t1');
+    expect((await app.loadGlyphIndex()).pages[0][0]).toBe('v1');
+    expect([...mockDisk.files].filter(([k]) => k.startsWith(ROOT))).toEqual(madinah);
+    fetchMock.mockImplementation(real);
+  });
 });
