@@ -180,7 +180,7 @@ const SessionWord = memo(function SessionWord({
       onPress={onWord ? () => onWord(words) : undefined}
       // The pieces of the printed page are not letters: nothing to read out.
       label={look === 'hidden' ? 'كلمة مخفية' : word.family === HAFS_FAMILY ? word.children : undefined}
-      style={look === 'stumble' && styles.stumble}
+      style={look === 'stumble' ? styles.stumble : look === 'said' && styles.said}
       // Not a transparent text colour: Android draws that as black.
       textStyle={look === 'hidden' ? styles.hiddenWord : look === 'outside' && styles.outside}
       over={look === 'hidden' ? <View style={styles.hiddenBar} /> : null}
@@ -481,6 +481,7 @@ const styles = StyleSheet.create({
   hiddenWord: { opacity: 0 },
   hiddenBar: { position: 'absolute', left: '3%', right: '3%', top: '62%', height: 3, borderRadius: 2, backgroundColor: '#d8c9a6' },
   stumble: { backgroundColor: '#f3cfc4', borderRadius: 6 },
+  said: { backgroundColor: '#d3e6dc', borderRadius: 6 },
   outside: { opacity: 0.2 },
   noted: { backgroundColor: '#f1dfae', borderRadius: 6 },
   fxRow: { height: LINE_H, flexDirection: 'row', alignItems: 'center' },

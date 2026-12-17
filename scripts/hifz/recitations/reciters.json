@@ -1,0 +1,8 @@
+{
+  "default": "muaiqly",
+  "reciters": [
+    { "id": "muaiqly", "name": "ماهر المعيقلي", "folder": "Maher_AlMuaiqly_64kbps", "kbps": 64, "rate": 22050, "version": "1" },
+    { "id": "dosari", "name": "ياسر الدوسري", "folder": "Yasser_Ad-Dussary_128kbps", "kbps": 128, "rate": 44100, "resplit": true, "version": "1" },
+    { "id": "hudhaify", "name": "علي الحذيفي", "folder": "Hudhaify_64kbps", "kbps": 64, "rate": 22050, "version": "1" }
+  ]
+}

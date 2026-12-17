@@ -42,6 +42,8 @@ export type Prefs = {
   by: By;
   /** A page was turned by a swipe: the hint has done its work. */
   swiped: boolean;
+  /** The reciter: whom (null: the server's default), what he repeats and how often, the silence after each ayah (in its own lengths). */
+  hear: { who: string | null; loop: 'none' | 'ayah' | 'passage'; n: number; gap: number; speed: number; show: boolean };
 };
 export const DEFAULT_PREFS: Prefs = {
   size: 1,
@@ -54,6 +56,7 @@ export const DEFAULT_PREFS: Prefs = {
   mushaf: 'print',
   by: 'touch',
   swiped: false,
+  hear: { who: null, loop: 'none', n: 5, gap: 0, speed: 1, show: true },
 };
 export type Note = { t: string; n: string; d: number };
 export type Similar = { sv: boolean; n: string };

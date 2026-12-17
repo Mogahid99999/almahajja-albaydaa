@@ -34,6 +34,13 @@ export const env = {
    * HTTPS only; plain http is for a local dev pack server.
    */
   mushafPackUrl: packUrl(process.env.EXPO_PUBLIC_MUSHAF_PACK_URL),
+  /**
+   * Recitations on our own server (scripts/hifz/recitations/README.md), and the
+   * second way to it for networks that block the first one's port. Optional:
+   * without the first, listening is not offered.
+   */
+  hifzAudioUrl: packUrl(process.env.EXPO_PUBLIC_HIFZ_AUDIO_URL),
+  hifzAudioAltUrl: packUrl(process.env.EXPO_PUBLIC_HIFZ_AUDIO_ALT_URL),
 } as const;
 
 function packUrl(value: string | undefined): string | null {

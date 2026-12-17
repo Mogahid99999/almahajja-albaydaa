@@ -13,6 +13,8 @@ import type { OldNote } from '../../db/sync';
 import { syncNow, useHifzSync } from '../../sync';
 import { savedOf } from '../../recording';
 import { RecFolder } from '../../recording/ui';
+import { canListen } from '../../recite/files';
+import { Downloads, HearSettings, hearText, useReciter } from '../../recite/ui';
 import { leave, to } from '../go';
 import { noteText } from '../notes';
 import { Btn, Card, Chips, Fold, Head, Hint, Li, Mut, P, Page, Row, Step, Tog, useFolds } from '../kit';
@@ -25,6 +27,7 @@ const TIMES = ['05:30', '08:00', '16:00', '20:00', '21:30'];
 export default function Settings() {
   const { prefs } = useHifz();
   const folds = useFolds();
+  const reciter = useReciter();
   const recs = useHifz((h) => h.recs);
   const saved = useMemo(() => savedOf(recs), [recs]);
   const [refused, setRefused] = useState(false);
@@ -48,6 +51,7 @@ export default function Settings() {
           <Mut>يبدأ به كل نوع من الجلسات، وتغيّره داخل أي جلسة. هو تذكير لك، ولا يُشترط إتمامه.</Mut>
         </>
       )}</Fold>
+      {canListen() ? <Fold t="تلاوة القارئ" d={hearText(prefs.hear, reciter)} {...folds.is('hear')}>{() => <><HearSettings /><Downloads /></>}</Fold> : null}
       <Fold t="التذكيرات" d={anyReminder(prefs) ? `${clock(prefs.remT)} كل يوم فيه ورد` : 'متوقفة'} {...folds.is('rem')}>{() => (
         <>
           {REMIND.map(([k, t]) => <Tog key={k} on={prefs.rem[k]} t={t} onToggle={() => turn(k)} />)}

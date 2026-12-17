@@ -4,7 +4,8 @@
  * word and nothing else (TRD 7). A word is two numbers: the ayah (global index)
  * and its position in the approved text of that ayah.
  */
-export type WordLook = 'plain' | 'hidden' | 'stumble' | 'outside';
+/** «said»: the ayah the reciter is at. Seen only over a plain word, and never a state of the word itself. */
+export type WordLook = 'plain' | 'hidden' | 'stumble' | 'outside' | 'said';
 export type WordRef = readonly [g: number, w: number];
 type Rule = (g: number, w: number) => WordLook;
 
@@ -37,6 +38,15 @@ export class WordMask {
     this.rule = rule;
     this.changed.clear();
     this.notify([...this.listeners.keys()]);
+  }
+
+  /** The ayah being recited, or null. */
+  said: number | null = null;
+  setSaid(g: number | null): void {
+    if (g === this.said) return;
+    const was = this.said;
+    this.said = g;
+    this.notify([...this.listeners.keys()].filter((k) => { const at = Math.floor(k / 1000); return at === was || at === g; }));
   }
 
   subscribe(words: readonly WordRef[], fn: () => void): () => void {
@@ -75,5 +85,5 @@ export function lookOf(mask: WordMask, words: readonly WordRef[]): WordLook {
     if (look === 'hidden') return 'hidden';
     if (look !== 'plain' && out !== 'stumble') out = look;
   }
-  return out;
+  return out === 'plain' && mask.said !== null && words.some(([g]) => g === mask.said) ? 'said' : out;
 }

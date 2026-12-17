@@ -39,6 +39,8 @@ jest.mock('@/hifz/recording/useTake', () => ({ useTake: () => ({ state: '', rec:
 jest.mock('@/hifz/recording/Player', () => ({ RecPlayer: () => null }));
 jest.mock('@/hifz/recording/files', () => ({ folderReady: async () => false, exists: () => false, isPublic: () => false }));
 jest.mock('expo-sharing', () => ({ shareAsync: async () => {} }));
+// So has listening (hifz-listening.test.tsx).
+jest.mock('expo-audio', () => ({}));
 
 /* eslint-disable import/first */
 import Home from '@/hifz/ui/screens/Home';

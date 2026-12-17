@@ -27,6 +27,9 @@ import { endSession, keepPlace, say, setPrefs, spotsOf, useHifz, wirdOf, type Sp
 import { attach, savedOf } from '../../recording';
 import { RecPlayer } from '../../recording/Player';
 import { useTake } from '../../recording/useTake';
+import { canListen } from '../../recite/files';
+import { stopListening, useListening } from '../../recite/listen';
+import { ListenBar } from '../../recite/ui';
 import { WordMask } from '../../wordMask';
 import { Ayat } from '../ayah';
 import { askPick, leave, markOf, openSession, swapTo, takeMark } from '../go';
@@ -82,7 +85,7 @@ function Run({ first }: { first: Mark }) {
   const take = useTake();
   const taped = savedOf(h.recs).find((r) => r.event_id === m.id);
   const [rec, setRec] = useState<Recorded | null>(null);
-  const [tool, setTool] = useState<'' | 'hide' | 'reps'>(first.lv ? 'hide' : '');
+  const [tool, setTool] = useState<'' | 'hide' | 'reps' | 'listen'>(first.lv ? 'hide' : '');
   const [two, setTwo] = useState(false);
   const [told, setTold] = useState(false);
   const [quietNotes, setQuietNotes] = useState(false);
@@ -122,6 +125,7 @@ function Run({ first }: { first: Mark }) {
     setM((was) => ({ ...was, ...x }));
   };
   const start = (next: Mark, acts = 0) => {
+    stopListening();
     did.current = { acts, peeks: 0, tested: false, maxPage: next.p, sec: next.sec };
     clock.set(next.sec);
     if (text) mask.reset(hideRule(text, next.a, next.b, next.test ? HIDE_ALL : next.lv));
@@ -149,6 +153,7 @@ function Run({ first }: { first: Mark }) {
   useBack(() => (rec ? leave() : void exit()));
 
   const finish = () => {
+    stopListening();
     const { tested, peeks, maxPage } = did.current;
     const k = m.k === 'new' ? 'new' : tested ? 'test' : 'review';
     const o = newOutcome({ ...m, k }, clock.now());
@@ -181,6 +186,15 @@ function Run({ first }: { first: Mark }) {
     change({ p: pageNo(words[0][0]), g: words[0][0] });
   };
   const marks = useMemo(() => new Map<number, AyahMark>(spotsOf(docs, a, b).map((s) => [s.g, { note: !!s.note, stumble: s.stumble }])), [docs, a, b]);
+  // The reciter: the ayah he is at is shaded, and the page or ayah on the screen goes with him.
+  const voice = useListening((l) => (l.state === 'on' || l.state === 'paused' || l.state === 'wait' ? l.g : null));
+  const shade = prefs.hear.show && !m.test ? voice : null;
+  useEffect(() => mask.setSaid(shade), [mask, shade]);
+  useEffect(() => {
+    if (voice === null) return;
+    setM((was) => (voice < was.a || voice > was.b ? was : { ...was, g: voice, p: pageNo(voice) }));
+  }, [voice]);
+  useEffect(() => stopListening, []);
   const session = useMemo<SessionWords>(() => ({
     mask,
     marks,
@@ -272,6 +286,8 @@ function Run({ first }: { first: Mark }) {
             )}
           <Two><Btn soft t="اكشف كلمة" onPress={() => reveal(true)} /><Btn soft t="اكشف آية" onPress={() => reveal(false)} /></Two>
           </View>
+        ) : tool === 'listen' ? (
+          <ListenBar a={a} b={b} from={ayahView ? m.g : Math.max(a, pageSeg(m.p)[0])} />
         ) : tool === 'hide' ? (
           <View style={{ gap: 6 }}>
             <View style={{ flexDirection: 'row', gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel="مقدار الإخفاء">
@@ -300,8 +316,9 @@ function Run({ first }: { first: Mark }) {
           : <>
           {m.test ? <Tool icon="eye" t="أظهر النص" onPress={() => change({ test: false, lv: 0 })} /> : (
             <>
+              {canListen() ? <Tool icon="headphones" t="استمع" on={tool === 'listen'} onPress={() => { setTool(tool === 'listen' ? '' : 'listen'); setTold(false); if (m.lv && tool === 'hide') change({ lv: 0 }); }} /> : null}
               <Tool icon="eye-off" t="أخفِ" on={tool === 'hide'} onPress={() => { const on = tool !== 'hide'; setTool(on ? 'hide' : ''); setTold(false); change({ lv: on ? 1 : 0 }); }} />
-              <Tool icon="mic" t="سمّع" onPress={() => { setTool(''); setTold(false); did.current.peeks = 0; change({ test: true, lv: 0 }); }} />
+              <Tool icon="mic" t="سمّع" onPress={() => { stopListening(); setTool(''); setTold(false); did.current.peeks = 0; change({ test: true, lv: 0 }); }} />
               <Tool icon={m.rp > 1 && m.rn >= m.rp ? 'check' : 'repeat'} t="التكرار" on={tool === 'reps'} count={m.rp > 1 ? `${ar(m.rn)} من ${ar(m.rp)}` : m.rn ? ar(m.rn) : undefined}
                 onPress={() => { setTool(tool === 'reps' ? '' : 'reps'); setTold(false); if (m.lv) change({ lv: 0 }); }} />
             </>
