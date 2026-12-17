@@ -14,3 +14,7 @@ const read = () => queryClient.getQueryData<{ id: string } | null>(queryKeys.cur
 export function useCurrentUserId(): string | undefined {
   return useSyncExternalStore(subscribe, read, read);
 }
+
+const readGuest = () => queryClient.getQueryData<{ isGuest?: boolean } | null>(queryKeys.currentUser)?.isGuest !== false;
+/** Read the same way: registering keeps the id and changes only this. True while nobody is known. */
+export const useIsGuestNow = (): boolean => useSyncExternalStore(subscribe, readGuest, readGuest);

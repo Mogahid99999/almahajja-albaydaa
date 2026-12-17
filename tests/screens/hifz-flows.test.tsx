@@ -44,6 +44,7 @@ import Settings from '@/hifz/ui/screens/Settings';
 import { CycleEdit, CycleView } from '@/hifz/ui/screens/Cycles';
 import { Log, Ranges, Spots } from '@/hifz/ui/screens/Records';
 import { PairView, SimilarHome, SimilarQuiz } from '@/hifz/ui/screens/Similar';
+import { noteAccount, stopSync, useHifzSync } from '@/hifz/sync';
 import { act, closeHifz, noteOf, openHifz, setDoc, useHifz } from '@/hifz/store';
 /* eslint-enable import/first */
 
@@ -429,4 +430,24 @@ test('every button on every screen has a name and is at least 36 high', async ()
     look(`${k} session`);
   }
   expect([...new Set(bad)]).toEqual([]);
+});
+
+describe('«المزامنة»', () => {
+  const texts = () => screen.getAllByText(/./).map((n) => String(n.props.children)).join(' | ');
+  afterEach(() => step(async () => stopSync()));
+  test('a guest is told where it is kept', async () => {
+    await open(ROUTES, 'settings');
+    await tap(/^المزامنة/);
+    expect(texts()).toContain('محفوظ على هذا الهاتف وحده');
+  });
+  test('a student: what waits, when it last went, what was refused, and a note another phone replaced', async () => {
+    await act(setDoc('note', '255', { t: '', n: 'الأولى', d: 1 }));
+    await noteAccount('u1', false);
+    await open(ROUTES, 'settings');
+    await step(async () => useHifzSync.setState({ state: 'failed', pending: 3, refused: 1, last: Date.now() }));
+    await tap(/^المزامنة.*ينتظر الإرسال: ٣ تغييرات/);
+    const t = texts();
+    for (const x of ['آخر مزامنة: اليوم، ٩:٠٠ ص', 'لم يتم الاتصال بالخادم', 'لم يقبل الخادم تغييرًا واحدًا']) expect(t).toContain(x);
+    expect(labels()).toContain('زامن الآن');
+  });
 });

@@ -84,7 +84,16 @@ export const UPGRADES: readonly string[] = [
   ) without rowid;
   create table meta (k text primary key, v text not null) without rowid;
   `,
+  // sent: the server may have it; what was made and deleted before that is never sent.
+  // rev: the server's number of the version this one was made over.
+  `
+  alter table events add column sent integer not null default 0;
+  alter table events add column rev integer not null default 0;
+  alter table docs add column sent integer not null default 0;
+  alter table docs add column rev integer not null default 0;
+  `,
 ];
+/** `dirty` in events and docs: 0 sent · 1 to be sent · 2 refused, tried again the next day. */
 
 /** Dropped from the tables that keep things for a time only. */
 export const KEEP_DAYS = { days: 400, conflicts: 30 } as const;

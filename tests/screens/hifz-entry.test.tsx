@@ -4,7 +4,7 @@ import { act as ract, fireEvent, render, screen } from '@testing-library/react-n
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/hifz/db/open', () => ({ openHifzDb: async () => jest.requireActual('@/hifz/testing/nodeDb').nodeDb() }));
-jest.mock('@/hooks/useCurrentUserId', () => ({ useCurrentUserId: () => 'u1' }));
+jest.mock('@/hooks/useCurrentUserId', () => ({ useCurrentUserId: () => 'u1', useIsGuestNow: () => true }));
 jest.mock('@/lib/notifications', () => ({ cancelLocalByPrefix: async () => {}, scheduleLocalAt: async () => {} }));
 jest.mock('@/hooks/useMiniPlayerPad', () => ({ useMiniPlayerPad: () => 0 }));
 jest.mock('@/components/navigation/BottomNavBar', () => ({ BOTTOM_NAV_CLEARANCE: 70 }));

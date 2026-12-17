@@ -7,11 +7,12 @@
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
-import { openHifzDb } from './db/open';
+import { deleteHifzDb, openHifzDb } from './db/open';
 import {
   commit, moveAll, readDay, readDocs, readEvents, readMeta, readSession, setupOf, tidy, writeDay, writeMeta, writeSession,
   type Change, type Doc, type DocKind,
 } from './db/store';
+import { applyReply, dropCopy, oldNotes, retryRefused, syncFacts, takeBatch, type Batch, type OldNote, type Reply, type SyncFacts } from './db/sync';
 import type { Db } from './db/types';
 import type { HifzEvent, HifzSetup, WirdDoc } from './engine/events';
 import { emptyState, fold, type Folded } from './engine/fold';
@@ -142,6 +143,7 @@ export async function openHifz(uid: string): Promise<void> {
     // A session still «live» here was cut off by the app closing.
     set({ status: 'ready', resume: session?.live ?? session?.resume ?? null, last: last ? (JSON.parse(last) as LastPicks) : {} });
     quiet(tidy(opened, day, Date.now()));
+    await retryRefused(opened, day).catch((e) => console.warn('hifz: refused', e));
   } catch (e) {
     console.warn('hifz: open', e);
     if (mine !== opening) return;
@@ -157,6 +159,18 @@ export function closeHifz(): void {
   quiet(old?.close() ?? Promise.resolve());
 }
 
+/** The file itself, after the account was deleted. */
+export async function deleteHifz(uid: string): Promise<void> {
+  if (get().uid === uid) {
+    opening++;
+    const old = db;
+    db = null;
+    set({ uid: null, status: 'off', toast: null, ...EMPTY });
+    await old?.close().catch(() => {});
+  }
+  await deleteHifzDb(uid);
+}
+
 /** A new day may have begun while the app stayed open. */
 export async function refreshDay(): Promise<void> {
   const day = now();
@@ -168,6 +182,12 @@ export async function refreshDay(): Promise<void> {
 }
 
 // ── Changes ──
+const wrote = new Set<() => void>();
+/** Told after every change the student makes, not after what comes from the server. */
+export function onWrite(f: () => void): () => void {
+  wrote.add(f);
+  return () => void wrote.delete(f);
+}
 let queue: Promise<unknown> = Promise.resolve();
 /** Write one action, then show it. Answers the change that takes it back. */
 export function act(change: Change): Promise<Change> {
@@ -182,6 +202,7 @@ export function act(change: Change): Promise<Change> {
     const docs = written.docs.length ? new Map(s.docs) : s.docs;
     for (const d of written.docs) docs.set(docKey(d.kind, d.key), d);
     show(derive(events, docs, s.day, s.today), s.today);
+    for (const f of written.events.length || written.docs.length ? wrote : []) f();
     return undo;
   };
   const p = queue.then(work, work);
@@ -191,6 +212,68 @@ export function act(change: Change): Promise<Change> {
     throw e;
   });
 }
+/** What comes from outside joins the state in memory. */
+function join(events: HifzEvent[], docs: Doc[]): void {
+  if (!events.length && !docs.length) return;
+  const s = get();
+  const ids = new Set(events.map((e) => e.id));
+  const all = new Map(s.docs);
+  for (const d of docs) all.set(docKey(d.kind, d.key), d);
+  show(derive([...s.events.filter((e) => !ids.has(e.id)), ...events], all, s.day, s.today), s.today);
+}
+
+// ── The exchange with the server ──
+/** One round. `send` may be cut off at any point: nothing is lost, nothing is done twice. */
+export async function exchange(send: (uid: string, b: Batch) => Promise<Reply>): Promise<{ more: boolean }> {
+  const file = db;
+  const { uid } = get();
+  if (!file || !uid || uid === NO_ACCOUNT) return { more: false };
+  const batch = await takeBatch(file, Date.now());
+  const reply = await send(uid, batch);
+  const work = async () => {
+    const { events, docs } = await applyReply(file, batch, reply, Date.now());
+    if (file === db) join(events, docs);
+  };
+  const p = queue.then(work, work);
+  queue = p.catch(() => {});
+  await p;
+  return { more: reply.more || reply.reset };
+}
+export const readSyncFacts = async (): Promise<SyncFacts | null> => (db ? syncFacts(db) : null);
+export const readOldNotes = async (): Promise<OldNote[]> => (db ? oldNotes(db) : []);
+export async function restoreNote(x: OldNote): Promise<void> {
+  await act(setDoc('note', String(x.g), x.body));
+  if (db) await dropCopy(db, x.id);
+}
+
+// ── A guest who signed in to an account they already had ──
+export const readNote = async (k: string): Promise<string | null> => (db ? readMeta(db, k) : null);
+export const keepNote = async (k: string, v: string): Promise<void> => void (db && (await writeMeta(db, k, v)));
+/** How much a guest's file holds: things done, and things set up. */
+export async function workIn(uid: string): Promise<number> {
+  const file = await openHifzDb(uid);
+  try {
+    const [events, docs] = [await readEvents(file), await readDocs(file)];
+    return events.filter((e) => !e.deleted).length + docs.filter((d) => d.body !== null && d.kind !== 'prefs').length;
+  } finally {
+    await file.close();
+  }
+}
+/** Move it into the open account. */
+export async function takeWork(uid: string): Promise<void> {
+  const mine = db;
+  if (!mine) throw new Error('hifz: closed');
+  const from = await openHifzDb(uid);
+  try {
+    await moveAll(from, mine);
+  } finally {
+    await from.close();
+  }
+  if (mine !== db) return;
+  join(await readEvents(mine), await readDocs(mine));
+  wrote.forEach((f) => f());
+}
+
 /** Write an action and offer to take it back. */
 export async function actWithUndo(change: Change, text: string): Promise<void> {
   const undo = await act(change);

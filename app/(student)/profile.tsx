@@ -16,6 +16,7 @@ import { ActivityIndicator, Alert, Linking, Modal, Pressable, Share, View } from
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter, Link } from 'expo-router';
 
+import { mayLeaveHifz } from '@/hifz/leave';
 import { useCurrentUser, useDeleteAccount, useSignOut } from '@/hooks/useAuth';
 import { useUnreviewedBookmarkCount } from '@/hooks/useBookmarks';
 import { toArabicDigits } from '@/lib/format';
@@ -103,6 +104,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { data: user, refetch: refetchUser } = useCurrentUser();
   const signOut = useSignOut();
+  const [leaving, setLeaving] = useState(false);
   const deleteAccount = useDeleteAccount();
 
   // In-app account deletion (App Store 5.1.1(v)): a clear destructive confirm,
@@ -409,10 +411,13 @@ export default function ProfileScreen() {
           <LinkRow
             icon="log-out"
             label="تسجيل الخروج"
-            busy={signOut.isPending}
+            busy={signOut.isPending || leaving}
             onPress={async () => {
               // Guard against a double-tap kicking off a second sign-out.
-              if (signOut.isPending || deleteAccount.isPending) return;
+              if (signOut.isPending || deleteAccount.isPending || leaving) return;
+              setLeaving(true);
+              const go = await mayLeaveHifz().finally(() => setLeaving(false));
+              if (!go) return;
               // Drop the registered session, then land on the login page (a fresh
               // guest session boots behind it). mutateAsync so navigation waits for
               // the session flip; errors still clear the session locally.

@@ -25,8 +25,8 @@ export async function prepare(db: Db): Promise<void> {
     });
 }
 
-type EventRow = { id: string; day: number; body: string; edited_at: number; deleted: number };
-const eventOf = (r: EventRow): HifzEvent => ({
+export type EventRow = { id: string; day: number; body: string; edited_at: number; deleted: number };
+export const eventOf = (r: EventRow): HifzEvent => ({
   ...(JSON.parse(r.body) as Omit<HifzEvent, 'id' | 'day' | 'edited_at'>),
   id: r.id,
   day: r.day,
@@ -37,8 +37,8 @@ export const eventBody = (e: HifzEvent): string => {
   const { id: _id, day: _day, edited_at: _at, deleted: _d, ...body } = e;
   return JSON.stringify(body);
 };
-type DocRow = { kind: DocKind; key: string; body: string | null; edited_at: number };
-const docOf = (r: DocRow): Doc => ({ ...r, body: r.body === null ? null : JSON.parse(r.body) });
+export type DocRow = { kind: DocKind; key: string; body: string | null; edited_at: number };
+export const docOf = (r: DocRow): Doc => ({ ...r, body: r.body === null ? null : JSON.parse(r.body) });
 
 export const readEvents = async (db: Db): Promise<HifzEvent[]> =>
   (await db.all<EventRow>('select id, day, body, edited_at, deleted from events')).map(eventOf);
@@ -61,21 +61,27 @@ export async function writeDoc(db: Db, d: Doc, dirty: boolean): Promise<void> {
   );
 }
 
+/** An edit is always newer than what it was made over, whatever the phone's clock says. */
+const after = (now: number, was: { edited_at: number } | undefined): number => (was ? Math.max(now, was.edited_at + 1) : now);
+
 /** Write one action. Answers what was really written, and the change that takes it back. */
 export async function commit(db: Db, c: Change, now: number): Promise<{ written: { events: HifzEvent[]; docs: Doc[] }; undo: Change }> {
-  const events = (c.events ?? []).map((e) => ({ ...e, edited_at: now }));
-  const docs = (c.docs ?? []).map((d) => ({ ...d, edited_at: now }));
+  let events: HifzEvent[] = [];
+  let docs: Doc[] = [];
   const undo: Required<Change> = { events: [], docs: [] };
   await db.tx(async (t) => {
-    undo.events = [];
-    undo.docs = [];
-    for (const e of events) {
-      const [was] = await t.all<EventRow>('select id, day, body, edited_at, deleted from events where id = ?', [e.id]);
+    [events, docs, undo.events, undo.docs] = [[], [], [], []];
+    for (const x of c.events ?? []) {
+      const [was] = await t.all<EventRow>('select id, day, body, edited_at, deleted from events where id = ?', [x.id]);
+      const e = { ...x, edited_at: after(now, was) };
+      events.push(e);
       undo.events.push(was ? eventOf(was) : { ...e, deleted: true });
       await writeEvent(t, e, true);
     }
-    for (const d of docs) {
-      const [was] = await t.all<DocRow>('select kind, key, body, edited_at from docs where kind = ? and key = ?', [d.kind, d.key]);
+    for (const x of c.docs ?? []) {
+      const [was] = await t.all<DocRow>('select kind, key, body, edited_at from docs where kind = ? and key = ?', [x.kind, x.key]);
+      const d = { ...x, edited_at: after(now, was) };
+      docs.push(d);
       undo.docs.push({ kind: d.kind, key: d.key, body: was ? docOf(was).body : null });
       await writeDoc(t, d, true);
     }
@@ -134,7 +140,8 @@ export async function tidy(db: Db, today: number, now: number): Promise<void> {
 
 /**
  * What was done before the phone had an account (first launch without a
- * connection) joins the account's file. What the account already set up stays.
+ * connection), or as a guest, joins the account's file. What the account already
+ * set up stays, here and, being marked as older than anything (0), on the server.
  */
 export async function moveAll(from: Db, to: Db): Promise<void> {
   const [events, docs, session] = [await readEvents(from), await readDocs(from), await readSession(from)];
@@ -143,7 +150,7 @@ export async function moveAll(from: Db, to: Db): Promise<void> {
   const mine = new Set((await readDocs(to)).map((d) => `${d.kind}:${d.key}`));
   await to.tx(async (t) => {
     for (const e of events) await writeEvent(t, e, true);
-    for (const d of docs) if (!mine.has(`${d.kind}:${d.key}`)) await writeDoc(t, d, true);
+    for (const d of docs) if (!mine.has(`${d.kind}:${d.key}`)) await writeDoc(t, { ...d, edited_at: 0 }, true);
     for (const r of days) await t.run('insert or ignore into days (day, body) values (?, ?)', [r.day, r.body]);
     if (session) await t.run('insert or ignore into session (one, body, at) values (1, ?, ?)', [JSON.stringify(session), Date.now()]);
   });

@@ -39,6 +39,8 @@ export const nMin = (n: number) => (n < 1 ? 'أقل من دقيقة' : cnt(n, '�
 export const nSessions = (n: number) => (n === 0 ? 'لا جلسات' : cnt(n, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة'));
 export const nSpots = (n: number) => cnt(n, 'موضع واحد', 'موضعان', 'مواضع', 'موضعًا');
 export const nNotes = (n: number) => cnt(n, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة');
+export const nChanges = (n: number) => cnt(n, 'تغيير واحد', 'تغييران', 'تغييرات', 'تغييرًا');
+export const nChangesObj = (n: number) => cnt(n, 'تغييرًا واحدًا', 'تغييرين', 'تغييرات', 'تغييرًا');
 export const nJuz = (n: number) => cnt(n, 'جزء', 'جزأين', 'أجزاء', 'جزءًا');
 export const nTimes = (n: number) => (n ? cnt(n, 'مرة واحدة', 'مرتان', 'مرات', 'مرة') : 'بلا حد');
 export const nTimesObj = (n: number) => cnt(n, 'مرة واحدة', 'مرتين', 'مرات', 'مرة');

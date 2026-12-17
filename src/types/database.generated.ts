@@ -2642,6 +2642,7 @@ export type Database = {
         Args: { p_attempt_id: string; p_grades: Json }
         Returns: Json
       }
+      hifz_sync: { Args: { p: Json }; Returns: Json }
       list_pending_gradings: {
         Args: never
         Returns: {

@@ -1,10 +1,11 @@
 /** Opens the student's own file while a screen needs it. Nothing is opened, read or planned while the module is off. */
 import { useEffect } from 'react';
 
-import { useCurrentUserId } from '@/hooks/useCurrentUserId';
+import { useCurrentUserId, useIsGuestNow } from '@/hooks/useCurrentUserId';
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 import { clearReminders, watchReminders } from './reminders';
+import { noteAccount, stopSync } from './sync';
 import { closeHifz, NO_ACCOUNT, openHifz, useHifz } from './store';
 
 let users = 0;
@@ -12,6 +13,7 @@ let stopWatching: (() => void) | null = null;
 
 export function useHifzOpen(): boolean {
   const uid = useCurrentUserId();
+  const guest = useIsGuestNow();
   const enabled = useHifzFlagsStore((s) => s.enabled);
   const ready = useHifz((s) => s.status === 'ready');
   useEffect(() => {
@@ -21,6 +23,9 @@ export function useHifzOpen(): boolean {
     const t = setTimeout(() => void openHifz(NO_ACCOUNT), 1500);
     return () => clearTimeout(t);
   }, [uid, enabled]);
+  useEffect(() => {
+    if (enabled && ready && uid) void noteAccount(uid, guest);
+  }, [enabled, ready, uid, guest]);
   useEffect(() => {
     if (!enabled) return;
     if (users++ === 0) stopWatching = watchReminders();
@@ -32,6 +37,7 @@ export function useHifzOpen(): boolean {
   }, [enabled]);
   useEffect(() => {
     if (enabled || useHifz.getState().status === 'off') return;
+    stopSync();
     closeHifz();
     void clearReminders();
   }, [enabled]);

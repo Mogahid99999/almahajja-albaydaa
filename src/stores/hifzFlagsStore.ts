@@ -26,3 +26,10 @@ export const useHifzFlagsStore = create<HifzFlagsState>()(
     { name: 'riwaq-hifz-flags', storage: createJSONStorage(() => AsyncStorage) },
   ),
 );
+
+let onRev: ((rev: number) => void) | null = null;
+/** app_open said how far the server is. The module listens while it is open; a light link, so that the boot path does not load it. */
+export const hifzRevSeen = (rev: number): void => onRev?.(rev);
+export const listenForHifzRev = (f: ((rev: number) => void) | null): void => {
+  onRev = f;
+};

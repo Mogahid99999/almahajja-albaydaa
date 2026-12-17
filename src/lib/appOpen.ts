@@ -15,7 +15,7 @@ import { parseLiveNow } from '@/api/live';
 import { queryKeys } from '@/constants/queryKeys';
 import { cancelDailyReminder, scheduleDailyReminder } from '@/lib/notifications';
 import { queryClient } from '@/lib/queryClient';
-import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
+import { hifzRevSeen, useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 /** A foreground within this window of the last successful run does nothing. */
 export const APP_OPEN_MIN_INTERVAL_MS = 15 * 60_000;
@@ -197,7 +197,10 @@ export function runAppOpen(opts: { force?: boolean; onSignedOut: () => Promise<v
     // Seed what the open already answered, so no screen asks again.
     queryClient.setQueryData(queryKeys.liveNow, parseLiveNow(result.live));
     queryClient.setQueryData(BUDDY_OPEN_COUNTS_KEY, result.buddy);
-    if (result.hifz) useHifzFlagsStore.getState().setFlags(result.hifz);
+    if (result.hifz) {
+      useHifzFlagsStore.getState().setFlags(result.hifz);
+      if (result.hifz.rev !== undefined) hifzRevSeen(result.hifz.rev);
+    }
     const patched = mergeServerProfile(
       queryClient.getQueryData<CurrentUser | null>(queryKeys.currentUser),
       result.profile,

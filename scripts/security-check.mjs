@@ -333,6 +333,14 @@ async function run() {
     invite.ok && !selfAccept.ok && own.body?.[0]?.status === 'pending',
   );
 
+  // 0188: what a student memorized is reached by hifz_sync alone, by its owner alone.
+  const exchange = { p: { uid: aId, rev: 0, now: Date.now(), events: [], docs: [] } };
+  record('guest: hifz_sync rejected', isDenied(await rpc(anonTok, 'hifz_sync', exchange)));
+  record("student: another account's hifz_sync rejected", isDenied(await rpc(tokB, 'hifz_sync', exchange)));
+  const closed = [];
+  for (const t of ['hifz_users', 'hifz_events', 'hifz_docs']) closed.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+  record('student: hifz tables neither read nor written directly', closed.every(Boolean));
+
   await teardown();
 }
 

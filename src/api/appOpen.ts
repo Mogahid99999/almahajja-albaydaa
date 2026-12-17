@@ -35,7 +35,13 @@ export type AppOpenResult = {
   hifz: AppOpenHifz | null;
 };
 
-export type AppOpenHifz = { enabled: boolean; social: boolean; pair: boolean };
+export type AppOpenHifz = {
+  enabled: boolean;
+  social: boolean;
+  pair: boolean;
+  /** 0188: the number of the student's last change on the server; absent until there is one. */
+  rev?: number;
+};
 
 export type AppOpenProfile = {
   displayName: string | null;
@@ -87,7 +93,7 @@ function parseHifz(raw: unknown): AppOpenHifz | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const h = raw as Record<string, unknown>;
   const enabled = h.enabled === true;
-  return { enabled, social: enabled && h.social === true, pair: enabled && h.pair === true };
+  return { enabled, social: enabled && h.social === true, pair: enabled && h.pair === true, ...(typeof h.rev === 'number' ? { rev: h.rev } : {}) };
 }
 
 function parseProfile(raw: unknown): AppOpenProfile | null {

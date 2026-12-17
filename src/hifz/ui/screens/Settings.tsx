@@ -1,5 +1,5 @@
 /** The module's settings. What a setting does not change is not said. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ensurePermission } from '@/lib/notifications';
 
@@ -7,10 +7,13 @@ import { anyReminder } from '../../reminders';
 import type { RepKind } from '../../model/session';
 import { REP_STEPS } from '../../model/session';
 import { stepIn } from '../../model/wird';
-import { ar, clock, nTimes } from '../../model/words';
-import { setPrefs, useHifz, type Prefs } from '../../store';
+import { ar, ayahName, clock, dayOf, nChanges, nChangesObj, nTimes, when } from '../../model/words';
+import { readOldNotes, restoreNote, say, setPrefs, useHifz, type Note, type Prefs } from '../../store';
+import type { OldNote } from '../../db/sync';
+import { syncNow, useHifzSync } from '../../sync';
 import { leave } from '../go';
-import { Card, Chips, Fold, Head, Hint, Mut, Page, Row, Step, Tog, useFolds } from '../kit';
+import { noteText } from '../notes';
+import { Btn, Card, Chips, Fold, Head, Hint, Li, Mut, P, Page, Row, Step, Tog, useFolds } from '../kit';
 import { MushafChoice, SizeRow } from './Session';
 
 const REPS: [RepKind, string, string][] = [['new', 'الجديد', 'المعتاد ٥'], ['near', 'القريب', 'المعتاد ٥'], ['far', 'البعيد', 'كما تختار']];
@@ -49,7 +52,38 @@ export default function Settings() {
           {refused && anyReminder(prefs) ? <Hint t="الإشعارات موقوفة لهذا التطبيق في إعدادات هاتفك، فلن يصلك التذكير." /> : <Mut>تذكير واحد في اليوم على هذا الهاتف، ويعمل دون إنترنت.</Mut>}
         </>
       )}</Fold>
+      <Sync {...folds.is('sync')} />
       <Card><Tog on={prefs.onHome} t="إظهار ورد اليوم في رئيسية التطبيق" onToggle={() => setPrefs({ onHome: !prefs.onHome })} /></Card>
     </Page>
+  );
+}
+
+/** «المزامنة»: said only here, never on the screens of the day. */
+function Sync({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { state, pending, refused, last } = useHifzSync();
+  const [old, setOld] = useState<OldNote[]>([]);
+  useEffect(() => {
+    if (open) void readOldNotes().then(setOld).catch(() => {});
+  }, [open, last]);
+  if (state === 'off')
+    return (
+      <Fold t="المزامنة" d="على هذا الهاتف فقط" open={open} onToggle={onToggle}>{() => (
+        <P>كل ما تسجّله محفوظ على هذا الهاتف وحده. إن أنشأت حسابًا حُفظ فيه، ووجدته على أي هاتف تدخل منه.</P>
+      )}</Fold>
+    );
+  const now = state === 'busy' ? 'تجري الآن' : pending ? `ينتظر الإرسال: ${nChanges(pending)}` : last ? 'كل شيء محفوظ في حسابك' : 'لم تجرِ بعد';
+  const at = last === null ? null : new Date(last);
+  const lately = at && `${when(dayOf(at), dayOf(new Date()))}، ${clock(`${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`)}`;
+  return (
+    <Fold t="المزامنة" d={now} open={open} onToggle={onToggle}>{() => (
+      <>
+        {lately ? <Mut>{`آخر مزامنة: ${lately}`}</Mut> : null}
+        {state === 'failed' ? <Mut>لم يتم الاتصال بالخادم. تُعاد المحاولة تلقائيًا، وكل شيء محفوظ على هاتفك.</Mut> : null}
+        {refused ? <Mut>{`لم يقبل الخادم ${nChangesObj(refused)}. تبقى على هاتفك، وتُعاد المحاولة غدًا. تأكد من تاريخ الهاتف.`}</Mut> : null}
+        <Btn soft off={state === 'busy'} t="زامن الآن" onPress={() => void syncNow().then((ok) => say(ok ? 'حُفظ كل شيء في حسابك' : 'تعذّر الاتصال. بياناتك محفوظة على الهاتف.'))} />
+        {old.length ? <Mut>ملاحظات حلّ محلها ما كتبته على هاتف آخر. تبقى هنا ٣٠ يومًا، والمسها لتعيدها.</Mut> : null}
+        {old.map((x) => <Li key={x.id} icon="rotate-ccw" t={ayahName(x.g)} d={noteText(x.body as Note)} onPress={() => void restoreNote(x).then(() => { setOld(old.filter((y) => y.id !== x.id)); say('أُعيدت الملاحظة'); }).catch(() => {})} />)}
+      </>
+    )}</Fold>
   );
 }

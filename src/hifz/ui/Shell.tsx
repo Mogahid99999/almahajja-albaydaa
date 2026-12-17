@@ -5,13 +5,28 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
-import { openHifz, useHifz } from '../store';
+import { openHifz, say, useHifz } from '../store';
+import { answerOffer, useHifzSync } from '../sync';
 import { useHifzOpen } from '../useHifzOpen';
 import { useWarmText } from './ayah';
 import { leave } from './go';
-import { Btn, C, Head, P, Page } from './kit';
+import { Btn, C, Head, Mut, P, Page, Sheet } from './kit';
 import { isFocus } from './focus';
 import { Toast } from './Toast';
+
+/** A guest who worked here, then signed in to an account they already had. */
+function GuestWork() {
+  const offer = useHifzSync((s) => s.offer);
+  const answer = (yes: boolean) => void answerOffer(yes).then(() => yes && say('أُضيف إلى حسابك'), () => say('تعذّرت الإضافة. ما سجّلته باقٍ على الهاتف.'));
+  return (
+    <Sheet open={!!offer} onClose={() => answer(false)} title="أضف ما سجّلته هنا إلى حسابك؟">
+      <P>سجّلت في حفظك على هذا الهاتف قبل أن تدخل حسابك. إن أضفته اجتمع مع ما في الحساب، ولا يُغيَّر شيء أعددته فيه من قبل.</P>
+      <Btn big t="أضفه إلى حسابي" onPress={() => answer(true)} />
+      <Btn soft t="لا، ليس لي" onPress={() => answer(false)} />
+      <Mut align="center">إن تركته بقي على الهاتف، ولا يظهر في حسابك.</Mut>
+    </Sheet>
+  );
+}
 
 export default function Shell() {
   const enabled = useHifzFlagsStore((s) => s.enabled);
@@ -33,6 +48,7 @@ export default function Shell() {
     <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bgSand } }} />
       <Toast top={isFocus(path)} />
+      {isFocus(path) ? null : <GuestWork />}
     </View>
   );
 }
