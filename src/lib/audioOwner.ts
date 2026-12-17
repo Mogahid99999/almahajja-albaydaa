@@ -16,6 +16,8 @@ export type AudioOwner = {
   isActive: () => boolean;
   /** Stop and keep what must be kept (position, the take recorded so far). */
   stop: () => void | Promise<void>;
+  /** Asked before it is stopped for `kind`; left out: it gives way at once. */
+  ask?: (kind: AudioOwnerKind) => Promise<boolean>;
 };
 
 const EXISTING: ReadonlySet<AudioOwnerKind> = new Set(['lecture', 'live', 'voice']);
@@ -48,6 +50,15 @@ function inTheWayOf(kind: AudioOwnerKind) {
 /** What starting `kind` would stop — for a screen that must ask first (a shared session, a live). */
 export function audioInTheWayOf(kind: AudioOwnerKind): AudioOwnerKind[] {
   return [...new Set(inTheWayOf(kind).map((e) => e.kind))];
+}
+
+/**
+ * May `kind` begin? null: nobody has to be asked, so the caller goes on in the
+ * same moment, as it always did.
+ */
+export function askFor(kind: AudioOwnerKind): Promise<boolean> | null {
+  const L = inTheWayOf(kind).flatMap(({ owner }) => (owner.ask ? [owner.ask] : []));
+  return L.length === 0 ? null : L.reduce<Promise<boolean>>(async (p, ask) => (await p) && ask(kind), Promise.resolve(true));
 }
 
 /**

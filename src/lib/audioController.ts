@@ -28,7 +28,7 @@ import { saveLectureProgress } from '@/api/progress';
 import { badgeCelebration } from '@/constants/badges';
 import { celebrate } from '@/stores/celebrationStore';
 import { queryKeys } from '@/constants/queryKeys';
-import { registerAudioOwner, takeAudio } from '@/lib/audioOwner';
+import { askFor, registerAudioOwner, takeAudio } from '@/lib/audioOwner';
 import { isOnlineSync, onReconnect, refreshOnline } from '@/lib/connectivity';
 import {
   findDownloadedNeighbor,
@@ -864,7 +864,16 @@ export function onBeforeLecturePlay(fn: (() => void) | null): void {
   beforeLecturePlay = fn;
 }
 
+async function afterAsking(answer: Promise<boolean>, go: () => void | Promise<void>): Promise<void> {
+  if (!(await answer)) return;
+  await takeAudio('lecture');
+  await go();
+}
+
 function loadLecture(lectureId: string, opts?: LoadOpts): Promise<void> {
+  // A shared recitation is not cut off by a tap on a lecture: the student is asked first.
+  const ask = askFor('lecture');
+  if (ask) return afterAsking(ask, () => loadLecture(lectureId, opts));
   beforeLecturePlay?.();
   void takeAudio('lecture');
   // Switching to a genuinely different lecture — pause whatever's currently
@@ -1118,6 +1127,8 @@ export function toggle() {
     void persist(player.currentTime ?? store().positionSec);
     invalidateProgressViews();
   } else {
+    const ask = askFor('lecture');
+    if (ask) return void afterAsking(ask, toggle);
     beforeLecturePlay?.();
     void takeAudio('lecture');
     // Resuming a track that already ran to its natural end: the native player is

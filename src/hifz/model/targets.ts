@@ -22,6 +22,7 @@ export const TARGETS: Record<TargetKind, { name: string; max: number; quick: rea
   days: { name: 'أيام', max: 90, quick: [3, 5, 7, 14, 30] },
   memo: { name: 'جلسات حفظ', max: 100, quick: [3, 5, 10, 20] },
   revs: { name: 'جلسات مراجعة', max: 100, quick: [3, 5, 10, 20] },
+  pair: { name: 'جلسات تسميع معًا', max: 60, quick: [2, 3, 5, 10] },
   exams: { name: 'اختبارات', max: 30, quick: [1, 2, 3, 5] },
 };
 export const isAmount = (m: TargetKind): m is 'new' | 'review' => m === 'new' || m === 'review';
@@ -30,7 +31,7 @@ export const countOf = (m: TargetKind, n: number): string => (isAmount(m) ? face
 export function targetText({ m, n, seg }: Target): string {
   if (isAmount(m)) return `${m === 'new' ? 'حفظ' : 'مراجعة'} ${seg ? passage(...seg) : facesOf(n)}`;
   if (m === 'days') return `حفظ أو مراجعة في ${nDays(n)}`;
-  return m === 'exams' ? exams(n) : sessions(n, m === 'memo' ? 'حفظ' : 'مراجعة');
+  return m === 'exams' ? exams(n) : sessions(n, m === 'memo' ? 'حفظ' : m === 'pair' ? 'تسميع معًا' : 'مراجعة');
 }
 const pages = (n: number) => (n < 0.05 ? ar(0) : ar(String(Math.max(0.5, Math.round(n * 2) / 2)).replace('.', '٫')));
 /** What was done of it: «١ من ٥ جلسات». */

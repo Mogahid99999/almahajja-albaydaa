@@ -24,7 +24,7 @@ import { begin, leave, pickRequest, swapTo } from '../go';
 import { Btn, C, Chips, Chosen, Dot, Empty, H3, Head, Hint, Ic, Li, Link, More, Mut, P, Page, Search, Seg, Select, Two, useBack } from '../kit';
 import { START } from '../names';
 
-const TITLE: Record<pk.PickFor, string> = { new: START.new.ask, review: START.review.ask, test: START.test.ask, re: 'غيّر المقطع', goal: 'ما الذي تريد حفظه؟', date: 'أي مقطع تراجع؟', ow: 'أضف مقطعًا', note: 'على أي آية؟' };
+const TITLE: Record<pk.PickFor, string> = { new: START.new.ask, review: START.review.ask, test: START.test.ask, re: 'غيّر المقطع', goal: 'ما الذي تريد حفظه؟', date: 'أي مقطع تراجع؟', ow: 'أضف مقطعًا', note: 'على أي آية؟', mate: 'ماذا تسمّع لرفيقك؟' };
 const QUARTER = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
 
 const Cell = memo(function Cell({ n, look, kept, onPick, w, label, off }: { n: number; look: 'end' | 'in' | ''; kept: boolean; onPick: (n: number) => void; w: number; label: string; off?: boolean }) {
@@ -153,7 +153,7 @@ export default function Pick() {
       const L = got.L;
       const n = size(L);
       const share = keptIn(h.st, L) / n;
-      const one = L.length === 1 || !(k === 'goal' || k === 'date' || k === 're');
+      const one = L.length === 1 || !(k === 'goal' || k === 'date' || k === 're' || k === 'mate');
       const notes = [
         L.length > 1 && one && k !== 'ow' ? (L.length === 2 ? 'موضعان متفرقان، تبدأ بأولهما.' : `${nSpots(L.length)} متفرقة، تبدأ بأولها.`) : '',
         (k === 'review' || k === 'test') && share < 0.001 ? 'غير مسجّل في محفوظك.' : k === 'new' && share > 0.999 ? 'تحفظه من قبل، وستجدد حفظه.' : '',

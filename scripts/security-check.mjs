@@ -357,6 +357,23 @@ async function run() {
     );
   }
 
+  // 0192: the live recitations. Their tables are closed; the receipt, the schedule and the call are the server's
+  // alone; a student is refused the admin's function. Skipped where 0192 is not applied yet.
+  const pairGuest = await rpc(anonTok, 'quran_pair', { p: { op: 'ask' } });
+  if (pairGuest.status !== 404) {
+    const shut = [];
+    for (const t of ['quran_pairs', 'quran_pair_log']) shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: live recitation tables neither read nor written directly', shut.every(Boolean));
+    record(
+      'guest: quran_pair rejected; student: the server-only pair functions and the admin one rejected',
+      isDenied(pairGuest) &&
+        isDenied(await rpc(tokA, 'quran_pair_finish', { p: {} })) &&
+        isDenied(await rpc(tokA, 'quran_pair_soon', {})) &&
+        isDenied(await rpc(tokA, 'quran_pair_called', { p_to: bId, p_id: bId })) &&
+        isDenied(await rpc(tokA, 'quran_pair_admin', { p: { op: 'get', x: {} } })),
+    );
+  }
+
   await teardown();
 }
 

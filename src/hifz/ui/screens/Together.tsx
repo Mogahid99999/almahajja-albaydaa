@@ -29,6 +29,7 @@ import { askPick, leave, swapTo, to } from '../go';
 import { Bar, Btn, C, Card, Chips, Dot, Empty, Field, Fold, H3, Head, Hint, Ic, IconBtn, Li, Link, Mut, P, Page, Row, Search, Seg, Sheet, Step, Tog, Two, useBack, useFolds } from '../kit';
 import { TargetEdit, tidy, type Draft } from '../TargetEdit';
 import { rankLine } from './Compare';
+import { PairCard, usePairOn } from './Pair';
 
 /** The last word from the server, asked again whenever the screen comes to the front. */
 export function useTogether(): { snap: Social | null; online: boolean } {
@@ -137,6 +138,7 @@ export function Companion() {
       <Offline />
       <Wards mate={mate} girl={girl} />
       {online ? <Nudge snap={snap} mate={mate} onCheer={() => setCheer(true)} /> : null}
+      <PairCard mate={mate} girl={girl} />
       <Week mate={mate} girl={girl} />
       <H3>الأهداف المشتركة</H3>
       {snap.goals.map((g) => <GoalCard key={g.id} g={g} mate={mate} girl={girl} online={online} />)}
@@ -382,7 +384,7 @@ export function CompanionSettings() {
       </Card>
       <Card>
         <H3>{by(girl, 'إشعاراته', 'إشعاراتها')}</H3>
-        {(pair ? [['req', 'طلبات التسميع والمواعيد'] as [NotifyKind, string], ...NOTIFY] : NOTIFY).map(([k, t]) => {
+        {(pair ? ([['req', 'طلبات التسميع الآن'], ['pair', 'مواعيد التسميع'], ...NOTIFY] as [NotifyKind, string][]) : NOTIFY).map(([k, t]) => {
           const on = p.nt[k] !== false;
           const { [k]: _, ...rest } = p.nt;
           return <Tog key={k} on={on} t={t} onToggle={() => savePrefs({ ...p, nt: on ? { ...rest, [k]: false } : rest })} />;
@@ -443,6 +445,7 @@ const SHARED: readonly TargetKind[] = ['new', 'review', 'days', 'memo', 'revs'];
 export function SharedGoalNew() {
   const { snap } = useTogether();
   const { day, events, st } = useHifz();
+  const live = usePairOn();
   const [m, setM] = useState<SharedGoal['m']>('each');
   const L = useMemo(() => offers(events, st, day, [], (snap?.goals ?? []).map(targetOf), false), [events, st, day, snap]);
   const [v, setV] = useState<Draft>(() => tidy(L[0] ?? { t: { m: 'days', n: 5 }, days: 7, wd: false }, day, []));
@@ -456,9 +459,9 @@ export function SharedGoalNew() {
   };
   return (
     <Page head={<Head title="هدف مشترك" onBack={leave} />} foot={<Btn big t={`أرسله إلى ${firstName(mate.name)}`} onPress={() => void send()} />}>
-      <Seg L={[['each', 'لكل منكما'], ['co', 'تقتسمانه']] as const} v={m} onPick={setM} />
+      <Seg L={[['each', 'لكل منكما'], ['co', 'تقتسمانه']] as const} v={m} onPick={(x) => { setM(x); if (x === 'each' && v.t.m === 'pair') setV(tidy({ ...v, t: { m: 'days', n: 5 } }, day, [])); }} />
       <Mut>{m === 'each' ? 'ينجزه كل منكما كاملًا، ولا يشترط أن تتشابه خطتاكما.' : 'يُجمع ما ينجزه كل منكما حتى يتم. والمقطع الواحد يُحسب لكما مرة واحدة.'}</Mut>
-      <TargetEdit v={v} onChange={setV} kinds={SHARED} today={day} offers={L} note={m === 'each' ? 'لكل منكما' : 'معًا'} />
+      <TargetEdit v={v} onChange={setV} kinds={m === 'co' && live ? [...SHARED, 'pair'] : SHARED} today={day} offers={L} note={m === 'each' ? 'لكل منكما' : 'معًا'} />
       <Mut>تبدأ المدة يوم الموافقة، ويُحسب ما يسجله كل منكما منه.</Mut>
     </Page>
   );

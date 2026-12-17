@@ -10,7 +10,7 @@ import { has, norm, size, both, type Segs } from '../engine/segs';
 import { ar, ayahCount, juzNo, juzSeg, nAyat, nOf, pageNo, pageSeg, rubSeg, suraName } from './words';
 
 /** What the choice is for. */
-export type PickFor = 'new' | 'review' | 'test' | 're' | 'goal' | 'date' | 'ow' | 'note';
+export type PickFor = 'new' | 'review' | 'test' | 're' | 'goal' | 'date' | 'ow' | 'note' | 'mate';
 export type Start = 'new' | 'review' | 'test';
 export const isStart = (k: PickFor): k is Start => k === 'new' || k === 'review' || k === 'test';
 export type Tab = 'sura' | 'juz' | 'page';

@@ -18,6 +18,7 @@ import { Btn, C, Card, Dot, H3, Ic, IconBtn, Li, Link, Mut, P, Ring, Sheet, Two,
 import { itemIcon, itemName, KIND, START } from '../names';
 import { recordOutside, saveWird, setEase } from '../ward';
 import { useSocial } from '../../social';
+import { PairRow } from './Pair';
 
 /** «حفظت النبأ ١–٥» */
 export function doneText(e: HifzEvent): string {
@@ -92,6 +93,7 @@ export function Today() {
         </Card>
       ) : null}
 
+      <PairRow place="today" />
       <Asked />
       <LeftTake />
       {resume && !resumeIn ? (

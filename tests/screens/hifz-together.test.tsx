@@ -17,6 +17,8 @@ jest.mock('@/hooks/useMiniPlayerPad', () => ({ useMiniPlayerPad: () => 0 }));
 jest.mock('@/components/navigation/BottomNavBar', () => ({ BOTTOM_NAV_CLEARANCE: 70 }));
 jest.mock('@/lib/notifications', () => ({ ensurePermission: async () => 'granted' }));
 jest.mock('@/hifz/recording/files', () => ({ folderReady: async () => false, exists: () => false, isPublic: () => false }));
+jest.mock('@/hifz/recording/useTake', () => ({ useTake: () => ({ state: '', rec: null, now: () => 0, start: async () => false, stop: async () => {}, save: async () => {}, drop: async () => () => {} }) }));
+jest.mock('@/hifz/recording/Player', () => ({ RecPlayer: () => null }));
 jest.mock('expo-audio', () => ({}));
 jest.mock('@/mushaf/pack', () => {
   const pack = { initPack: async () => {}, activePackUri: () => null, cachedGlyphIndex: () => null, loadGlyphIndex: async () => null, usePackStore: (f: (s: unknown) => unknown) => f({ status: { state: 'none' } }) };
@@ -326,4 +328,21 @@ test('for a woman student: her words', async () => {
   await begin('companion');
   is('رفيقتك في القرآن');
   is('بدأت وردها');
+});
+
+test('reciting together: his request in «اليوم», and a time he proposed, agreed on his page', async () => {
+  useHifzFlagsStore.setState({ pair: true });
+  const at = sec + 3 * 3600;
+  S = { ...S, mate: mate(), pair: { id: 'P1', mine: false, first: true, st: 'ask', left: 300 }, dates: [{ id: 'd1', mine: false, first: true, st: 'ask', at }] };
+  await begin();
+  is('عمر يطلب التسميع الآن');
+  is('يسمّع هو أولًا');
+  S = { ...S, pair: null };
+  await again();
+  is('موعد تسميع من عمر الفاروق');
+  await tap(/^موعد تسميع من عمر الفاروق/);
+  expect(path()).toBe('companion');
+  is('سمّعا معًا');
+  await tap(/^أوافق على موعد/);
+  expect(sent()).toEqual([{ op: 'date_yes', c: 'c1', ref: 'd1' }]);
 });

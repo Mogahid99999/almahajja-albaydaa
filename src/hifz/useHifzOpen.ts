@@ -7,6 +7,7 @@ import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 import { clearReminders, watchReminders } from './reminders';
 import { goOnDownloading } from './recite/files';
 import { tidyRecordings } from './recording';
+import { startPair, stopPair } from './pair/client';
 import { startSocial, stopSocial } from './social';
 import { startBadges, stopBadges } from './journey';
 import { noteAccount, stopSync } from './sync';
@@ -20,6 +21,7 @@ export function useHifzOpen(): boolean {
   const guest = useIsGuestNow();
   const enabled = useHifzFlagsStore((s) => s.enabled);
   const social = useHifzFlagsStore((s) => s.social);
+  const pair = useHifzFlagsStore((s) => s.pair);
   const ready = useHifz((s) => s.status === 'ready');
   useEffect(() => {
     if (!enabled) return;
@@ -40,6 +42,10 @@ export function useHifzOpen(): boolean {
     if (enabled && ready && social && uid && !guest) void startSocial(uid);
     else stopSocial();
   }, [enabled, ready, social, uid, guest]);
+  useEffect(() => {
+    if (enabled && ready && social && pair && uid && !guest) void startPair(uid);
+    else stopPair();
+  }, [enabled, ready, social, pair, uid, guest]);
   useEffect(() => {
     // A guest keeps the record, and the badges come with the account.
     if (enabled && ready && uid && !guest) startBadges(uid);

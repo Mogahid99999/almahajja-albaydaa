@@ -358,13 +358,13 @@ function OnAir({ now }: { now: () => number }) {
  * Where on a page taller than its place the passage begins: part of the way down
  * by what comes before it; on a short phone the frame's own top is passed over.
  */
-function startsAt(p: number, a: number, room: number, need: number): number {
+export function startsAt(p: number, a: number, room: number, need: number): number {
   const [first] = pageSeg(p);
   const before = a > first ? faces([[first, a - 1]]) : 0;
   if (before) return 30 + before * (need - 90) - 12;
   return room < 300 ? 30 + (nOf(Math.max(a, first)) === 1 ? need / 15 : 0) : 0;
 }
-function ToPassage({ y, room, children }: { y: number; room: number; children: ReactNode }) {
+export function ToPassage({ y, room, children }: { y: number; room: number; children: ReactNode }) {
   const ref = useRef<ScrollView>(null);
   useEffect(() => {
     const t = setTimeout(() => ref.current?.scrollTo({ y, animated: false }), 30);
@@ -429,7 +429,7 @@ const Arrow = ({ icon, t, off, onPress }: { icon: Icon; t: string; off: boolean;
     <Ic name={icon} size={22} />
   </Pressable>
 );
-function Tool({ icon, t, count, on, main, onPress }: { icon: Icon; t: string; /** In place of the icon. */ count?: string; on?: boolean; main?: boolean; onPress: () => void }) {
+export function Tool({ icon, t, count, on, main, onPress }: { icon: Icon; t: string; /** In place of the icon. */ count?: string; on?: boolean; main?: boolean; onPress: () => void }) {
   const ink = main || on ? C.onTealPrimary : C.primaryTeal;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t} accessibilityValue={count ? { text: count } : undefined} accessibilityState={on === undefined ? undefined : { selected: on }} style={({ pressed }) => [s.tool, main && { backgroundColor: C.primaryTeal, flex: 1.5 }, on && { backgroundColor: C.primaryTeal600 }, pressed && { opacity: 0.75 }]}>

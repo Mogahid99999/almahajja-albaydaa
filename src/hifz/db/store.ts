@@ -10,7 +10,9 @@ export type DocKind =
   | 'wird' | 'cycle' | 'date' | 'goal' | 'ease'
   | 'note' | 'stumble' | 'similar' | 'challenge' | 'prefs'
   /** Days the mushaf was read (a month, a phone); weekdays of the plan from a day on. */
-  | 'read' | 'week';
+  | 'read' | 'week'
+  /** A live recitation with the companion, as its summary was saved (pair/summary.ts). */
+  | 'pair';
 /** Replaced whole; `body: null` means deleted. The key is fixed (note: the ayah's number). */
 export type Doc = { kind: DocKind; key: string; body: unknown; edited_at: number };
 /** What one action of the student writes. */

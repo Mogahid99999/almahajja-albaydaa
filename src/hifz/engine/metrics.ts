@@ -82,7 +82,9 @@ export type TargetKind =
   /** Days on which something was done. */
   | 'days'
   /** Sessions of each; exams finished (a challenge only). */
-  | 'memo' | 'revs' | 'exams';
+  | 'memo' | 'revs' | 'exams'
+  /** Recited to the companion live (a shared goal only, counted by the server). */
+  | 'pair';
 export type Target = { m: TargetKind; /** How many; not read when there is a passage. */ n: number; seg?: Seg };
 /** `to` included. `wd`: the only weekdays counted for «days»; null: any. */
 export type Challenge = { t: Target; from: number; to: number; wd: number[] | null };
@@ -93,6 +95,7 @@ export function targetNow(E: readonly HifzEvent[], t: Target, from: number, to: 
   const inside = () => work(E).filter((e) => e.day >= from && e.day <= to);
   if (t.seg && (t.m === 'new' || t.m === 'review'))
     return faces(both(inside().reduce<Segs>((L, e) => union(L, union(e.nw ?? [], t.m === 'review' ? (e.ks ?? []) : [])), []), [t.seg]));
+  if (t.m === 'pair') return 0; // recited together: only the server counts them
   if (t.m === 'new') return newFaces(E, from, to);
   if (t.m === 'review') return reviewFaces(E, from, to);
   if (t.m === 'days') return [...new Set(inside().filter(active).map((e) => e.day))].filter((d) => !wd || wd.includes(weekday(d))).length;

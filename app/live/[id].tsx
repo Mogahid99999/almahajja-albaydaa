@@ -123,6 +123,7 @@ import { colors, radius } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/useAuth';
 import { useLiveSession, useLiveStaffParticipants } from '@/hooks/useLive';
 import { useLiveComments } from '@/hooks/useLiveComments';
+import { askFor } from '@/lib/audioOwner';
 import { arDuration, arNum } from '@/lib/format';
 import { useLiveStore, type LiveConn, type LivePerson } from '@/stores/liveStore';
 
@@ -207,8 +208,11 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
 
   // ── Entry flow ─────────────────────────────────────────────────────────────
   const doJoin = useCallback(
-    (s: LiveSessionPublic, choice?: 'named' | 'hidden') => {
+    async (s: LiveSessionPublic, choice?: 'named' | 'hidden') => {
       setStep('joining');
+      // A shared recitation is going on: it is left only if the student says so.
+      const ask = askFor('live');
+      if (ask && !(await ask)) return collapse();
       join(s, choice ? { identityChoice: choice } : undefined).then(
         () => setStep('idle'),
         (e: unknown) => {
@@ -218,7 +222,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
         },
       );
     },
-    [join],
+    [join, collapse],
   );
 
   const begin = useCallback(
@@ -229,7 +233,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
         setStep('identity');
         return;
       }
-      doJoin(s);
+      void doJoin(s);
     },
     [doJoin, user?.isGuest],
   );
@@ -601,7 +605,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
             <LiveStageMessage
               conn={roomConn === 'idle' ? 'connecting' : roomConn}
               failedSub={failedSub}
-              onRetry={session ? () => doJoin(session, preferredIdentity ?? undefined) : undefined}
+              onRetry={session ? () => void doJoin(session, preferredIdentity ?? undefined) : undefined}
             />
             {joinedHere && stage ? <ReactionsOverlay width={stage.w} height={stage.h} senderName={reactionName} /> : null}
             {joinedHere ? (
@@ -804,7 +808,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
         onConfirm={(choice) => {
           setStep('idle');
           if (identityMode === 'change') setPreferredIdentity(choice);
-          else if (session) doJoin(session, choice);
+          else if (session) void doJoin(session, choice);
         }}
         onClose={() => {
           setStep('idle');

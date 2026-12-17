@@ -1,6 +1,7 @@
 # almahajja-pair-live — the companions' voice server. No Redis (one node), so no
 # egress can ever attach; the recorder only knows the lectures' server.
-# Keys come from LIVEKIT_KEYS. Ports: 7880 inside only; media below.
+# Keys: key_file (secrets/pair-keys.yaml, mode 600). Ports: 7880 inside only; media below.
+key_file: /etc/pair-keys.yaml
 port: 7880
 prometheus: { port: 6789 }
 log_level: warn

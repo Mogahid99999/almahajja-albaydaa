@@ -1,7 +1,7 @@
 /** «معًا» in words. Companions are of one gender, so the student's own decides both. */
 import type { Target } from '../engine/metrics';
 import { targetText } from '../model/targets';
-import { nFaces } from '../model/words';
+import { nFaces, nMin } from '../model/words';
 import type { FeedItem, Mate, SharedGoal, WardSt } from './types';
 
 /** The one who says it and the one it is said of: masculine, feminine. */
@@ -25,6 +25,7 @@ export function feedText(x: FeedItem, mate: Mate, goals: readonly SharedGoal[], 
   const g = x.ref ? goals.find((o) => o.id === x.ref) : undefined;
   if (x.k === 'start') return 'بدأتما رفقة القرآن';
   if (x.k === 'goal') return g ? `اتفقتما على: ${goalName(g)}` : 'اتفقتما على هدف مشترك';
+  if (x.k === 'pair') return `سمّعتما معًا ${nMin(Number(x.t))}`;
   if (x.k === 'done') return x.by === 'me' ? 'أتممت وردك' : `${by(girl, 'أتم', 'أتمت')} ${him} ${by(girl, 'ورده', 'وردها')}`;
   if (x.k === 'rem') return x.by === 'me' ? `ذكّرت ${him} ${by(girl, 'بورده', 'بوردها')}` : `${by(girl, 'ذكّرك', 'ذكّرتك')} ${him} بوردك`;
   return `${x.by === 'me' ? 'أنت' : him}: «${x.t}»${g ? ` عن ${goalName(g)}` : ''}`;
