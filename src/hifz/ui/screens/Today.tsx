@@ -11,6 +11,7 @@ import { eventsOn, progress, workedOn } from '../../model/day';
 import { nearDays, anyKept, guessMode, hasWard, previewDay, template, wirdOn } from '../../model/wird';
 import { amount, ar, cnt, dayName, everyDays, nFaces, nQuestions, nSpots, nTime, passage, passages, planMinutes, when } from '../../model/words';
 import { act, changeToday, endSession, say, setPrefs, useHifz } from '../../store';
+import { LeftTake } from '../../recording/ui';
 import { examName } from '../exam';
 import { askPick, itemMark, openSession, to } from '../go';
 import { Btn, C, Card, Dot, H3, Ic, IconBtn, Li, Link, Mut, P, Ring, Sheet, Two, type Icon } from '../kit';
@@ -81,6 +82,7 @@ export function Today() {
         </Card>
       ) : null}
 
+      <LeftTake />
       {resume && !resumeIn ? (
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <View style={{ flex: 1 }}><Mut>جلسة لم تكتمل</Mut><Txt size={15.5} weight="semibold">{passage(resume.a, resume.b)}</Txt></View>

@@ -80,7 +80,7 @@ export function Mine() {
       </View>
       <Btn soft icon="plus" t="أضف ما تحفظه" onPress={() => to('own')} />
       <View>
-        <Li icon="clock" t="جلساتي" d={nSessions(sessions)} onPress={() => to('log')} />
+        <Li icon="clock" t="جلساتي وتسجيلاتي" d={nSessions(sessions)} onPress={() => to('log')} />
         <Li icon="book" t="ما سجّلته محفوظًا" d="راجع مقطعًا منه، أو أزله" onPress={() => to('ranges')} />
         <Li icon="flag" t="التعثر والملاحظات" d={spotsText(spots)} onPress={() => to('spots')} />
         <Li icon="edit-3" t="الاختبارات والمتشابهات" d="اختبر حفظك، وقارن بين المتشابهات" onPress={() => to('exams')} />

@@ -1,5 +1,5 @@
 /** The module's settings. What a setting does not change is not said. */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { ensurePermission } from '@/lib/notifications';
 
@@ -7,11 +7,13 @@ import { anyReminder } from '../../reminders';
 import type { RepKind } from '../../model/session';
 import { REP_STEPS } from '../../model/session';
 import { stepIn } from '../../model/wird';
-import { ar, ayahName, clock, dayOf, nChanges, nChangesObj, nTimes, when } from '../../model/words';
+import { ar, ayahName, clock, cnt, dayOf, nChanges, nChangesObj, nTimes, when } from '../../model/words';
 import { readOldNotes, restoreNote, say, setPrefs, useHifz, type Note, type Prefs } from '../../store';
 import type { OldNote } from '../../db/sync';
 import { syncNow, useHifzSync } from '../../sync';
-import { leave } from '../go';
+import { savedOf } from '../../recording';
+import { RecFolder } from '../../recording/ui';
+import { leave, to } from '../go';
 import { noteText } from '../notes';
 import { Btn, Card, Chips, Fold, Head, Hint, Li, Mut, P, Page, Row, Step, Tog, useFolds } from '../kit';
 import { MushafChoice, SizeRow } from './Session';
@@ -23,6 +25,8 @@ const TIMES = ['05:30', '08:00', '16:00', '20:00', '21:30'];
 export default function Settings() {
   const { prefs } = useHifz();
   const folds = useFolds();
+  const recs = useHifz((h) => h.recs);
+  const saved = useMemo(() => savedOf(recs), [recs]);
   const [refused, setRefused] = useState(false);
   const short = (n: number) => (n ? ar(n) : 'بلا حد');
   const turn = (k: keyof Prefs['rem']) => {
@@ -50,6 +54,13 @@ export default function Settings() {
           <Mut>وقت التذكير</Mut>
           <Chips L={TIMES.map((t) => [t, clock(t)] as const)} on={(t) => t === prefs.remT} onPick={(remT) => setPrefs({ remT })} />
           {refused && anyReminder(prefs) ? <Hint t="الإشعارات موقوفة لهذا التطبيق في إعدادات هاتفك، فلن يصلك التذكير." /> : <Mut>تذكير واحد في اليوم على هذا الهاتف، ويعمل دون إنترنت.</Mut>}
+        </>
+      )}</Fold>
+      <Fold t="تسجيلاتي الصوتية" d={saved.length ? `${cnt(saved.length, 'تسجيل واحد', 'تسجيلان', 'تسجيلات', 'تسجيلًا')} · نحو ${ar(Math.max(1, Math.round(saved.reduce((n, r) => n + r.bytes, 0) / 1048576)))} م.ب` : 'لا تسجيلات'} {...folds.is('rec')}>{() => (
+        <>
+          <P>تُحفظ على هاتفك وحده، ولا تُرفع إلى الخادم. والتسجيل اختياري في كل جلسة.</P>
+          <RecFolder />
+          {saved.length ? <Btn soft t="عرض التسجيلات" onPress={() => to('log', { f: 'rec' })} /> : null}
         </>
       )}</Fold>
       <Sync {...folds.is('sync')} />

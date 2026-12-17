@@ -4,14 +4,17 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
+import { TextInput } from '@/components/ui/TextInput';
+
+import { fonts } from '@/constants/theme';
 
 import { READY, readyName, type Ready } from '../../data/exams';
 import { TYPES, type Difficulty, type ExamType, type Question } from '../../engine/exam';
 import { keptOf } from '../../engine/plan';
 import { AYAH_COUNT } from '../../engine/quran';
 import { faces, size, some, type Segs } from '../../engine/segs';
-import { answersOf, byType, examsOf, LIMITS, markOf, mistakesOf, placesOf, share, type Exam, type LiveExam, type Mistake } from '../../model/exam';
-import { multiSegs, noMulti } from '../../model/picker';
+import { answersOf, byType, examsOf, LIMITS, markOf, MAX_LIMIT, mistakesOf, placesOf, share, type Exam, type LiveExam, type Mistake } from '../../model/exam';
+import { digits, multiSegs, noMulti } from '../../model/picker';
 import { amount, ar, cnt, minSec, nQuestions, passages, when } from '../../model/words';
 import { endExam, say, useHifz } from '../../store';
 import { examName, limitText, makeExam, redoMistakes, run, savedPairs, segsOf, startExam, startFit, startReady, tookText, TYPE_NAME } from '../exam';
@@ -96,11 +99,26 @@ function Left({ x }: { x: LiveExam }) {
   return <Mut>{`بقي من الوقت ${minSec(left ?? 0)}`}</Mut>;
 }
 function Timing({ lim, onPick, ...fold }: { lim?: number; onPick: (lim?: number) => void; open: boolean; onToggle: () => void }) {
+  /** What is being written, null while one of the ready ones is chosen. A number that cannot be used leaves the last one as it was. */
+  const [own, setOwn] = useState<string | null>(null);
+  const write = (t: string) => {
+    const x = digits(t).replace(/\D/g, '').slice(0, 3);
+    setOwn(x);
+    if (+x >= 1 && +x <= MAX_LIMIT) onPick(+x);
+  };
+  const bad = own !== null && !(+own >= 1 && +own <= MAX_LIMIT);
   return (
     <Fold t="الوقت" d={limitText(lim)} {...fold}>
       {() => (
         <>
-          <Chips L={[[0, 'بلا وقت محدد'] as const, ...LIMITS.map((x) => [x, limitText(x)] as const)]} on={(x) => x === (lim ?? 0)} onPick={(x) => onPick(x || undefined)} />
+          <Chips L={[[0, 'بلا وقت محدد'] as const, ...LIMITS.map((x) => [x, limitText(x)] as const), [-1, 'وقت آخر'] as const]} on={(x) => (own !== null ? x === -1 : x === (lim ?? 0))}
+            onPick={(x) => (x === -1 ? write(String(lim ?? 20)) : (setOwn(null), onPick(x || undefined)))} />
+          {own !== null ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TextInput value={ar(own)} onChangeText={write} onBlur={() => bad && setOwn(String(lim ?? 20))} keyboardType="number-pad" maxLength={3} selectTextOnFocus accessibilityLabel="عدد الدقائق" style={s.minutes} />
+              <Mut style={{ flex: 1 }}>{`دقيقة${bad ? `. اكتب عددًا من ١ إلى ${ar(MAX_LIMIT)}` : ''}`}</Mut>
+            </View>
+          ) : null}
           {lim ? <Mut>يمضي الوقت وإن خرجت من التطبيق، ويُسلَّم الاختبار عند انتهائه. ولا أثر للسرعة في النتيجة.</Mut> : null}
         </>
       )}
@@ -243,6 +261,7 @@ function Trend({ L }: { L: Exam[] }) {
 }
 
 const s = StyleSheet.create({
+  minutes: { width: 84, minHeight: 48, borderRadius: 13, borderWidth: 1.5, borderColor: C.primaryTeal600, backgroundColor: C.field, textAlign: 'center', fontSize: 20, fontFamily: fonts.bodySemibold, color: C.primaryTeal, paddingVertical: 0 },
   trend: { flexDirection: 'row', alignItems: 'flex-end', height: 84, gap: 2 },
   hero: { backgroundColor: C.primaryTeal, borderRadius: 22, padding: 15, gap: 14 },
   heroIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: C.primaryTeal600, alignItems: 'center', justifyContent: 'center' },

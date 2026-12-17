@@ -1,4 +1,5 @@
 /** What is recorded: memorized passages, stumbles and notes, and the sessions. */
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +15,9 @@ import { keptOf } from '../../engine/plan';
 import { suraOf } from '../../engine/quran';
 import { faces, size, type Seg as Range } from '../../engine/segs';
 import { workedOn } from '../../model/day';
-import { amount, ar, ayahName, dayDate, dayName, LEVELS, nAyat, nMin, nQuestions, nSpots, nTimes, passage, passages, suraSeg, when } from '../../model/words';
+import { amount, ar, ayahName, dayDate, dayName, LEVELS, minSec, nAyat, nMin, nQuestions, nSpots, nTimes, passage, passages, suraSeg, when } from '../../model/words';
+import { recordingOf, savedOf } from '../../recording';
+import { RecBox, RecFolder } from '../../recording/ui';
 import { actWithUndo, setDoc, spotsOf, useHifz } from '../../store';
 import { Opening } from '../ayah';
 import { askPick, begin, leave, to } from '../go';
@@ -101,25 +104,44 @@ const RATED = ['لم تقيّمها', 'احتجت إلى النص كثيرًا',
 const length = (e: HifzEvent) => (e.kind === 'external' ? 'خارج التطبيق' : nMin(Math.round((e.dur ?? 0) / 60)));
 
 export function Log() {
-  const { events, day } = useHifz();
+  const { events, day, recs } = useHifz();
+  const { f } = useLocalSearchParams<{ f?: string }>();
   const { bottom } = useSafeAreaInsets();
   const mini = useMiniPlayerPad();
+  const [tab, setTab] = useState<'all' | 'rec'>(f === 'rec' ? 'rec' : 'all');
   const [e, setE] = useState<HifzEvent | null>(null);
+  const [at, setAt] = useState<string | null>(null);
+  const R = useMemo(() => savedOf(recs), [recs]);
+  const r = R.find((x) => x.id === at) ?? null;
   const L = useMemo(() => events.filter((x) => !x.deleted && KINDS[x.kind]).sort((x, y) => y.day - x.day || (x.id < y.id ? 1 : -1)), [events]);
   const segs = e ? workedOn(e) : [];
   const right = e?.quiz?.filter((q) => q.ok).length ?? 0;
   const go = (k: 'review' | 'test') => () => { setE(null); begin(k, segs); };
   return (
     <View style={{ flex: 1, backgroundColor: C.bgSand }}>
-      <Head title="جلساتي" onBack={leave} />
-      <FlatList
+      <Head title="جلساتي وتسجيلاتي" onBack={leave} />
+      <View style={{ paddingHorizontal: 14, paddingBottom: 8 }}><Seg L={[['all', 'كل الجلسات'], ['rec', `تسجيلاتي${R.length ? ` (${ar(R.length)})` : ''}`]]} v={tab} onPick={setTab} /></View>
+      {tab === 'rec' ? (
+        <FlatList
+          data={R}
+          keyExtractor={(x) => x.id}
+          contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: bottom + BOTTOM_NAV_CLEARANCE + mini + 20 }}
+          ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 8 }}><Mut>تسجيلاتك في هذا الهاتف وحده، ولا تُرفع إلى أي مكان.</Mut><RecFolder /></View>}
+          ListEmptyComponent={<Empty t="لا تسجيلات بعد. تجد «سجّل صوتي» عند التسميع." />}
+          renderItem={({ item: x }) => <Li icon="mic" t={passage(x.a, x.b)} d={`${when(x.day, day)} · ${minSec(x.seconds)}`} onPress={() => setAt(x.id)} />}
+        />
+      ) : <FlatList
         data={L}
         keyExtractor={(x) => x.id}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: bottom + BOTTOM_NAV_CLEARANCE + mini + 20 }}
         ListEmptyComponent={<Empty t="لا جلسات بعد." />}
-        renderItem={({ item: x }) => <Li icon={KINDS[x.kind]!.icon} t={doneText(x)} d={`${when(x.day, day)} · ${length(x)}`} onPress={() => (x.exam ? to('exam-result', { id: x.id }) : setE(x))} />}
-      />
+        renderItem={({ item: x }) => <Li icon={KINDS[x.kind]!.icon} t={doneText(x)} d={`${when(x.day, day)} · ${length(x)}${recordingOf(recs, x.id) ? ' · فيها تسجيل' : ''}`} onPress={() => (x.exam ? to('exam-result', { id: x.id }) : setE(x))} />}
+      />}
+      <Sheet open={!!r} onClose={() => setAt(null)} title={r ? passage(r.a, r.b) : ''}>
+        {r ? <><Mut>{`${dayName(r.day)}، ${dayDate(r.day)}`}</Mut><RecBox r={r} onGone={() => setAt(null)} /></> : null}
+      </Sheet>
       <Sheet open={!!e} onClose={() => setE(null)} title={e ? (segs.length ? passages(segs) : KINDS[e.kind]!.t) : ''} foot={segs.length ? <><Btn big t="راجعه الآن" onPress={go('review')} /><Btn soft t="سمّعه" onPress={go('test')} /></> : <Btn t="تم" onPress={() => setE(null)} />}>
+        {e ? R.filter((x) => x.event_id === e.id).map((x) => <RecBox key={x.id} r={x} onGone={() => setE(null)} />) : null}
         {e ? (
           <View>
             <Line t="النوع" v={KINDS[e.kind]!.t} />

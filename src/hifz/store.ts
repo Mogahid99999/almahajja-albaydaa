@@ -24,6 +24,7 @@ import type { By, Start } from './model/picker';
 import { examEvent, leftOf, timeUp, type LiveExam } from './model/exam';
 import type { Mark } from './model/session';
 import { dayOf } from './model/words';
+import type { Recording } from './recording';
 
 export type View = 'page' | 'flow' | 'ayah';
 export type Prefs = {
@@ -78,17 +79,21 @@ export type HifzStore = {
   last: LastPicks;
   /** An exam left before it was finished. */
   exam: LiveExam | null;
+  /** About files on this phone; never sent (recording/). */
+  recs: Recording[];
   toast: Toast | null;
 };
 
 const EMPTY: Omit<HifzStore, 'uid' | 'status' | 'toast'> = {
   day: 0, events: [], docs: new Map(), setup: { wird: null, cycles: {}, dates: {}, ease: 0 }, st: emptyState(), today: EMPTY_TODAY,
-  plan: { items: [], notes: [], w: 0 }, prefs: DEFAULT_PREFS, resume: null, last: {}, exam: null,
+  plan: { items: [], notes: [], w: 0 }, prefs: DEFAULT_PREFS, resume: null, last: {}, exam: null, recs: [],
 };
 export const useHifz = create<HifzStore>(() => ({ uid: null, status: 'off', toast: null, ...EMPTY }));
 const { getState: get, setState: set } = useHifz;
 
 let db: Db | null = null;
+/** For what else is kept on the phone only. */
+export const withDb = async (work: (db: Db) => Promise<void>): Promise<void> => (db ? work(db) : undefined);
 let opening = 0;
 const now = () => dayOf(new Date());
 const docKey = (kind: DocKind, key: string) => `${kind}:${key}`;
@@ -140,12 +145,13 @@ export async function openHifz(uid: string): Promise<void> {
       await readMeta(opened, 'last'),
     ];
     const exam = await readMeta(opened, 'exam');
+    const recs = await opened.all<Recording>('select * from recordings');
     if (mine !== opening) return void opened.close().catch(() => {});
     db = opened;
     const x = derive(events, new Map(docs.map((d) => [docKey(d.kind, d.key), d])), day, row ?? EMPTY_TODAY);
     show(x, row ?? EMPTY_TODAY);
     // A session still «live» here was cut off by the app closing.
-    set({ status: 'ready', resume: session?.live ?? session?.resume ?? null, last: last ? (JSON.parse(last) as LastPicks) : {}, exam: exam ? (JSON.parse(exam) as LiveExam | null) : null });
+    set({ status: 'ready', resume: session?.live ?? session?.resume ?? null, last: last ? (JSON.parse(last) as LastPicks) : {}, exam: exam ? (JSON.parse(exam) as LiveExam | null) : null, recs });
     watchExam();
     quiet(tidy(opened, day, Date.now()));
     await retryRefused(opened, day).catch((e) => console.warn('hifz: refused', e));

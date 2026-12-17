@@ -34,6 +34,11 @@ jest.mock('@/mushaf/pack', () => {
 jest.mock('@/hooks/useMiniPlayerPad', () => ({ useMiniPlayerPad: () => 0 }));
 jest.mock('@/components/navigation/BottomNavBar', () => ({ BOTTOM_NAV_CLEARANCE: 70 }));
 jest.mock('@/lib/notifications', () => ({ ensurePermission: async () => 'granted' }));
+// Recording has its own tests (hifz-recording.test.tsx).
+jest.mock('@/hifz/recording/useTake', () => ({ useTake: () => ({ state: '', rec: null, now: () => 0, start: async () => false, stop: async () => {}, save: async () => {}, drop: async () => () => {} }) }));
+jest.mock('@/hifz/recording/Player', () => ({ RecPlayer: () => null }));
+jest.mock('@/hifz/recording/files', () => ({ folderReady: async () => false, exists: () => false, isPublic: () => false }));
+jest.mock('expo-sharing', () => ({ shareAsync: async () => {} }));
 
 /* eslint-disable import/first */
 import Home from '@/hifz/ui/screens/Home';
@@ -503,6 +508,21 @@ describe('«اختبارات»', () => {
     await open(ROUTES, 'exam-log');
     expect(seen()).toContain('٥ دقائق من ٥، وانتهى الوقت');
   }, 20_000);
+  test('a time of the student\'s own', async () => {
+    await juz30();
+    await open(ROUTES, 'exam-new');
+    await tap(/^الوقت/);
+    await tap('وقت آخر');
+    await type('عدد الدقائق', '٤٥');
+    expect(labels()).toContain('الوقت، ٤٥ دقيقة');
+    await type('عدد الدقائق', '٩٩٩');
+    expect(seen()).toContain('اكتب عددًا من ١ إلى ١٨٠');
+    expect(labels()).toContain('الوقت، ٤٥ دقيقة');
+    await type('عدد الدقائق', '7');
+    await tap('ابدأ الاختبار');
+    expect(h().exam!.lim).toBe(7);
+    expect(seen()).toContain('٧:٠٠');
+  });
   test('with a limit, closed and opened again: the clock did not begin again', async () => {
     await timed();
     await wait(60);

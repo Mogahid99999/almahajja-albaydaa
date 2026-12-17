@@ -17,6 +17,8 @@ import { hasWard } from '../../model/wird';
 import { asksWhere, covered, endOf, gained, mostlyKept, newMark, outcomeChange, undoChange, type Mark, type Outcome } from '../../model/session';
 import { ar, nAyatObj, nOf, nSpots, nTimesObj, pageNo, pageSeg, passage, passages } from '../../model/words';
 import { act, endSession, say, spotsOf, stumbled, useHifz } from '../../store';
+import { savedOf } from '../../recording';
+import { RecBox } from '../../recording/ui';
 import { WordMask } from '../../wordMask';
 import { Ayat } from '../ayah';
 import { examSimilar, run } from '../exam';
@@ -128,6 +130,7 @@ export function Done({ rec, setRec, text, onNext, onBack }: { rec: Recorded; set
         ) : null}
         {similar && !learn ? <Li icon="copy" t="اختبر نفسك في متشابهات المقطع" d={`${nSpots(similar)}، في دقيقة أو دقيقتين`} onPress={go(() => run(examSimilar(a, b)))} /> : null}
 
+        {savedOf(h.recs).filter((r) => r.event_id === o.id).map((r) => <Card key={r.id}><RecBox r={r} /></Card>)}
         <H3>كيف كان حفظك؟ <Mut>اختياري</Mut></H3>
         <Choice L={RATINGS} v={o.self || null} onPick={(v) => set({ self: (o.self === v ? 0 : v) as SelfRating })} />
 

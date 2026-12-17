@@ -31,6 +31,8 @@ export const answersOf = (x: ExamRecord): Answered[] => x.q.flatMap((r) => ofRow
 export type LiveExam = { id: string; m: ExamMode; t?: string; L: Question[]; done: number[][]; /** Seconds so far. */ dur: number; /** Minutes allowed, and when it began. */ lim?: number; at?: number };
 /** Minutes to choose from; without one there is no limit. */
 export const LIMITS = [5, 10, 15, 30] as const;
+/** Or any number of them the student writes. */
+export const MAX_LIMIT = 180;
 /** Seconds it has taken. With a limit the clock goes on while the app is closed, as in a real exam, and a phone clock set back gives no time back. It stops at the last answer. */
 export const spentOf = (x: LiveExam, now: number): number =>
   x.lim && x.at !== undefined && x.done.length < x.L.length ? Math.min(x.lim * 60, Math.max(x.dur, (now - x.at) / 1000)) : x.dur;

@@ -34,6 +34,8 @@ export type Mark = {
   sec: number;
   /** Reciting from memory: the text is hidden. */
   test: boolean;
+  /** What its recordings are known by until it is finished. */
+  id?: string;
 };
 export const newMark = (k: Start, a: number, b: number, x: Partial<Mark> = {}): Mark => ({
   k, a, b, src: '', q: [], p: pageNo(a), g: a, rp: 1, rn: 0, lv: 0, sec: 0, test: k === 'test', ...x,

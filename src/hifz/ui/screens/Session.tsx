@@ -17,13 +17,16 @@ import { FONT_LEVELS } from '@/mushaf/store';
 import { useQuranText } from '@/mushaf/text';
 
 import type { Folded } from '../../engine/fold';
-import type { WirdDoc } from '../../engine/events';
+import { newId, type WirdDoc } from '../../engine/events';
 import { faces } from '../../engine/segs';
 import { HIDE_ALL, HIDE_LEVELS, hideRule, newOutcome, nextHidden, REP_STEPS, type Mark, type Outcome } from '../../model/session';
 import { sourceOf } from '../../model/suggest';
 import { stepIn } from '../../model/wird';
-import { ar, nNotes, nOf, nTimes, nTimesObj, pageNo, pageSeg, passage } from '../../model/words';
+import { ar, minSec, nNotes, nOf, nTimes, nTimesObj, pageNo, pageSeg, passage } from '../../model/words';
 import { endSession, keepPlace, say, setPrefs, spotsOf, useHifz, wirdOf, type Spot, type View as Look } from '../../store';
+import { attach, savedOf } from '../../recording';
+import { RecPlayer } from '../../recording/Player';
+import { useTake } from '../../recording/useTake';
 import { WordMask } from '../../wordMask';
 import { Ayat } from '../ayah';
 import { askPick, leave, markOf, openSession, swapTo, takeMark } from '../go';
@@ -75,7 +78,9 @@ function Run({ first }: { first: Mark }) {
   const { bottom } = useSafeAreaInsets();
   const clock = useClock(first.sec);
 
-  const [m, setM] = useState(first);
+  const [m, setM] = useState<Mark>(() => ({ ...first, id: first.id ?? newId() }));
+  const take = useTake();
+  const taped = savedOf(h.recs).find((r) => r.event_id === m.id);
   const [rec, setRec] = useState<Recorded | null>(null);
   const [tool, setTool] = useState<'' | 'hide' | 'reps'>(first.lv ? 'hide' : '');
   const [two, setTwo] = useState(false);
@@ -124,9 +129,15 @@ function Run({ first }: { first: Mark }) {
     setTool('');
     setTold(false);
     setTwo(false);
-    setM(next);
+    setM({ ...next, id: next.id ?? newId() });
   };
-  const exit = () => {
+  const exit = async () => {
+    // What was recorded is never lost by leaving: it stays with the session left unfinished.
+    if (take.state) {
+      did.current.acts++;
+      await take.stop();
+      await take.save().catch(() => {});
+    }
     if (!worked()) endSession();
     else {
       const kept = markNow();
@@ -135,12 +146,14 @@ function Run({ first }: { first: Mark }) {
     }
     leave();
   };
-  useBack(() => (rec ? leave() : exit()));
+  useBack(() => (rec ? leave() : void exit()));
 
   const finish = () => {
     const { tested, peeks, maxPage } = did.current;
     const k = m.k === 'new' ? 'new' : tested ? 'test' : 'review';
-    setRec({ before: h.st, wird: wirdOf(docs), resume: h.resume, o: newOutcome({ ...m, k }, clock.now()), m: { ...m, test: false, lv: 0 }, tested, peeks, maxPage });
+    const o = newOutcome({ ...m, k }, clock.now());
+    void attach(m.id!, o.id).catch(() => {});
+    setRec({ before: h.st, wird: wirdOf(docs), resume: h.resume, o, m: { ...m, test: false, lv: 0 }, tested, peeks, maxPage });
   };
   const testOver = () => {
     did.current.tested = true;
@@ -148,6 +161,16 @@ function Run({ first }: { first: Mark }) {
     setTold(true);
     change({ test: false, lv: 0 });
   };
+  const record = () => {
+    did.current.acts++;
+    void take.start({ session: m.id!, a, b }).then((ok) => ok && !latest.current.test && change({ test: true, lv: 0 }));
+  };
+  const stopTake = () => void take.stop().then(() => change({ test: false, lv: 0 }));
+  const dropTake = () => void take.drop().then((back) => {
+    change({ test: true, lv: 0 });
+    say('حُذف التسجيل', 'تراجع', () => { back(); change({ test: false, lv: 0 }); });
+  });
+  const saveTake = () => void take.save().then(() => { say('حُفظ التسجيل على هاتفك'); testOver(); }, () => say('تعذّر حفظ التسجيل. لم يُحذف، فحاول مرة أخرى.'));
   const reveal = (one: boolean) => {
     if (!text) return;
     const from = !m.test && prefs.view === 'ayah' ? m.g : Math.max(a, pageSeg(m.p)[0]);
@@ -172,7 +195,7 @@ function Run({ first }: { first: Mark }) {
     onAyah: (g) => g >= a && g <= b && setAyah(g),
   }), [mask, marks, a, b]);
 
-  if (rec) return <Done rec={rec} setRec={setRec} text={font ? text : null} onNext={(next) => start(next)} onBack={() => start({ ...rec.m, sec: rec.o.sec }, 1)} />;
+  if (rec) return <Done rec={rec} setRec={setRec} text={font ? text : null} onNext={(next) => start(next)} onBack={() => { void attach(rec.o.id, rec.m.id!).catch(() => {}); start({ ...rec.m, sec: rec.o.sec }, 1); }} />;
 
   const ayahView = prefs.view === 'ayah' && !m.test;
   const [x, y] = [pageNo(a), pageNo(b)];
@@ -217,7 +240,7 @@ function Run({ first }: { first: Mark }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <TopBar title={title} sub={[START[m.k].t, sourceName(m.src, docs)].filter(Boolean).join(' · ')} onClose={exit} closeLabel="الخروج من الجلسة" onTitle={m.test ? undefined : repick}
+      <TopBar title={title} sub={[START[m.k].t, sourceName(m.src, docs)].filter(Boolean).join(' · ')} onClose={() => void exit()} closeLabel="الخروج من الجلسة" onTitle={m.test || take.state ? undefined : repick}
         pages={count > 1 ? { at, n: count, ayat: ayahView, go: turn } : undefined}
         end={<Pressable onPress={() => setSheet('view')} accessibilityRole="button" accessibilityLabel="حجم الخط والمصحف" style={s.aa}><Txt size={18} weight="semibold" color={C.primaryTeal}>أأ</Txt></Pressable>} />
       {m.test ? null : <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}><Seg L={VIEWS} v={prefs.view} onPick={setView} /></View>}
@@ -234,8 +257,21 @@ function Run({ first }: { first: Mark }) {
 
       <View style={[s.dock, { paddingBottom: 6 + bottom }]}>
         {told && !m.test ? <Mut align="center">إن أتقنته فاضغط «حفظته»، أو أعد التسميع.</Mut> : null}
-        {m.test ? (
+        {take.state === 'done' ? (
+          <View style={{ gap: 7 }}>
+            <Mut><Txt size={13.5} weight="semibold">توقف التسجيل، ولم يُحفظ بعد.</Txt> استمع إليه مع النص، ثم احفظه أو احذفه.</Mut>
+            {take.rec ? <RecPlayer key={take.rec.id} r={take.rec} /> : null}
+          </View>
+        ) : m.test ? (
+          <View style={{ gap: 8 }}>
+            {take.state === 'on' ? <OnAir now={take.now} /> : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Mut style={{ flex: 1 }}>{taped ? `معك تسجيل محفوظ ${minSec(taped.seconds)}` : 'التسجيل اختياري، ويبقى على هاتفك.'}</Mut>
+                <Pressable onPress={record} accessibilityRole="button" accessibilityLabel="سجّل صوتي" style={({ pressed }) => [s.record, pressed && { opacity: 0.75 }]}><View style={s.dot} /><Txt size={14.5} weight="semibold" color={C.bad}>سجّل صوتي</Txt></Pressable>
+              </View>
+            )}
           <Two><Btn soft t="اكشف كلمة" onPress={() => reveal(true)} /><Btn soft t="اكشف آية" onPress={() => reveal(false)} /></Two>
+          </View>
         ) : tool === 'hide' ? (
           <View style={{ gap: 6 }}>
             <View style={{ flexDirection: 'row', gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel="مقدار الإخفاء">
@@ -259,6 +295,9 @@ function Run({ first }: { first: Mark }) {
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', gap: 7 }}>
+          {take.state === 'on' ? <><Tool icon="x" t="إلغاء" onPress={dropTake} /><Tool main icon="square" t="إيقاف التسجيل" onPress={stopTake} /></>
+          : take.state === 'done' ? <><Tool icon="trash-2" t="احذفه" onPress={dropTake} /><Tool icon="rotate-ccw" t="أعده" onPress={() => void take.drop().then(record)} /><Tool main icon="check" t="احفظه" onPress={saveTake} /></>
+          : <>
           {m.test ? <Tool icon="eye" t="أظهر النص" onPress={() => change({ test: false, lv: 0 })} /> : (
             <>
               <Tool icon="eye-off" t="أخفِ" on={tool === 'hide'} onPress={() => { const on = tool !== 'hide'; setTool(on ? 'hide' : ''); setTold(false); change({ lv: on ? 1 : 0 }); }} />
@@ -268,6 +307,7 @@ function Run({ first }: { first: Mark }) {
             </>
           )}
           <Tool main icon="check" t={main} onPress={m.test ? testOver : finish} />
+          </>}
         </View>
       </View>
 
@@ -282,6 +322,18 @@ function Run({ first }: { first: Mark }) {
       <AyahSheet g={ayah} testing={m.test} onClose={() => setAyah(null)} onNote={(g) => { setQuietNotes(false); setNoteAt(g); }} />
       <NoteSheet g={noteAt} hideText={m.test} onClose={() => setNoteAt(null)} />
     </View>
+  );
+}
+
+/** Recording: a dot that does not blink, and the time. */
+function OnAir({ now }: { now: () => number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <View style={s.air} accessible accessibilityLabel="جارٍ التسجيل"><View style={s.dot} /><Txt size={14.5} weight="semibold" color={C.bad} style={{ flex: 1 }}>جارٍ التسجيل</Txt><Txt size={16} weight="semibold" color={C.bad}>{minSec(now())}</Txt></View>
   );
 }
 
@@ -437,6 +489,9 @@ export function MushafChoice() {
 }
 
 const s = StyleSheet.create({
+  record: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, borderRadius: 21, paddingHorizontal: 15, backgroundColor: '#f6e3da' },
+  dot: { width: 11, height: 11, borderRadius: 6, backgroundColor: C.bad },
+  air: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 42, borderRadius: 14, paddingHorizontal: 14, backgroundColor: '#f6e3da' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingBottom: 5, backgroundColor: C.paper },
   round: { backgroundColor: C.surfaceInset },
   aa: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surfaceInset },

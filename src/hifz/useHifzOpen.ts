@@ -5,6 +5,7 @@ import { useCurrentUserId, useIsGuestNow } from '@/hooks/useCurrentUserId';
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 import { clearReminders, watchReminders } from './reminders';
+import { tidyRecordings } from './recording';
 import { noteAccount, stopSync } from './sync';
 import { closeHifz, NO_ACCOUNT, openHifz, useHifz } from './store';
 
@@ -24,6 +25,7 @@ export function useHifzOpen(): boolean {
     return () => clearTimeout(t);
   }, [uid, enabled]);
   useEffect(() => {
+    if (enabled && ready) void tidyRecordings().catch((e) => console.warn('hifz: recordings', e instanceof Error ? e.message : ''));
     if (enabled && ready && uid) void noteAccount(uid, guest);
   }, [enabled, ready, uid, guest]);
   useEffect(() => {
