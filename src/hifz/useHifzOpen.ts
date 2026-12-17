@@ -8,6 +8,7 @@ import { clearReminders, watchReminders } from './reminders';
 import { goOnDownloading } from './recite/files';
 import { tidyRecordings } from './recording';
 import { startSocial, stopSocial } from './social';
+import { startBadges, stopBadges } from './journey';
 import { noteAccount, stopSync } from './sync';
 import { closeHifz, NO_ACCOUNT, openHifz, useHifz } from './store';
 
@@ -39,6 +40,11 @@ export function useHifzOpen(): boolean {
     if (enabled && ready && social && uid && !guest) void startSocial(uid);
     else stopSocial();
   }, [enabled, ready, social, uid, guest]);
+  useEffect(() => {
+    // A guest keeps the record, and the badges come with the account.
+    if (enabled && ready && uid && !guest) startBadges(uid);
+    else stopBadges();
+  }, [enabled, ready, uid, guest]);
   useEffect(() => {
     if (!enabled) return;
     if (users++ === 0) stopWatching = watchReminders();

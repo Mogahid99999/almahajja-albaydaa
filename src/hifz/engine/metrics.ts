@@ -6,7 +6,7 @@
 import type { HifzEvent } from './events';
 import { keptOf, type HifzState, type Range } from './plan';
 import { juzStart, pageOf, pageStart, suraStart, weekday } from './quran';
-import { both, faces, minus, size, some, union, type Segs } from './segs';
+import { both, faces, minus, size, some, union, type Seg, type Segs } from './segs';
 
 const EVERY = 1e9;
 const live = (E: readonly HifzEvent[]) => E.filter((e) => !e.deleted);
@@ -15,6 +15,8 @@ const active = (e: HifzEvent): boolean =>
   (e.kind === 'quiz' && !e.exam) || e.kind === 'random' || some(e.nw ?? []) || some(e.ks ?? []) || some(e.pr ?? []);
 /** Adding what was memorized before, or removing, is bookkeeping and not a day's work. */
 const work = (E: readonly HifzEvent[]) => live(E).filter((e) => e.kind !== 'prior' && e.kind !== 'remove');
+
+export const activeDays = (E: readonly HifzEvent[]): Set<number> => new Set(work(E).filter(active).map((e) => e.day));
 
 // ── New, reviewed, regular ──
 /** New pages: an ayah counts once in a lifetime, also after being removed and memorized again. */
@@ -60,7 +62,7 @@ export function weekdaysAt(H: WeekdayHistory, d: number): readonly number[] {
 }
 /** Days kept, of the plan's days. A day not over yet is not counted as missed. */
 export function regularity(E: readonly HifzEvent[], from: number, to: number, H: WeekdayHistory, today: number) {
-  const A = new Set(work(E).filter(active).map((e) => e.day));
+  const A = activeDays(E);
   let met = 0;
   let due = 0;
   for (let d = from; d <= Math.min(to, today); d++) {
@@ -73,28 +75,33 @@ export function regularity(E: readonly HifzEvent[], from: number, to: number, H:
   return { met, due, act: [...A].filter((d) => d >= from && d <= to).length };
 }
 
-// ── Challenges ──
-export type ChallengeKind = 'new5' | 'rev5' | 'reg7' | 'ses5';
-export type Challenge = { k: ChallengeKind; from: number; /** Plan days when it was joined; null: none. */ wd: number[] | null };
-const TARGET: Record<ChallengeKind, number> = { new5: 5, rev5: 100, reg7: 0, ses5: 5 };
-export const challengeEnd = (c: Challenge): number => c.from + (c.k === 'reg7' || c.k === 'ses5' ? 6 : 29);
-export function challengeMax(c: Challenge): number {
-  if (c.k !== 'reg7') return TARGET[c.k];
-  const wd = c.wd;
-  return wd ? [0, 1, 2, 3, 4, 5, 6].filter((i) => wd.includes(weekday(c.from + i))).length : 5;
+// ── Targets: what a challenge, and a goal shared with a companion, count ──
+export type TargetKind =
+  /** Memorized, gone over: so many pages, or one passage. */
+  | 'new' | 'review'
+  /** Days on which something was done. */
+  | 'days'
+  /** Sessions of each; exams finished (a challenge only). */
+  | 'memo' | 'revs' | 'exams';
+export type Target = { m: TargetKind; /** How many; not read when there is a passage. */ n: number; seg?: Seg };
+/** `to` included. `wd`: the only weekdays counted for «days»; null: any. */
+export type Challenge = { t: Target; from: number; to: number; wd: number[] | null };
+
+export const targetMax = (t: Target): number => (t.seg && (t.m === 'new' || t.m === 'review') ? faces([t.seg]) : t.n);
+/** How much of it was done from a day to another. The server counts a shared goal by the same rules (hifz_span_of). */
+export function targetNow(E: readonly HifzEvent[], t: Target, from: number, to: number, wd: readonly number[] | null = null): number {
+  const inside = () => work(E).filter((e) => e.day >= from && e.day <= to);
+  if (t.seg && (t.m === 'new' || t.m === 'review'))
+    return faces(both(inside().reduce<Segs>((L, e) => union(L, union(e.nw ?? [], t.m === 'review' ? (e.ks ?? []) : [])), []), [t.seg]));
+  if (t.m === 'new') return newFaces(E, from, to);
+  if (t.m === 'review') return reviewFaces(E, from, to);
+  if (t.m === 'days') return [...new Set(inside().filter(active).map((e) => e.day))].filter((d) => !wd || wd.includes(weekday(d))).length;
+  return inside().filter(t.m === 'memo' ? isNew : t.m === 'revs' ? isReview : (e) => !!e.exam && e.exam.q.length > 0).length;
 }
-export function challengeNow(E: readonly HifzEvent[], c: Challenge, today: number): number {
-  const to = challengeEnd(c);
-  if (c.k === 'new5') return newFaces(E, c.from, to);
-  if (c.k === 'rev5') return reviewFaces(E, c.from, to);
-  const inside = work(E).filter((e) => e.day >= c.from && e.day <= Math.min(to, today));
-  if (c.k === 'ses5') return inside.filter(isReview).length;
-  const A = new Set(inside.filter(active).map((e) => e.day));
-  return Math.min([...A].filter((d) => !c.wd || c.wd.includes(weekday(d))).length, challengeMax(c));
-}
-const isReview = (e: HifzEvent): boolean =>
+export const challengeNow = (E: readonly HifzEvent[], c: Challenge, today: number): number => Math.min(targetNow(E, c.t, c.from, Math.min(c.to, today), c.wd), targetMax(c.t));
+export const isReview = (e: HifzEvent): boolean =>
   e.kind === 'review' || e.kind === 'test' || (e.kind === 'external' && e.src !== 'new');
-const isNew = (e: HifzEvent): boolean => e.kind === 'new' || (e.kind === 'external' && e.src === 'new');
+export const isNew = (e: HifzEvent): boolean => e.kind === 'new' || (e.kind === 'external' && e.src === 'new');
 
 // ── Goals ──
 export type Goal = {

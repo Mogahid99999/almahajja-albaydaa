@@ -197,7 +197,18 @@ export type BadgeKind = 'completed' | 'streak';
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'diamond' | 'exceptional';
 
 /** Tab groupings on the badges page. */
-export type BadgeCategory = 'learning' | 'streak' | 'mastery' | 'notes' | 'buddy';
+export type BadgeCategory = 'learning' | 'streak' | 'mastery' | 'notes' | 'buddy' | 'quran';
+
+/** Worked out on the phone from the memorization record (src/hifz/model/journey.ts). */
+export type QuranMetric =
+  | 'quran_first'
+  | 'quran_juz'
+  | 'quran_cycle'
+  | 'quran_week'
+  | 'quran_month'
+  | 'quran_exam'
+  | 'quran_similar'
+  | 'quran_shared';
 
 /** Which metric a badge's threshold compares against (see src/constants/badges.ts). */
 export type BadgeMetric =
@@ -211,7 +222,8 @@ export type BadgeMetric =
   | 'benefits'
   | 'benefit_days'
   | 'buddy_start'
-  | 'buddy_goals_done';
+  | 'buddy_goals_done'
+  | QuranMetric;
 
 /** A badge catalog entry merged with this user's earned state + live progress. */
 export type Badge = {

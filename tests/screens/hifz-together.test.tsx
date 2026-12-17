@@ -34,9 +34,9 @@ jest.mock('@/api/hifz', () => ({ HifzRefused: class extends Error {}, hifzSync: 
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 import { newId } from '@/hifz/engine/events';
 import { weekStart } from '@/hifz/engine/metrics';
-import { suraStart } from '@/hifz/engine/quran';
+import { juzStart, suraStart } from '@/hifz/engine/quran';
 import Home from '@/hifz/ui/screens/Home';
-import { Challenges, Compare } from '@/hifz/ui/screens/Compare';
+import { ChallengeEdit, Challenges, Compare } from '@/hifz/ui/screens/Compare';
 import { Companion, CompanionSettings, Invite, SharedGoalNew, TogetherLog } from '@/hifz/ui/screens/Together';
 import { doSocial, refreshSocial, startSocial, stopSocial, useSocial } from '@/hifz/social';
 import { act, closeHifz, openHifz, useHifz } from '@/hifz/store';
@@ -44,7 +44,7 @@ import { act, closeHifz, openHifz, useHifz } from '@/hifz/store';
 
 configure({ defaultIncludeHiddenElements: false });
 jest.setTimeout(20_000);
-const ROUTES = { '': Home, companion: Companion, 'companion-settings': CompanionSettings, invite: Invite, together: TogetherLog, 'shared-goal': SharedGoalNew, compare: Compare, challenges: Challenges, pick: () => null };
+const ROUTES = { '': Home, companion: Companion, 'companion-settings': CompanionSettings, invite: Invite, together: TogetherLog, 'shared-goal': SharedGoalNew, compare: Compare, challenges: Challenges, 'challenge-edit': ChallengeEdit, pick: () => null };
 const h = () => useHifz.getState();
 const NOW = new Date(2026, 11, 17, 9);
 const sec = Math.floor(+NOW / 1000);
@@ -230,11 +230,36 @@ test('a shared goal: agreed to, or proposed', async () => {
   is('حفظ سورة الملك');
   await tap('أوافق');
   await tap('اقترح هدفًا');
-  not('تعاوني'); // with the live recitation
+  await tap('مراجعة');
+  await tap('جزأين');
+  await tap('تقتسمانه');
   await tap('أسبوعان');
+  is('مراجعة جزأين');
   await tap('أرسله إلى عمر');
-  expect(sent()).toEqual([{ op: 'goal_yes', c: 'c1', ref: 'g1' }, { op: 'goal', c: 'c1', m: 'each', v: 'review', a: suraStart(77), b: 6235, days: 14 }]);
   expect(path()).toBe('companion');
+  await tap('اقترح هدفًا');
+  await tap('مراجعة');
+  await tap('مقطع بعينه');
+  is('مراجعة الجزء ٣٠');
+  await tap('شهر');
+  await tap('أرسله إلى عمر');
+  expect(sent()).toEqual([
+    { op: 'goal_yes', c: 'c1', ref: 'g1' },
+    { op: 'goal', c: 'c1', m: 'co', v: 'review', k: 40, days: 14 },
+    { op: 'goal', c: 'c1', m: 'each', v: 'review', a: juzStart(29), b: 6235, days: 30 },
+  ]);
+});
+
+test('a goal the two share: what they did together, and each one’s part', async () => {
+  S.mate = mate();
+  S.goals = [{ id: 'g1', mine: true, m: 'co', v: 'days', k: 10, days: 14, st: 'on', from: h().day - 2, me: 20, him: 30, all: 50 }];
+  await begin('companion');
+  is('حفظ أو مراجعة في ١٠ أيام');
+  is('٥٠٪');
+  S.goals = [{ ...S.goals[0], me: 60, him: 50, all: 100 }];
+  await again();
+  await settle();
+  is(/اكتمل لكما/);
 });
 
 test('what passed between the two: an answer, and a report to the administration', async () => {
@@ -279,12 +304,20 @@ test('the comparison: joined knowingly, small groups show no order, and one leav
 
 test('a challenge counts what is recorded, on the phone alone', async () => {
   await begin('challenges');
-  await tap('ابدأ: خمس جلسات مراجعة');
+  await tap('أنشئ تحديك');
+  await tap('جلسات مراجعة');
+  is('٥ جلسات مراجعة');
+  await tap('حتى تاريخ أختاره');
+  await tap('ابدأ التحدي');
+  expect(path()).toBe('challenges');
   is(/٠ من ٥ جلسات/);
   await step(() => act({ events: [{ id: newId(), day: h().day, kind: 'review', ks: [[0, 6]], self: 2, edited_at: 0 }] }));
   is(/١ من ٥ جلسات/);
-  await tap('الانسحاب من خمس جلسات مراجعة');
-  is('اختر تحديًا');
+  await tap('الانسحاب من ٥ جلسات مراجعة');
+  not(/١ من ٥ جلسات/);
+  // What is offered comes from what was done: the rest of the same juz.
+  await tap(/^ابدأ: حفظ أو مراجعة/);
+  is(/٠ من ٥ أيام|١ من ٥ أيام/);
   expect(sent()).toEqual([]);
 });
 

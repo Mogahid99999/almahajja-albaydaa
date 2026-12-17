@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { EventKind, HifzEvent } from '../events';
-import { challengeMax, challengeNow, newFaces, regularity, reviewFaces, type ChallengeKind } from '../metrics';
+import { challengeNow, newFaces, regularity, reviewFaces, type Target } from '../metrics';
 import { findText } from '../search';
 import { canAsk, difference, isDifference, question, type Pair, type QuestionType } from '../similar';
 import type { Segs } from '../segs';
@@ -13,7 +13,7 @@ type Row = { id: string; d: number; k: EventKind; nw: Segs; ks: Segs; pr: boolea
 const golden = jest.requireActual('./golden.json') as {
   metrics: {
     log: Row[]; from: number; to: number; today: number; H: { d: number; L: number[] }[]; gone: Segs; wd: number[] | null;
-    nw: number; rv: number; reg: object; ch: [ChallengeKind, number, number][];
+    nw: number; rv: number; reg: object; ch: ['new5' | 'rev5' | 'reg7' | 'ses5', number, number][];
   }[];
   similar: { pair: Pair; diff: [number[], number[]]; ask: string[]; start: (number | null)[]; fits: { k: 0 | 1; sel: number[]; ok: boolean }[] }[];
   search: { q: string; n: number; first: object[] }[];
@@ -30,9 +30,9 @@ it('new, reviewed, regular, and the four challenges', () => {
     expect(reviewFaces(E, m.from, m.to)).toBeCloseTo(m.rv, 3);
     expect(regularity(E, m.from, m.to, m.H, m.today)).toEqual(m.reg);
     for (const [k, now, max] of m.ch) {
-      const c = { k, from: m.from, wd: m.wd };
-      expect(challengeMax(c)).toBe(max);
-      if (k !== 'ses5') expect(challengeNow(E, c, m.today)).toBeCloseTo(k === 'reg7' ? now : now, 3);
+      const t: Target = { m: ({ new5: 'new', rev5: 'review', reg7: 'days', ses5: 'revs' } as const)[k], n: max };
+      const c = { t, from: m.from, to: m.from + (k === 'reg7' || k === 'ses5' ? 6 : 29), wd: k === 'reg7' ? m.wd : null };
+      if (k !== 'ses5') expect(challengeNow(E, c, k === 'reg7' ? m.today : c.to)).toBeCloseTo(Math.min(now, max), 3);
     }
   }
 });

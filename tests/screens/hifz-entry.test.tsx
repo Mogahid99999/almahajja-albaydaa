@@ -19,12 +19,13 @@ import { newId } from '@/hifz/engine/events';
 import { suraStart } from '@/hifz/engine/quran';
 import { template } from '@/hifz/model/wird';
 import { act, closeHifz, openHifz, setDoc, setPrefs, useHifz } from '@/hifz/store';
-import { HomeWard, JourneyRow, MushafRow, ReaderAction } from '@/hifz/ui/Entry';
+import { HomeWard, MushafRow, ReaderAction } from '@/hifz/ui/Entry';
 import { isFocus } from '@/hifz/ui/focus';
+import { QuranJourney } from '@/hifz/ui/QuranJourney';
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 /* eslint-enable import/first */
 
-const All = () => <><DoorsRow /><HomeWard /><MushafRow /><JourneyRow /><ReaderAction page={582} /></>;
+const All = () => <><DoorsRow /><HomeWard /><MushafRow /><QuranJourney badges={[]} /><ReaderAction page={582} /></>;
 const settle = () => ract(async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); });
 const names = () => screen.getAllByRole('button').map((n) => n.props.accessibilityLabel);
 beforeEach(async () => {
@@ -41,7 +42,7 @@ test('on: a fourth door, the mushaf, the journey, the reader; the ward only once
   useHifzFlagsStore.setState({ enabled: true });
   await render(<All />);
   await settle();
-  expect(names()).toEqual(['مساحة الأسئلة', 'فوائد الدارسين', 'المصحف', 'حفظ القرآن', 'حفظ القرآن ومراجعته، وردك ومحفوظك وخططك', 'حفظ القرآن، لم تسجّل محفوظًا بعد', 'احفظ أو راجع']);
+  expect(names()).toEqual(['مساحة الأسئلة', 'فوائد الدارسين', 'المصحف', 'حفظ القرآن', 'حفظ القرآن ومراجعته، وردك ومحفوظك وخططك', 'حفظ القرآن ومراجعته، وردك ومحفوظك وخططك في مكان واحد', 'احفظ أو راجع']);
   await ract(async () => {
     await act({ events: [{ id: newId(), day: useHifz.getState().day - 60, kind: 'prior', nw: [[suraStart(77), 6235]], self: 2, edited_at: 0 }] });
     const { st } = useHifz.getState();

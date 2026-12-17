@@ -271,7 +271,7 @@ export async function workIn(uid: string): Promise<number> {
   const file = await openHifzDb(uid);
   try {
     const [events, docs] = [await readEvents(file), await readDocs(file)];
-    return events.filter((e) => !e.deleted).length + docs.filter((d) => d.body !== null && d.kind !== 'prefs').length;
+    return events.filter((e) => !e.deleted).length + docs.filter((d) => d.body !== null && !['prefs', 'read', 'week'].includes(d.kind)).length;
   } finally {
     await file.close();
   }

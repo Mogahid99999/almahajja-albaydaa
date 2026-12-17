@@ -4,7 +4,7 @@
  * student's portion or map.
  */
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
@@ -18,16 +18,17 @@ import { useReportContent } from '@/hooks/useReports';
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 import { newId } from '../../engine/events';
-import { challengeEnd, weekStart } from '../../engine/metrics';
-import { juzStart } from '../../engine/quran';
+import { weekStart, type TargetKind } from '../../engine/metrics';
+import { challengesOf, offers, targetText } from '../../model/targets';
 import { doSocial, refreshSocial, useSocial, wardOf } from '../../social';
 import type { FeedItem, Invite, Mate, NotifyKind, SharedGoal, Social, SocialPrefs, WardSt } from '../../social/types';
-import { by, CHEERS, feedText, firstName, goalDone, goalEnd, goalName, hisWard, myWard, RX, WARD_ICON } from '../../social/words';
+import { by, CHEERS, feedText, firstName, goalDone, goalEnd, goalName, hisWard, myWard, RX, targetOf, WARD_ICON } from '../../social/words';
 import { ar, clock, cnt, dayDate, dayName, dayOf, nSessions, passage, when } from '../../model/words';
 import { say, useHifz } from '../../store';
 import { askPick, leave, swapTo, to } from '../go';
 import { Bar, Btn, C, Card, Chips, Dot, Empty, Field, Fold, H3, Head, Hint, Ic, IconBtn, Li, Link, Mut, P, Page, Row, Search, Seg, Sheet, Step, Tog, Two, useBack, useFolds } from '../kit';
-import { CHALLENGES, challengesOf, rankLine } from './Compare';
+import { TargetEdit, tidy, type Draft } from '../TargetEdit';
+import { rankLine } from './Compare';
 
 /** The last word from the server, asked again whenever the screen comes to the front. */
 export function useTogether(): { snap: Social | null; online: boolean } {
@@ -56,7 +57,7 @@ export function Together() {
   const guest = useIsGuestNow();
   const state = useSocial((s) => s.state);
   const { events, docs, day } = useHifz();
-  const on = challengesOf(docs).filter((c) => challengeEnd(c) >= day);
+  const on = challengesOf(docs).filter((c) => c.to >= day);
   if (guest)
     return (
       <>
@@ -65,7 +66,7 @@ export function Together() {
           <P>رفيق قرآن تتابعان الورد معًا، ومقارنة أسبوعية بلا أسماء. يلزم لهما حساب، وما سجّلته على هاتفك يبقى كما هو.</P>
           <Btn icon="user-plus" t="أنشئ حسابًا" onPress={() => router.push('/(auth)/register')} />
         </Card>
-        <ToChallenges on={on.map((c) => CHALLENGES[c.k].t)} />
+        <ToChallenges on={on.map((c) => targetText(c.t))} />
       </>
     );
   const mate = snap?.mate;
@@ -88,7 +89,7 @@ export function Together() {
         </Card>
       ) : null}
       {snap ? <Li icon="bar-chart-2" t="المقارنة الأسبوعية" d={snap.cmp ? rankLine(snap.cmp, events, day) : 'اختيارية، بلا أسماء'} onPress={() => to('compare')} /> : null}
-      <ToChallenges on={on.map((c) => CHALLENGES[c.k].t)} />
+      <ToChallenges on={on.map((c) => targetText(c.t))} />
       <Mut align="center">كل ما في هذه الصفحة اختياري، ولا يغيّر وردك ولا محفوظك.</Mut>
     </>
   );
@@ -121,7 +122,6 @@ function Wards({ mate, girl }: { mate: Mate; girl: boolean }) {
 export function Companion() {
   const { snap, online } = useTogether();
   const [cheer, setCheer] = useState(false);
-  const pair = useHifzFlagsStore((f) => f.pair);
   const mate = snap?.mate;
   if (!snap || !mate)
     return (
@@ -139,7 +139,7 @@ export function Companion() {
       {online ? <Nudge snap={snap} mate={mate} onCheer={() => setCheer(true)} /> : null}
       <Week mate={mate} girl={girl} />
       <H3>الأهداف المشتركة</H3>
-      {snap.goals.map((g) => <GoalCard key={g.id} g={g} mate={mate} girl={girl} online={online} pair={pair} />)}
+      {snap.goals.map((g) => <GoalCard key={g.id} g={g} mate={mate} girl={girl} online={online} />)}
       {snap.goals.length ? null : <Mut>لا أهداف مشتركة. خطة كل منكما تبقى كما هي.</Mut>}
       <Btn soft icon="plus" t="اقترح هدفًا" onPress={() => to('shared-goal')} />
       <View>
@@ -157,7 +157,7 @@ function Nudge({ snap, mate, onCheer }: { snap: Social; mate: Mate; onCheer: () 
   const [rx, setRx] = useState<FeedItem | null>(null);
   const him = firstName(mate.name);
   const done = mate.ward === 2 ? snap.feed.find((x) => x.k === 'done' && x.by === 'him' && x.rx === undefined && dayOf(new Date(x.at * 1000)) >= day) : undefined;
-  const near = snap.goals.find((g) => g.st === 'on' && g.me === 100 && (g.him ?? 0) >= 50 && (g.him ?? 0) < 100 && goalEnd(g) >= day);
+  const near = snap.goals.find((g) => g.st === 'on' && g.m === 'each' && g.me === 100 && (g.him ?? 0) >= 50 && (g.him ?? 0) < 100 && goalEnd(g) >= day);
   const row = (t: string, b: string, go: () => void) => (
     <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.hint, borderColor: C.hint }}>
       <View style={{ flex: 1 }}><P>{t}</P></View>
@@ -207,7 +207,7 @@ function Week({ mate, girl }: { mate: Mate; girl: boolean }) {
     </Card>
   );
 }
-function GoalCard({ g, mate, girl, online, pair }: { g: SharedGoal; mate: Mate; girl: boolean; online: boolean; pair: boolean }) {
+function GoalCard({ g, mate, girl, online }: { g: SharedGoal; mate: Mate; girl: boolean; online: boolean }) {
   const day = useHifz((h) => h.day);
   const [ask, setAsk] = useState(false);
   const him = firstName(mate.name);
@@ -215,7 +215,7 @@ function GoalCard({ g, mate, girl, online, pair }: { g: SharedGoal; mate: Mate; 
   const state = g.st === 'ask' ? (g.mine ? by(girl, 'بانتظار موافقته', 'بانتظار موافقتها') : by(girl, 'اقترحه رفيقك', 'اقترحته رفيقتك'))
     : goalDone(g) ? 'اكتمل لكما، تقبّل الله منكما'
     : ended ? 'انتهت مدته'
-    : g.me === 100 ? `أتممته، وبقي ${him}`
+    : g.m === 'each' && g.me === 100 ? `أتممته، وبقي ${him}`
     : `ينتهي ${when(goalEnd(g), day)}`;
   const line = (n: string, v: number | undefined) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessible accessibilityLabel={`${n} ${ar(v ?? 0)} بالمئة`}>
@@ -230,12 +230,11 @@ function GoalCard({ g, mate, girl, online, pair }: { g: SharedGoal; mate: Mate; 
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
           <Txt size={15.5} weight="semibold" style={{ lineHeight: 26 }}>{goalName(g)}</Txt>
-          <Mut>{`${g.m === 'each' ? 'ينجزه كل منكما وحده' : 'تتعاونان عليه'} · ${state}`}</Mut>
+          <Mut>{`${g.m === 'each' ? 'ينجزه كل منكما' : 'تقتسمانه'} · ${state}`}</Mut>
         </View>
         {(g.st === 'on' && !ended) || g.mine ? <IconBtn icon="x" size={18} label={`إلغاء الهدف ${goalName(g)}`} onPress={() => setAsk(true)} /> : null}
       </View>
-      {g.st === 'on' && g.m === 'each' ? <>{line('أنت', g.me)}{line(him, online ? g.him : undefined)}</> : null}
-      {g.st === 'on' && g.m === 'co' && !pair ? <Mut>يُحسب حين يُفتح التسميع المباشر.</Mut> : null}
+      {g.st === 'on' ? <>{g.m === 'co' ? line('معًا', online ? g.all : undefined) : null}{line('أنت', g.me)}{line(him, online ? g.him : undefined)}</> : null}
       {g.st === 'ask' && !g.mine ? (
         <Two>
           <Btn t="أوافق" onPress={() => void doSocial('goal_yes', { c: mate.c, ref: g.id }, { ok: 'بدأ الهدف' })} />
@@ -440,32 +439,27 @@ export function TogetherLog() {
 }
 
 // ── A goal for two ──
-const SPAN = [[7, 'أسبوع'], [14, 'أسبوعان'], [30, 'شهر']] as const;
+const SHARED: readonly TargetKind[] = ['new', 'review', 'days', 'memo', 'revs'];
 export function SharedGoalNew() {
   const { snap } = useTogether();
-  const day = useHifz((h) => h.day);
-  const pair = useHifzFlagsStore((f) => f.pair);
-  const [g, setG] = useState({ m: 'each' as 'each' | 'co', v: 'review' as 'review' | 'new', a: juzStart(29), b: 6235, k: 5, days: 7 as 7 | 14 | 30 });
-  const set = (x: Partial<typeof g>) => setG((was) => ({ ...was, ...x }));
+  const { day, events, st } = useHifz();
+  const [m, setM] = useState<SharedGoal['m']>('each');
+  const L = useMemo(() => offers(events, st, day, [], (snap?.goals ?? []).map(targetOf), false), [events, st, day, snap]);
+  const [v, setV] = useState<Draft>(() => tidy(L[0] ?? { t: { m: 'days', n: 5 }, days: 7, wd: false }, day, []));
   useBack(leave);
   const mate = snap?.mate;
   if (!mate) return <Page head={<Head title="هدف مشترك" onBack={leave} />}><Empty t="لا رفيق لك الآن." /></Page>;
   const send = async () => {
-    const body = g.m === 'each' ? { m: g.m, v: g.v, a: g.a, b: g.b, days: g.days } : { m: g.m, k: g.k, days: g.days };
+    const { m: what, n, seg } = v.t;
+    const body = { m, v: what, ...(seg ? { a: seg[0], b: seg[1] } : { k: n }), days: v.days };
     if (await doSocial('goal', { c: mate.c, ...body }, { ok: 'أُرسل الهدف، ويبدأ بعد الموافقة', days: 3 })) leave();
   };
   return (
-    <Page head={<Head title="هدف مشترك" onBack={leave} />} foot={<><Txt size={14.5} align="center" weight="semibold">{`${goalName(g)} · حتى ${dayDate(day + g.days - 1)}`}</Txt><Btn big t={`أرسله إلى ${firstName(mate.name)}`} onPress={() => void send()} /></>}>
-      {pair ? <Seg L={[['each', 'لكل منكما'], ['co', 'تعاوني']] as const} v={g.m} onPick={(m) => set({ m })} /> : null}
-      {g.m === 'each' ? (
-        <Card>
-          <Seg L={[['review', 'مراجعة'], ['new', 'حفظ']] as const} v={g.v} onPick={(v) => set({ v })} />
-          <Li bare icon="book-open" t={passage(g.a, g.b)} d="المقطع، والمسه لتغيّره" onPress={() => askPick({ k: 'goal', cur: [g.a, g.b], onPick: ([[a, b]]) => set({ a, b }) })} />
-        </Card>
-      ) : <Card><Row t="كم جلسة؟"><Step name="الجلسات" v={nSessions(g.k)} onStep={(x) => set({ k: Math.min(20, Math.max(2, g.k + x)) })} /></Row></Card>}
-      <H3>المدة</H3>
-      <Seg L={SPAN} v={g.days} onPick={(days) => set({ days })} />
-      <Mut>{g.m === 'each' ? 'ينجزه كل منكما وحده، ولا يشترط أن تتشابه خطتاكما. يُحسب ما يسجله كل منكما من يوم بدء الهدف.' : 'تُحسب الجلسة حين تحفظان ملخصها.'}</Mut>
+    <Page head={<Head title="هدف مشترك" onBack={leave} />} foot={<Btn big t={`أرسله إلى ${firstName(mate.name)}`} onPress={() => void send()} />}>
+      <Seg L={[['each', 'لكل منكما'], ['co', 'تقتسمانه']] as const} v={m} onPick={setM} />
+      <Mut>{m === 'each' ? 'ينجزه كل منكما كاملًا، ولا يشترط أن تتشابه خطتاكما.' : 'يُجمع ما ينجزه كل منكما حتى يتم. والمقطع الواحد يُحسب لكما مرة واحدة.'}</Mut>
+      <TargetEdit v={v} onChange={setV} kinds={SHARED} today={day} offers={L} note={m === 'each' ? 'لكل منكما' : 'معًا'} />
+      <Mut>تبدأ المدة يوم الموافقة، ويُحسب ما يسجله كل منكما منه.</Mut>
     </Page>
   );
 }

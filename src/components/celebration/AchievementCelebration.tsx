@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import {
   AccessibilityInfo,
   Modal,
@@ -17,6 +17,7 @@ import Animated, {
 import type { CelebrationEvent, CelebrationLevel } from '@/api/types';
 import { badgeByKey } from '@/constants/badges';
 import { colors, radius } from '@/constants/theme';
+import { isFocus } from '@/hifz/ui/focus';
 import { playCelebrationCue } from '@/lib/celebrationCue';
 import { useCelebrationStore } from '@/stores/celebrationStore';
 import { Rhombus } from '@/components/ui/Rhombus';
@@ -40,6 +41,8 @@ export function AchievementCelebration() {
   const current = useCelebrationStore((s) => s.current);
   const dismiss = useCelebrationStore((s) => s.dismissCurrent);
   const [reduceMotion, setReduceMotion] = useState(false);
+  // Nothing comes between the student and an ayah, or a question of an exam.
+  const busy = isFocus(usePathname());
 
   useEffect(() => {
     let active = true;
@@ -53,7 +56,7 @@ export function AchievementCelebration() {
     };
   }, []);
 
-  if (!current) return null;
+  if (!current || busy) return null;
 
   return (
     <CelebrationView

@@ -3,22 +3,24 @@
  * which are the student's own and are counted on this phone alone.
  */
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 
-import type { Doc } from '../../db/store';
 import { newId, type HifzEvent } from '../../engine/events';
-import { challengeEnd, challengeMax, challengeNow, newFaces, planWeekdays, regularity, reviewFaces, weekStart, type Challenge, type ChallengeKind } from '../../engine/metrics';
+import { challengeNow, newFaces, planWeekdays, regularity, reviewFaces, targetMax, weekStart, type Challenge, type TargetKind } from '../../engine/metrics';
+import { challengesOf, offers, progressText, spanText, targetText } from '../../model/targets';
 import { toggleDay } from '../../model/wird';
-import { ar, dayDate, nDays, nDaysNom, nFaces, nSessions, when } from '../../model/words';
+import { ar, dayDate, nDays, nDaysNom, when } from '../../model/words';
 import { actWithUndo, act, say, setDoc, setPrefs, useHifz } from '../../store';
 import { doSocial, weekdaysOf } from '../../social';
 import type { Cat, Compare as Cmp, CompareWeek } from '../../social/types';
-import { half, halves } from '../../social/words';
+import { halves } from '../../social/words';
 import { useHifzSync } from '../../sync';
-import { leave } from '../go';
-import { Bar, Btn, C, Card, DayPick, Dot, Empty, Fold, H3, Head, IconBtn, Line, Link, Mut, P, Page, Seg, Sheet, useFolds, type Icon } from '../kit';
+import { leave, to } from '../go';
+import { Bar, Btn, C, Card, DayPick, Dot, Empty, Fold, H3, Head, IconBtn, Line, Link, Mut, P, Page, Seg, Sheet, useBack, useFolds, type Icon } from '../kit';
+import { TargetEdit, tidy, type Draft } from '../TargetEdit';
 import { Offline, useTogether } from './Together';
 
 const CATS: Record<Cat, { t: string; did: string; how: string }> = {
@@ -134,58 +136,75 @@ export function Compare() {
 }
 
 // ── Challenges ──
-export const CHALLENGES: Record<ChallengeKind, { t: string; days: string; of: (n: number, max: number) => string }> = {
-  new5: { t: 'حفظ خمسة أوجه', days: 'ثلاثون يومًا', of: (n, m) => `${pages(n)} من ${nFaces(m)}` },
-  rev5: { t: 'مراجعة خمسة أجزاء', days: 'ثلاثون يومًا', of: (n, m) => `${pages(n)} من ${nFaces(m)}` },
-  reg7: { t: 'الانتظام أسبوعًا', days: 'سبعة أيام', of: (n, m) => `${ar(n)} من ${nDays(m)}` },
-  ses5: { t: 'خمس جلسات مراجعة', days: 'سبعة أيام', of: (n, m) => `${ar(n)} من ${nSessions(m)}` },
-};
-const pages = (n: number) => (n < 0.05 ? ar(0) : ar(String(half(Math.max(0.5, n))).replace('.', '٫')));
-export const challengesOf = (docs: Map<string, Doc>): (Challenge & { id: string })[] =>
-  [...docs.values()].filter((d) => d.kind === 'challenge' && d.body !== null).map((d) => ({ ...(d.body as Challenge), id: d.key })).sort((x, y) => challengeEnd(y) - challengeEnd(x) || (x.id < y.id ? -1 : 1));
+type Mine = Challenge & { id: string };
+const draftOf = (c: Challenge): Draft => ({ t: c.t, days: c.to - c.from + 1, wd: !!c.wd });
+const editing = (d: Draft) => to('challenge-edit', { d: JSON.stringify(d) });
+/** The plan's days as they are now; a challenge keeps its own. */
+const start = (d: Draft, day: number, plan: number[]): Promise<void> =>
+  act(setDoc('challenge', newId(), { t: d.t, from: day, to: day + d.days - 1, wd: d.wd && plan.length ? plan : null } satisfies Challenge)).then(() => say(`بدأ التحدي: ${targetText(d.t)}`));
 
 export function Challenges() {
   const h = useHifz();
-  const { events, docs, day } = h;
+  const { events, docs, day, st } = h;
+  const plan = weekdaysOf(h);
   const L = challengesOf(docs);
-  const on = L.filter((c) => challengeEnd(c) >= day);
-  const old = L.filter((c) => challengeEnd(c) < day);
-  const free = (Object.keys(CHALLENGES) as ChallengeKind[]).filter((k) => !on.some((c) => c.k === k));
-  const join = (k: ChallengeKind) => {
-    const wd = weekdaysOf(h);
-    void act(setDoc('challenge', newId(), { k, from: day, wd: k === 'reg7' && wd.length ? wd : null } satisfies Challenge)).then(() => say(`بدأ التحدي: ${CHALLENGES[k].t}`), () => {});
-  };
-  const card = (c: Challenge & { id: string }) => {
+  const on = L.filter((c) => c.to >= day);
+  const old = L.filter((c) => c.to < day);
+  const offer = offers(events, st, day, plan, on.map((c) => c.t));
+  const card = (c: Mine) => {
     const n = challengeNow(events, c, day);
-    const m = challengeMax(c);
-    const ok = n >= m - 1e-6;
-    const over = challengeEnd(c) < day;
+    const m = targetMax(c.t);
+    const ok = n >= m - 1e-4;
+    const over = c.to < day;
+    const name = targetText(c.t);
     return (
       <Card key={c.id}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Txt size={15.5} weight="semibold" style={{ flex: 1, lineHeight: 26 }}>{CHALLENGES[c.k].t}</Txt>
-          {over || ok ? null : <IconBtn icon="x" size={18} label={`الانسحاب من ${CHALLENGES[c.k].t}`} onPress={() => void actWithUndo(setDoc('challenge', c.id, null), 'انسحبت من التحدي، وبقي إنجازك').catch(() => {})} />}
+          <Txt size={15.5} weight="semibold" style={{ flex: 1, lineHeight: 26 }}>{name}</Txt>
+          {over ? <Btn soft t="أعده" label={`أعد: ${name}`} onPress={() => editing(draftOf(c))} style={{ flexGrow: 0 }} />
+            : ok ? null : <IconBtn icon="x" size={18} label={`الانسحاب من ${name}`} onPress={() => void actWithUndo(setDoc('challenge', c.id, null), 'انسحبت من التحدي، وبقي إنجازك').catch(() => {})} />}
         </View>
-        <Bar f={n / m} />
-        <Mut>{`${ok ? 'أتممته، تقبّل الله منك' : CHALLENGES[c.k].of(n, m)} · ${over ? 'انتهى' : 'ينتهي'} ${when(challengeEnd(c), day)}`}</Mut>
+        <Bar f={Math.min(1, n / m)} />
+        <Mut>{`${ok ? 'أتممته، تقبّل الله منك' : progressText(c.t, n)} · ${over ? 'انتهى' : 'ينتهي'} ${when(c.to, day)}`}</Mut>
       </Card>
     );
   };
   return (
     <Page bar head={<Head title="التحديات" onBack={leave} />}>
       {on.map(card)}
-      {free.length ? <H3>{on.length ? 'أضف تحديًا' : 'اختر تحديًا'}</H3> : null}
-      {free.length ? (
-        <Card>{free.map((k) => (
-          <View key={k} style={s.fact}>
-            <View style={{ flex: 1 }}><Txt size={15.5} weight="medium">{CHALLENGES[k].t}</Txt><Mut>{`${CHALLENGES[k].days} من اليوم`}</Mut></View>
-            <Btn soft t="ابدأه" label={`ابدأ: ${CHALLENGES[k].t}`} onPress={() => join(k)} style={{ flexGrow: 0 }} />
-          </View>
-        ))}</Card>
+      <Btn icon="plus" t="أنشئ تحديك" onPress={() => to('challenge-edit')} />
+      {offer.length ? <H3>مقترحة من نشاطك</H3> : null}
+      {offer.length ? (
+        <Card>{offer.map((o) => {
+          const name = targetText(o.t);
+          return (
+            <View key={name} style={s.fact}>
+              <Pressable style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`عدّل: ${name}`} onPress={() => editing(o)}><Txt size={15.5} weight="medium">{name}</Txt><Mut>{`${spanText(o.days)} · ${o.d}`}</Mut></Pressable>
+              <Btn soft t="ابدأه" label={`ابدأ: ${name}`} onPress={() => void start(tidy(o, day, plan), day, plan).catch(() => {})} style={{ flexGrow: 0 }} />
+            </View>
+          );
+        })}</Card>
       ) : null}
       {old.length ? <H3>سابقة</H3> : null}
       {old.slice(0, 12).map(card)}
       <Mut>التحدي يعدّ ما تسجّله، ولا يزيد على وردك. تنسحب منه متى شئت، ولا يراه أحد.</Mut>
+    </Page>
+  );
+}
+
+const KINDS: readonly TargetKind[] = ['new', 'review', 'days', 'memo', 'revs', 'exams'];
+export function ChallengeEdit() {
+  const { d } = useLocalSearchParams<{ d?: string }>();
+  const h = useHifz();
+  const { events, st, day } = h;
+  const plan = weekdaysOf(h);
+  const L = useMemo(() => offers(events, st, day, plan), [events, st, day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [v, setV] = useState<Draft>(() => tidy(d ? (JSON.parse(d) as Draft) : (L[0] ?? { t: { m: 'days', n: 5 }, days: 7, wd: false }), day, plan));
+  useBack(leave);
+  return (
+    <Page head={<Head title="تحدٍّ جديد" onBack={leave} />} foot={<Btn big t="ابدأ التحدي" onPress={() => void start(v, day, plan).then(leave, () => {})} />}>
+      <TargetEdit v={v} onChange={setV} kinds={KINDS} today={day} plan={plan} offers={L} />
+      <Mut>يُحسب ما تسجّله من اليوم. فواته لا ينقص من محفوظك شيئًا.</Mut>
     </Page>
   );
 }

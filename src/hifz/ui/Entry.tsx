@@ -49,15 +49,6 @@ export function MushafRow() {
   return <View style={s.gap}><Li icon="target" t="حفظ القرآن ومراجعته" d="وردك ومحفوظك وخططك" onPress={() => to('')} /></View>;
 }
 
-/** «رحلتي العلمية» */
-export function JourneyRow() {
-  const open = useHifzOpen();
-  const st = useHifz((h) => h.st);
-  if (!open) return null;
-  const n = size(keptOf(st));
-  return <View style={s.gap}><Li icon="target" t="حفظ القرآن" d={n ? `${nAyat(n)} محفوظة` : 'لم تسجّل محفوظًا بعد'} onPress={() => to('', { t: 'mine' })} /></View>;
-}
-
 /** What was just added, with the way back from it. */
 export const ReaderToast = () => (useHifzOn() ? <Toast top /> : null);
 

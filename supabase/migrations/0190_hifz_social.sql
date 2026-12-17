@@ -104,15 +104,17 @@ create table if not exists public.quran_shared_goals (
   id        uuid primary key,
   companion uuid not null references public.quran_companions(id) on delete cascade,
   by_user   uuid not null references auth.users(id) on delete cascade,
-  m         text not null check (m in ('each', 'co')),
-  v         text check (v in ('new', 'review')),
-  ayat      int4range,
-  k         smallint check (k between 2 and 20),
-  days      smallint not null check (days in (7, 14, 30)),
+  m         text not null check (m in ('each', 'co')),   -- each does the whole of it · what both do adds up
+  v         text not null check (v in ('new', 'review', 'days', 'memo', 'revs')),
+  ayat      int4range,                         -- new, review: this passage
+  k         smallint check (k between 1 and 604),  -- or so many: pages, days, sessions
+  days      smallint not null check (days between 1 and 90),
   st        text not null default 'ask' check (st in ('ask', 'on', 'off')),
   from_day  integer,
   asked_at  timestamptz not null default now(),
-  check (case m when 'each' then v is not null and ayat is not null and ayat <@ int4range(0, 6236) and not isempty(ayat) else k is not null end)
+  check ((ayat is null) <> (k is null)),
+  check (ayat is null or (v in ('new', 'review') and ayat <@ int4range(0, 6236) and not isempty(ayat))),
+  check (v <> 'days' or k <= days)
 );
 create index if not exists quran_shared_goals_c on public.quran_shared_goals (companion);
 
@@ -154,16 +156,17 @@ begin
 end $$;
 
 -- ── What was done, from the events ──────────────────────────────────────────
--- metrics.ts newFaces + reviewFaces + «active», for days p_from … p_from + 6.
--- Kinds (hifz_kinds()): 4 random, 5 prior, 6 remove, 8 quiz.
-create or replace function public.hifz_week_of(p_user uuid, p_from integer, out nw bigint, out rv bigint, out act smallint)
+-- metrics.ts newFaces, reviewFaces, «active», isNew, isReview, for days p_from … p_to.
+-- Kinds (hifz_kinds()): 1 new, 2 review, 3 test, 4 random, 5 prior, 6 remove, 7 external, 8 quiz.
+create or replace function public.hifz_span_of(p_user uuid, p_from integer, p_to integer,
+  out nw bigint, out rv bigint, out act bigint, out days integer, out memo integer, out revs integer)
 language plpgsql stable security definer set search_path = public as $$
 declare
   v_u    integer;
   v_seen int4multirange;
   e      record;
 begin
-  nw := 0; rv := 0; act := 0;
+  nw := 0; rv := 0; act := 0; days := 0; memo := 0; revs := 0;
   select u.u into v_u from public.hifz_users u where u.user_id = p_user;
   if v_u is null then return; end if;
 
@@ -174,7 +177,7 @@ begin
     select h.rm from public.hifz_events h where h.u = v_u and not h.deleted and h.day < p_from and h.rm is not null and h.kind = 6) x;
   for e in select h.kind, coalesce(h.nw, '{}'::int4multirange) as n, case when h.kind = 6 then coalesce(h.rm, '{}'::int4multirange) else '{}'::int4multirange end as r
              from public.hifz_events h
-            where h.u = v_u and not h.deleted and h.day between p_from and p_from + 6 and (h.nw is not null or h.rm is not null)
+            where h.u = v_u and not h.deleted and h.day between p_from and p_to and (h.nw is not null or h.rm is not null)
             order by h.day, h.id loop
     if e.kind <> 5 then nw := nw + public.hifz_faces(e.n - v_seen); end if;
     v_seen := v_seen + e.n + e.r;
@@ -185,27 +188,53 @@ begin
     select coalesce(range_agg(h.ks) filter (where h.ks is not null), '{}'::int4multirange) as k,
            coalesce(range_agg(h.nw) filter (where h.nw is not null), '{}'::int4multirange) as n
       from public.hifz_events h
-     where h.u = v_u and not h.deleted and h.day between p_from and p_from + 6 and h.kind not in (5, 6)
+     where h.u = v_u and not h.deleted and h.day between p_from and p_to and h.kind not in (5, 6)
      group by h.day) d;
 
-  select coalesce(bit_or(1 << (h.day - p_from)), 0)::smallint into act from public.hifz_events h
-   where h.u = v_u and not h.deleted and h.day between p_from and p_from + 6 and h.kind not in (5, 6)
+  -- act: bit i is day p_from + i. No span here is longer than 90 days; only a week's is read as bits.
+  select coalesce(bit_or(case when h.day - p_from < 62 then 1::bigint << (h.day - p_from) else 0 end), 0), count(distinct h.day) into act, days
+    from public.hifz_events h
+   where h.u = v_u and not h.deleted and h.day between p_from and p_to and h.kind not in (5, 6)
      and ((h.kind = 8 and not coalesce(h.x ? 'exam', false)) or h.kind = 4 or h.nw is not null or h.ks is not null or h.pr is not null);
+
+  select count(*) filter (where h.kind = 1 or (h.kind = 7 and h.src = 'new')), count(*) filter (where h.kind in (2, 3) or (h.kind = 7 and h.src is distinct from 'new'))
+    into memo, revs
+    from public.hifz_events h where h.u = v_u and not h.deleted and h.day between p_from and p_to;
 end;
 $$;
+create or replace function public.hifz_week_of(p_user uuid, p_from integer, out nw bigint, out rv bigint, out act smallint)
+language sql stable security definer set search_path = public as $$
+  select s.nw, s.rv, s.act::smallint from public.hifz_span_of(p_user, p_from, p_from + 6) s;
+$$;
 
--- How much of a goal's passage was covered since it began, 0–100. Only the passage both agreed to.
-create or replace function public.quran_goal_done(p_user uuid, p_goal public.quran_shared_goals)
-returns integer language sql stable security definer set search_path = public as $$
-  select case when d.f >= t.f then 100 else least(99, round(100.0 * d.f / t.f))::int end
-    from (select public.hifz_faces(int4multirange(p_goal.ayat)) as f) t,
-         (select public.hifz_faces(coalesce(range_agg(case when p_goal.v = 'new' then coalesce(h.nw, '{}'::int4multirange)
-                                                      else coalesce(h.nw, '{}'::int4multirange) + coalesce(h.ks, '{}'::int4multirange) end), '{}'::int4multirange)
-                                   * int4multirange(p_goal.ayat)) as f
-            from public.hifz_events h
-            join public.hifz_users u on u.u = h.u
-           where u.user_id = p_user and not h.deleted and h.kind not in (5, 6)
-             and h.day between p_goal.from_day and p_goal.from_day + p_goal.days - 1) d;
+-- How much of a goal one of the two did since it began, in hundredths of the whole of it (over 100 is 100). Nothing else of theirs.
+-- One of the two, or both together: a passage shared is the parts of it either did, an amount adds up.
+create or replace function public.quran_goal_done(p_users uuid[], p_goal public.quran_shared_goals)
+returns integer language plpgsql stable security definer set search_path = public as $$
+declare
+  v_to  integer := p_goal.from_day + p_goal.days - 1;
+  v_f   numeric;
+  v_all numeric;
+  s     record;
+begin
+  if p_goal.ayat is not null then
+    v_all := public.hifz_faces(int4multirange(p_goal.ayat));
+    select public.hifz_faces(coalesce(range_agg(case when p_goal.v = 'new' then coalesce(h.nw, '{}'::int4multirange)
+                                                     else coalesce(h.nw, '{}'::int4multirange) + coalesce(h.ks, '{}'::int4multirange) end), '{}'::int4multirange)
+                             * int4multirange(p_goal.ayat)) into v_f
+      from public.hifz_events h
+      join public.hifz_users u on u.u = h.u
+     where u.user_id = any (p_users) and not h.deleted and h.kind not in (5, 6) and h.day between p_goal.from_day and v_to;
+  else
+    select sum(x.nw) nw, sum(x.rv) rv, sum(x.days) days, sum(x.memo) memo, sum(x.revs) revs into s
+      from unnest(p_users) w cross join lateral public.hifz_span_of(w, p_goal.from_day, v_to) x;
+    v_all := p_goal.k * case when p_goal.v in ('new', 'review') then 1000000 else 1 end;
+    v_f := case p_goal.v when 'new' then s.nw when 'review' then s.rv when 'days' then s.days when 'memo' then s.memo else s.revs end;
+    -- The weights of a page add up to a few millionths less or more than one.
+    if p_goal.v in ('new', 'review') then v_f := v_f + 50; end if;
+  end if;
+  return case when v_f >= v_all then 100 else least(99, round(100 * v_f / v_all))::int end;
+end;
 $$;
 
 create or replace function public.quran_companion_name(p_user uuid)
@@ -376,8 +405,7 @@ begin
     if exists (select 1 from public.quran_shared_goals z where z.id = v_id) then return null; end if;
     if (select count(*) from public.quran_shared_goals z where z.companion = v_mine and (z.st = 'ask' or (z.st = 'on' and z.from_day + z.days > p_day))) >= 3 then return 'many'; end if;
     insert into public.quran_shared_goals (id, companion, by_user, m, v, ayat, k, days)
-    values (v_id, v_mine, p_me, a->>'m', case when a->>'m' = 'each' then a->>'v' end,
-            case when a->>'m' = 'each' then int4range((a->>'a')::int, (a->>'b')::int, '[]') end, case when a->>'m' = 'co' then (a->>'k')::int end, (a->>'days')::int);
+    values (v_id, v_mine, p_me, a->>'m', a->>'v', case when a ? 'a' then int4range((a->>'a')::int, (a->>'b')::int, '[]') end, (a->>'k')::int, (a->>'days')::int);
     perform public.quran_companion_tell(v_mate, 'quran_companion_activity', 'goal',
       case when v_girl then 'اقترحت ' || v_name || ' هدفًا مشتركًا' else 'اقترح ' || v_name || ' هدفًا مشتركًا' end, 'يبدأ بعد موافقتكما.', v_home);
     return null;
@@ -553,8 +581,9 @@ begin
                  from public.quran_companion_blocks z where z.blocker = v_me),
     'goals', (select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', g.id, 'mine', g.by_user = v_me, 'm', g.m, 'v', g.v, 'a', lower(g.ayat), 'b', upper(g.ayat) - 1,
                        'k', g.k, 'days', g.days, 'st', g.st, 'from', g.from_day,
-                       'me', case when g.st = 'on' and g.m = 'each' then public.quran_goal_done(v_me, g) end,
-                       'him', case when g.st = 'on' and g.m = 'each' then public.quran_goal_done(v_mate, g) end)) order by g.asked_at desc), '[]')
+                       'me', case when g.st = 'on' then public.quran_goal_done(array[v_me], g) end,
+                       'all', case when g.st = 'on' and g.m = 'co' then public.quran_goal_done(array[v_me, v_mate], g) end,
+                       'him', case when g.st = 'on' then public.quran_goal_done(array[v_mate], g) end)) order by g.asked_at desc), '[]')
                 from public.quran_shared_goals g where g.companion = v_mine and g.st <> 'off' and coalesce(g.from_day + g.days, v_day) >= v_day - 14),
     'feed', (select coalesce(jsonb_agg(x.j order by x.at desc), '[]') from (
                select i.at, jsonb_strip_nulls(jsonb_build_object('id', i.id, 'k', i.kind, 'by', case when i.by_user = v_me then 'me' when i.by_user is null then 'sys' else 'him' end,
@@ -585,7 +614,7 @@ begin
 end;
 $$;
 
-revoke all on function public.hifz_faces(int4multirange), public.hifz_week_of(uuid, integer), public.quran_goal_done(uuid, public.quran_shared_goals),
+revoke all on function public.hifz_faces(int4multirange), public.hifz_span_of(uuid, integer, integer), public.hifz_week_of(uuid, integer), public.quran_goal_done(uuid[], public.quran_shared_goals),
   public.quran_companion_name(uuid), public.quran_companion_may(uuid, uuid), public.quran_companion_tell(uuid, public.notification_type, text, text, text, text),
   public.hifz_social_act(uuid, integer, jsonb), public.hifz_saturday(integer), public.hifz_compare_sort(integer), public.hifz_compare_mine(uuid, integer, jsonb),
   public.hifz_social(jsonb), public.quran_companion_search(text) from public, anon, authenticated;

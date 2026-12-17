@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { evaluateBadges, getBadges, getJourneyMap, getJourneySummary, getWeeklyGoal, setWeeklyGoal } from '@/api/journey';
 import type { GoalMetric, JourneySummary, WeeklyGoal } from '@/api/types';
 import { badgeCelebration } from '@/constants/badges';
 import { queryKeys } from '@/constants/queryKeys';
+import { useQuranMetrics, withQuran } from '@/hifz/journey';
 import { enqueueGoal } from '@/lib/outbox';
 import { celebrate } from '@/stores/celebrationStore';
 
@@ -43,14 +44,17 @@ export function useWeeklyGoal(options?: { enabled?: boolean }) {
   });
 }
 
-/** Full badge catalog merged with earned state (earned + locked seals). */
+/** Full badge catalog merged with earned state (earned + locked seals); the Quran ones only while that module is on. */
 export function useBadges(options?: { enabled?: boolean }) {
-  return useQuery({
+  const quran = useQuranMetrics();
+  const q = useQuery({
     queryKey: queryKeys.badges,
     queryFn: getBadges,
     enabled: options?.enabled ?? true,
     placeholderData: keepPreviousData,
   });
+  const data = useMemo(() => q.data && withQuran(q.data, quran), [q.data, quran]);
+  return { ...q, data };
 }
 
 /**

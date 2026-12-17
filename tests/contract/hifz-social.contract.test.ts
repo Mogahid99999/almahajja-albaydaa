@@ -211,11 +211,19 @@ test('a shared goal: starts with both, and counts the passage agreed on alone', 
   const half = (await ask(C)).goals[0].him!;
   expect(half).toBeGreaterThan(0);
   expect(half).toBeLessThan(100);
-  for (const bad of [{ m: 'each', v: 'review', a: 0, b: 7000, days: 7 }, { m: 'each', a: 0, b: 5, days: 7 }, { m: 'each', v: 'new', a: 0, b: 5, days: 8 }, { m: 'co', k: 1, days: 7 }])
+  for (const bad of [{ m: 'each', v: 'review', a: 0, b: 7000, days: 7 }, { m: 'each', a: 0, b: 5, days: 7 }, { m: 'each', v: 'new', a: 0, b: 5, days: 91 }, { m: 'co', v: 'new', days: 7 }, { m: 'co', v: 'days', k: 8, days: 7 }, { m: 'co', v: 'days', a: 0, b: 6, days: 7 }, { m: 'each', v: 'new', k: 605, days: 7 }, { m: 'each', v: 'exams', k: 1, days: 7 }])
     expect((await act(A, 'goal', { c, ...bad }))[0]).toBe('bad');
-  await act(A, 'goal', { c, m: 'co', k: 3, days: 7 });
+  // Shared: the same passage done by both counts once, an amount adds up.
+  const [two, three] = [newId(), newId()];
+  await ask(A, [{ id: two, op: 'goal', c, m: 'co', v: 'review', a: 0, b: 20, days: 60 }]);
+  await ask(A, [{ id: three, op: 'goal', c, m: 'co', v: 'days', k: 4, days: 45 }]);
+  await act(C, 'goal_yes', { c, ref: two });
+  const [, co] = await act(C, 'goal_yes', { c, ref: three });
+  expect(co.goals.find((g) => g.id === two)).toMatchObject({ me: 100, all: 100 });
+  expect(co.goals.find((g) => g.id === three)).toMatchObject({ me: 25, him: 25, all: 50 });
+  await act(C, 'goal_off', { c, ref: two });
   await act(A, 'goal', { c, m: 'each', v: 'new', a: 7, b: 20, days: 14 });
-  expect((await act(C, 'goal', { c, m: 'co', k: 3, days: 7 }))[0]).toBe('many');
+  expect((await act(C, 'goal', { c, m: 'co', v: 'memo', k: 3, days: 7 }))[0]).toBe('many');
   expect((await act(C, 'goal_off', { c, ref: id }))[1].goals.map((g) => g.id)).not.toContain(id);
 }, 60000);
 

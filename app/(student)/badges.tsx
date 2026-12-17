@@ -104,7 +104,7 @@ export default function BadgesScreen() {
             style={[{ marginBottom: 16 }, stripStyle]}
             contentContainerStyle={{ gap: 8, flexDirection: 'row', ...stripContentStyle }}
           >
-            {BADGE_TABS.map((t) => {
+            {BADGE_TABS.filter((t) => t.category === 'all' || badges.some((b) => b.category === t.category)).map((t) => {
               const active = tab === t.category;
               return (
                 <Pressable

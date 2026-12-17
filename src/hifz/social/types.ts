@@ -20,8 +20,12 @@ export type Mate = {
   rem: number; msg: number;
 };
 export type SharedGoal = {
-  id: string; mine: boolean; m: 'each' | 'co'; v?: 'new' | 'review'; a?: number; b?: number; k?: number;
-  days: number; st: 'ask' | 'on'; from?: number; /** In hundredths. */ me?: number; him?: number;
+  id: string; mine: boolean;
+  /** Each does the whole of it, or the two share it. */
+  m: 'each' | 'co'; v: 'new' | 'review' | 'days' | 'memo' | 'revs';
+  /** A passage, or so many. */
+  a?: number; b?: number; k?: number;
+  days: number; st: 'ask' | 'on'; from?: number; /** In hundredths; `all`: the two together, of what is shared. */ me?: number; him?: number; all?: number;
 };
 export type FeedItem = { id: string; k: 'start' | 'done' | 'rem' | 'msg' | 'goal'; by: 'me' | 'him' | 'sys'; t?: string; ref?: string; rx?: number; at: number };
 export type Cat = 'nw' | 'rv' | 'reg';

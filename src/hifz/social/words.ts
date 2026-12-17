@@ -1,5 +1,7 @@
 /** «معًا» in words. Companions are of one gender, so the student's own decides both. */
-import { nFaces, nSessions, passage } from '../model/words';
+import type { Target } from '../engine/metrics';
+import { targetText } from '../model/targets';
+import { nFaces } from '../model/words';
 import type { FeedItem, Mate, SharedGoal, WardSt } from './types';
 
 /** The one who says it and the one it is said of: masculine, feminine. */
@@ -13,10 +15,10 @@ export const WARD_ICON = ['clock', 'book-open', 'check'] as const;
 export const RX = ['تقبّل الله منك', 'ثبّتك الله', 'بارك الله في همتك'] as const;
 export const CHEERS = ['أعانك الله على وردك', 'بقي القليل، نكمله معًا', 'ثبّتك الله، أحسنت'] as const;
 
-export const goalName = (g: Pick<SharedGoal, 'm' | 'v' | 'a' | 'b' | 'k'>): string =>
-  g.m === 'each' ? `${g.v === 'new' ? 'حفظ' : 'مراجعة'} ${passage(g.a!, g.b!)}` : `${nSessions(g.k!)} تسميع معًا`;
+export const targetOf = (g: Pick<SharedGoal, 'v' | 'a' | 'b' | 'k'>): Target => ({ m: g.v, n: g.k ?? 1, ...(g.a === undefined ? {} : { seg: [g.a, g.b!] }) });
+export const goalName = (g: Pick<SharedGoal, 'v' | 'a' | 'b' | 'k'>): string => targetText(targetOf(g));
 export const goalEnd = (g: SharedGoal): number => (g.from ?? 0) + g.days - 1;
-export const goalDone = (g: SharedGoal): boolean => g.st === 'on' && g.m === 'each' && g.me === 100 && g.him === 100;
+export const goalDone = (g: SharedGoal): boolean => g.st === 'on' && (g.m === 'co' ? g.all === 100 : g.me === 100 && g.him === 100);
 
 export function feedText(x: FeedItem, mate: Mate, goals: readonly SharedGoal[], girl: boolean): string {
   const him = firstName(mate.name);
