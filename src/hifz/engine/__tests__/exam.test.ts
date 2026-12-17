@@ -16,7 +16,7 @@ import {
 } from '../exam';
 import { AYAH_COUNT, suraOf, suraStart } from '../quran';
 import { size, type Segs } from '../segs';
-import { examEvent, examsOf, mistakesOf, ofRow, similarResults, toRow } from '../../model/exam';
+import { examEvent, examsOf, leftOf, markOf, mistakesOf, ofRow, similarResults, timeUp, toRow, type LiveExam } from '../../model/exam';
 import { newFaces, reviewFaces } from '../metrics';
 import type { HifzEvent } from '../events';
 
@@ -192,9 +192,33 @@ test('kept as numbers: read back the same, and the longest exam fits what the se
   expect(ofRow([99, 1, 2])).toBeNull();
   const touched = { k: 'mtd' as const, g: 5, x: 9, y: 2, o: [], a: 0 };
   expect(ofRow(toRow(touched, 0, [3, 4]))).toEqual({ q: touched, picked: 0, ok: false, words: [3, 4] });
-  const e = examEvent({ id: 'x', m: 'new', L, done: L.map((q) => toRow(q, 1)), dur: 3.4 }, 5)!;
+  const e = examEvent({ id: 'x', m: 'new', L, done: L.map((q) => toRow(q, 1)), dur: 3.4, lim: 30, at: 0 }, 5, 1_800_000)!;
   expect(JSON.stringify(e.exam).length).toBeLessThan(6000);
-  expect(examEvent({ id: 'x', m: 'new', L, done: [], dur: 0 }, 5)).toBeNull();
+  expect(examEvent({ id: 'x', m: 'new', L, done: [], dur: 0 }, 5, 0)).toBeNull();
+});
+test('the time: goes on from when it began, never back, stops at the last answer, and is no part of the mark', () => {
+  const L = ask({ n: 4, types: ['cpl'] });
+  const at = 1_000_000;
+  const x: LiveExam = { id: 'x', m: 'new', L, done: [], dur: 0, lim: 5, at };
+  expect([0, 100, 299, 300, 9000].map((s) => leftOf(x, at + s * 1000))).toEqual([300, 200, 1, 0, 0]);
+  expect([299, 300].map((s) => timeUp(x, at + s * 1000))).toEqual([false, true]);
+  // The phone's clock set back after 100 seconds were counted.
+  expect(leftOf({ ...x, dur: 100 }, at - 5000)).toBe(200);
+  expect(leftOf({ ...x, lim: undefined, at: undefined }, at)).toBeNull();
+  const done = [toRow(L[0], L[0].a), toRow(L[1], (L[1].a + 1) % 3), toRow(L[2], -1)];
+  const out = examEvent({ ...x, done }, 5, at + 400_000)!;
+  expect([out.dur, out.exam!.lim, out.exam!.out, out.exam!.n]).toEqual([300, 5, true, 4]);
+  expect(markOf(out.exam!)).toEqual({ n: 4, ok: 1, bad: 1, idk: 1, none: 1 });
+  // Nothing answered in the time is still an exam that ended.
+  expect(markOf(examEvent(x, 5, at + 400_000)!.exam!)).toEqual({ n: 4, ok: 0, bad: 0, idk: 0, none: 4 });
+  // Left before the end: out of what was answered.
+  const left = examEvent({ ...x, done }, 5, at + 60_000)!;
+  expect([left.dur, left.exam!.out, markOf(left.exam!).n, markOf(left.exam!).none]).toEqual([60, undefined, 3, 1]);
+  // Finished: the clock has stopped, and fast or slow the mark is the same.
+  const all = [...done, toRow(L[3], L[3].a)];
+  const [fast, slow] = [20, 290].map((dur) => examEvent({ ...x, done: all, dur }, 5, at + 9e6)!);
+  expect([fast.dur, slow.dur, fast.exam!.out]).toEqual([20, 290, undefined]);
+  expect(markOf(fast.exam!)).toEqual(markOf(slow.exam!));
 });
 test('a mistake stays until it is put right: once, or twice in a row when repeated', () => {
   const [q] = ask({ n: 1, types: ['cpl'] });

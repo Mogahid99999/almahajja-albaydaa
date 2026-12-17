@@ -450,10 +450,99 @@ describe('«اختبارات»', () => {
     await tap(/^اختبار جديد/);
     expect(seen()).toContain('أصبت في ١ من ١');
   });
+  /** Time passes in front of the student. */
+  const wait = (s: number) => step(async () => void (await jest.advanceTimersByTimeAsync(s * 1000)));
+  async function timed() {
+    await juz30();
+    await open(ROUTES, 'exam-new');
+    await tap('الوقت، بلا وقت محدد');
+    expect(labels()).toEqual(expect.arrayContaining(['٥ دقائق', '١٠ دقائق', '١٥ دقيقة', '٣٠ دقيقة']));
+    await tap('٥ دقائق');
+    await tap('ابدأ الاختبار');
+    expect(path()).toBe('exam');
+  }
+  test('without a limit: no clock on the screen, and the time spent is recorded, not the time away', async () => {
+    await juz30();
+    await open(ROUTES, 'exam-new');
+    await tap('٥');
+    await tap('ابدأ الاختبار');
+    expect(seen()).not.toMatch(/[٠-٩]:[٠-٩]{2}/);
+    await wait(100);
+    await answer(true);
+    await tap('الخروج من الاختبار');
+    jest.setSystemTime(Date.now() + DAY / 2);
+    await open(ROUTES, 'exams');
+    expect(seen()).not.toContain('بقي من الوقت');
+    await tap(/^أكمل اختبار جديد/);
+    for (let i = 1; i < 5; i++) {
+      await wait(20);
+      await answer(true);
+      await tap(i === 4 ? 'النتيجة' : 'التالي');
+    }
+    const e = h().events.find((x) => x.exam)!;
+    expect(e.dur).toBeGreaterThanOrEqual(180);
+    expect(e.dur).toBeLessThan(190);
+    expect([e.exam!.lim, e.exam!.out]).toEqual([undefined, undefined]);
+    expect(seen()).toContain('المدة: ٣ دقائق');
+  }, 20_000);
+  test('with a limit: the time left is shown, and at its end the exam is handed in by itself', async () => {
+    await timed();
+    expect(seen()).toContain('٥:٠٠');
+    await wait(61);
+    expect(seen()).toContain('٣:٥٩');
+    await answer(true);
+    await tap('التالي');
+    await answer(false);
+    await tap('التالي');
+    await tap('لا أعرف');
+    await wait(240);
+    expect([path(), h().exam]).toEqual(['exam-result', null]);
+    const [e, ...more] = h().events.filter((x) => x.exam);
+    expect([more.length, e.dur, e.exam!.lim, e.exam!.out, e.exam!.q.length]).toEqual([0, 300, 5, true, 3]);
+    for (const x of ['أصبت في ١ من ١٠', 'الخطأ ١،', 'لا أعرف ١', 'دون جواب ٧', '٥ دقائق من ٥، وانتهى الوقت']) expect(seen()).toContain(x);
+    await open(ROUTES, 'exam-log');
+    expect(seen()).toContain('٥ دقائق من ٥، وانتهى الوقت');
+  }, 20_000);
+  test('with a limit, closed and opened again: the clock did not begin again', async () => {
+    await timed();
+    await wait(60);
+    await answer(true);
+    await tap('الخروج من الاختبار');
+    await cleanup();
+    closeHifz();
+    jest.setSystemTime(Date.now() + 60_000);
+    await openHifz('u1');
+    await open(ROUTES, 'exams');
+    expect(seen()).toContain('بقي من الوقت ٣:٠٠');
+    await tap(/^أكمل اختبار جديد/);
+    expect(seen()).toContain('٣:٠٠');
+    // Closed until after its time: handed in at the next opening, on the day it ended.
+    const day = h().day;
+    await cleanup();
+    closeHifz();
+    jest.setSystemTime(Date.now() + DAY);
+    await step(() => openHifz('u1'));
+    await wait(0);
+    const [e, ...more] = h().events.filter((x) => x.exam);
+    expect([more.length, h().exam, e.day, e.dur, e.exam!.out]).toEqual([0, null, day, 300, true]);
+  }, 20_000);
   test('four actions: two by two on a narrow screen', async () => {
     await open(ROUTES);
     expect(['حفظ', 'مراجعة', 'تسميع', 'اختبارات'].every((x) => labels().includes(x))).toBe(true);
   });
+});
+test('the day a cycle begins: a month to choose from, today near at hand, nothing before it', async () => {
+  await juz30();
+  await open(ROUTES, 'cycle-edit');
+  await tap(/^خيارات أخرى/);
+  await tap(/^تبدأ في: اليوم/);
+  expect(screen.getByText('ديسمبر ٢٠٢٦')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'الأربعاء، ١٦ ديسمبر' }).props.accessibilityState.disabled).toBe(true);
+  expect(labels()).toEqual(expect.arrayContaining(['اليوم', 'غدًا', 'السبت القادم', 'الخميس، ١٧ ديسمبر، اليوم']));
+  await tap('الشهر التالي');
+  expect(screen.getByText('يناير ٢٠٢٧')).toBeTruthy();
+  await tap('الثلاثاء، ٥ يناير');
+  expect(labels()).toContain('تبدأ في: الثلاثاء، ٥ يناير');
 });
 test('the app closed in the middle of a session: the place is kept', async () => {
   await prior(0, 6235);

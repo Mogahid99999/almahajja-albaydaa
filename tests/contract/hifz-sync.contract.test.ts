@@ -100,7 +100,7 @@ test('an exam of fifty questions: whole on the other phone, once, and nothing me
   const who = await person('exam');
   const [a, b] = [await Phone.make(who), await Phone.make(who)];
   const q = Array.from({ length: 50 }, (_, i) => [1, 6000 + i, 10, 100, 2, i % 3, 3192320 + i, 3192320 - i - 1, 3000000 + i]);
-  const e = done({ kind: 'quiz', nw: undefined, self: undefined, rp: undefined, src: undefined, exam: { v: 1, m: 'ready', t: 'all1', n: 50, q } });
+  const e = done({ kind: 'quiz', nw: undefined, self: undefined, rp: undefined, src: undefined, dur: 1800, exam: { v: 1, m: 'ready', t: 'all1', n: 60, q, lim: 30, out: true } });
   await a.do({ events: [e] });
   const before = await a.state();
   await a.sync('after'); // it arrived; the phone was not told
@@ -109,7 +109,7 @@ test('an exam of fifty questions: whole on the other phone, once, and nothing me
   await b.sync();
   const L = (await b.events()).filter((x) => x.kind === 'quiz');
   expect(L).toHaveLength(1);
-  expect(L[0].exam).toEqual(e.exam);
+  expect([L[0].exam, L[0].dur]).toEqual([e.exam, 1800]);
   expect(await b.state()).toBe(before);
   expect((await rowsOf(who.uid)).events).toHaveLength(1);
 });

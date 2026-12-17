@@ -14,7 +14,8 @@ import { toggleDay, UNITS } from '../../model/wird';
 import { amount, ar, cnt, dayDate, dayName, EVERY_DAY, nAyat, nDaysNom, passages, weekdaysText, when } from '../../model/words';
 import { act, actWithUndo, changeToday, say, setDoc, useHifz } from '../../store';
 import { home, itemMark, leave, openSession, to } from '../go';
-import { Bar, Btn, C, Card, Chips, DayField, DayPick, Field, Fold, H3, Head, Hint, Line, Link, Mut, P, Page, Row, Seg, Step, Tog, Two, useBack, useFolds } from '../kit';
+import { DayField } from '../Calendar';
+import { Bar, Btn, C, Card, Chips, DayPick, Field, Fold, H3, Head, Hint, Line, Link, Mut, P, Page, Row, Seg, Step, Tog, Two, useBack, useFolds } from '../kit';
 import { Multi, Tray } from '../Multi';
 import { cycleDoc } from '../names';
 

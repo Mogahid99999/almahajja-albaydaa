@@ -28,21 +28,37 @@ export function ofRow(r: Row): Answered | null {
 export const answersOf = (x: ExamRecord): Answered[] => x.q.flatMap((r) => ofRow(r) ?? []);
 
 /** An exam under way: on this phone only, until it ends. */
-export type LiveExam = { id: string; m: ExamMode; t?: string; L: Question[]; done: number[][]; /** Seconds so far. */ dur: number };
-/** What is written when it ends, or is left for another. Nothing answered, nothing written. */
-export const examEvent = (x: LiveExam, day: number): HifzEvent | null =>
-  x.done.length ? { id: x.id, day, kind: 'quiz', exam: { v: 1, m: x.m, ...(x.t ? { t: x.t } : {}), n: x.L.length, q: x.done }, dur: Math.max(1, Math.round(x.dur)), edited_at: 0 } : null;
+export type LiveExam = { id: string; m: ExamMode; t?: string; L: Question[]; done: number[][]; /** Seconds so far. */ dur: number; /** Minutes allowed, and when it began. */ lim?: number; at?: number };
+/** Minutes to choose from; without one there is no limit. */
+export const LIMITS = [5, 10, 15, 30] as const;
+/** Seconds it has taken. With a limit the clock goes on while the app is closed, as in a real exam, and a phone clock set back gives no time back. It stops at the last answer. */
+export const spentOf = (x: LiveExam, now: number): number =>
+  x.lim && x.at !== undefined && x.done.length < x.L.length ? Math.min(x.lim * 60, Math.max(x.dur, (now - x.at) / 1000)) : x.dur;
+/** Seconds left, null without a limit. */
+export const leftOf = (x: LiveExam, now: number): number | null => (x.lim ? x.lim * 60 - spentOf(x, now) : null);
+export const timeUp = (x: LiveExam, now: number): boolean => x.done.length < x.L.length && leftOf(x, now) === 0;
+/** What is written when it ends, or is left for another. Nothing answered, nothing written, unless the time ran out. */
+export function examEvent(x: LiveExam, day: number, now: number): HifzEvent | null {
+  const out = timeUp(x, now);
+  if (!x.done.length && !out) return null;
+  const exam: ExamRecord = { v: 1, m: x.m, ...(x.t ? { t: x.t } : {}), n: x.L.length, q: x.done, ...(x.lim ? { lim: x.lim } : {}), ...(out ? { out } : {}) };
+  return { id: x.id, day, kind: 'quiz', exam, dur: Math.max(1, Math.round(spentOf(x, now))), edited_at: 0 };
+}
 
 export type Exam = { e: HifzEvent; x: ExamRecord };
 /** Oldest first. */
 export const examsOf = (events: readonly HifzEvent[]): Exam[] =>
   events.filter((e) => e.exam && !e.deleted).sort(inOrder).map((e) => ({ e, x: e.exam! }));
-export type Mark = { n: number; ok: number };
+/** `n`: what the mark is out of: the questions answered, or all of them when the time ran out. `bad`, `idk` («لا أعرف») and `none` (not reached) are never mixed. How fast it went is no part of it. */
+export type Mark = { n: number; ok: number; bad: number; idk: number; none: number };
 export function markOf(x: ExamRecord): Mark {
   const L = answersOf(x);
-  return { n: L.length, ok: L.filter((y) => y.ok).length };
+  const ok = L.filter((y) => y.ok).length;
+  const idk = L.filter((y) => y.picked < 0).length;
+  const none = Math.max(0, x.n - x.q.length);
+  return { n: L.length + (x.out ? none : 0), ok, idk, bad: L.length - ok - idk, none };
 }
-export const share = (m: Mark): number => (m.n ? m.ok / m.n : 0);
+export const share = (m: Pick<Mark, 'n' | 'ok'>): number => (m.n ? m.ok / m.n : 0);
 export function byType(L: readonly Answered[]): { t: ExamType; n: number; ok: number }[] {
   return TYPES.map((t) => {
     const of = L.filter((y) => typeOf(y.q.k) === t);

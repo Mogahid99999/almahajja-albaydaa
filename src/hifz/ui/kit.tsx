@@ -15,7 +15,7 @@ import { TextInput } from '@/components/ui/TextInput';
 import { colors, fonts } from '@/constants/theme';
 import { useMiniPlayerPad } from '@/hooks/useMiniPlayerPad';
 
-import { ar, dayDate, dayName, EVERY_DAY, WEEK, WEEKDAYS } from '../model/words';
+import { ar, EVERY_DAY, WEEK, WEEKDAYS } from '../model/words';
 
 export type Icon = keyof typeof Feather.glyphMap;
 export const C = { ...colors, paper: '#f8f1e1', field: '#fffdf7', picked: '#dbe8e1', hint: '#f1e3c1', hintInk: '#5b431b', bad: '#9b3f2e', okInk: '#17663f', okBg: '#d8e8dc' };
@@ -151,9 +151,9 @@ export function Dot({ icon, bg = C.surfaceInset, ink = C.primaryTeal }: { icon: 
   return <View style={[s.dot, { backgroundColor: bg }]}><Ic name={icon} size={18} color={ink} /></View>;
 }
 /** A row that opens something. `lead`: a word in front of the explanation, stressed. */
-export function Li({ t, d, lead, icon, onPress, end }: { t: string; d?: string; lead?: string; icon?: Icon; onPress: () => void; end?: ReactNode }) {
+export function Li({ t, d, lead, icon, onPress, end, bare }: { /** Alone, with no line under it. */ bare?: boolean; t: string; d?: string; lead?: string; icon?: Icon; onPress: () => void; end?: ReactNode }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={[t, lead, d].filter(Boolean).join('، ')} style={(x) => [s.li, pressed(x)]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={[t, lead, d].filter(Boolean).join('، ')} style={(x) => [s.li, bare && { borderBottomWidth: 0 }, pressed(x)]}>
       {icon ? <Dot icon={icon} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt size={15.5} weight="medium" style={{ lineHeight: 25 }}>{t}</Txt>
@@ -301,12 +301,6 @@ export function Select({ label, n, v, text, onPick, hideLabel }: { label: string
     </View>
   );
 }
-/** A day from `min` on, over the next two years. */
-export const DayField = ({ label, v, min, today, onPick }: { label: string; v: number; min: number; today: number; onPick: (d: number) => void }) => (
-  <Select label={label} n={730} v={Math.max(0, v - min)} onPick={(i) => onPick(min + i)} text={(i) => (min + i === today ? 'اليوم' : `${dayName(min + i)}، ${dayDate(min + i)}`)} />
-);
-
-// ── Writing ──
 export function Field({ label, v, onChange, placeholder, lines = 1, max = 300, onBlur }: { label: string; v: string; onChange: (t: string) => void; placeholder?: string; lines?: number; max?: number; onBlur?: () => void }) {
   return (
     <View style={{ gap: 4 }}>

@@ -36,6 +36,8 @@ export const nDays = (n: number) => cnt(n, 'يوم واحد', 'يومين', 'أ�
 export const nDaysNom = (n: number) => cnt(n, 'يوم واحد', 'يومان', 'أيام', 'يومًا');
 export const everyDays = (n: number) => cnt(n, 'يوم', 'يومين', 'أيام', 'يومًا');
 export const nMin = (n: number) => (n < 1 ? 'أقل من دقيقة' : cnt(n, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة'));
+/** Minutes and seconds: ٤:٠٥. */
+export const minSec = (sec: number): string => `${ar(Math.floor(sec / 60))}:${ar(String(Math.floor(sec % 60)).padStart(2, '0'))}`;
 export const nSessions = (n: number) => (n === 0 ? 'لا جلسات' : cnt(n, 'جلسة واحدة', 'جلستان', 'جلسات', 'جلسة'));
 export const nSpots = (n: number) => cnt(n, 'موضع واحد', 'موضعان', 'مواضع', 'موضعًا');
 export const nNotes = (n: number) => cnt(n, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة');
@@ -79,6 +81,17 @@ export function dayDate(d: number): string {
   const x = new Date(d * DAY);
   return `${ar(x.getUTCDate())} ${MONTHS[x.getUTCMonth()]}`;
 }
+/** Months are counted from year 0. */
+export function monthOf(d: number): number {
+  const x = new Date(d * DAY);
+  return x.getUTCFullYear() * 12 + x.getUTCMonth();
+}
+/** Its first day, and how many it has. */
+export function monthDays(m: number): [first: number, n: number] {
+  const at = (k: number) => Math.round(Date.UTC(Math.floor(k / 12), k % 12, 1) / DAY);
+  return [at(m), at(m + 1) - at(m)];
+}
+export const monthTitle = (m: number): string => `${MONTHS[m % 12]} ${ar(Math.floor(m / 12))}`;
 export function when(d: number, today: number): string {
   const n = d - today;
   if (n === 0) return 'اليوم';

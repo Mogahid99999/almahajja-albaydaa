@@ -1,7 +1,7 @@
 /** «اختبارات»: every way to be asked about the Quran, what was done, and what to come back to. */
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 
@@ -10,14 +10,15 @@ import { TYPES, type Difficulty, type ExamType, type Question } from '../../engi
 import { keptOf } from '../../engine/plan';
 import { AYAH_COUNT } from '../../engine/quran';
 import { faces, size, some, type Segs } from '../../engine/segs';
-import { answersOf, byType, examsOf, markOf, mistakesOf, placesOf, share, type Exam, type Mistake } from '../../model/exam';
+import { answersOf, byType, examsOf, LIMITS, markOf, mistakesOf, placesOf, share, type Exam, type LiveExam, type Mistake } from '../../model/exam';
 import { multiSegs, noMulti } from '../../model/picker';
-import { amount, ar, cnt, nQuestions, passages, when } from '../../model/words';
+import { amount, ar, cnt, minSec, nQuestions, passages, when } from '../../model/words';
 import { endExam, say, useHifz } from '../../store';
-import { examName, makeExam, redoMistakes, run, savedPairs, segsOf, startExam, startFit, startReady, TYPE_NAME } from '../exam';
+import { examName, limitText, makeExam, redoMistakes, run, savedPairs, segsOf, startExam, startFit, startReady, tookText, TYPE_NAME } from '../exam';
 import { begin, leave, to } from '../go';
-import { Btn, C, Card, Chips, Empty, Fold, H3, Head, IconBtn, Li, Line, Mut, P, Page, Seg, Sheet, useFolds } from '../kit';
+import { Btn, C, Card, Chips, Empty, Fold, H3, Head, Ic, IconBtn, Li, Line, Mut, P, Page, Seg, Sheet, useFolds, type Icon } from '../kit';
 import { Multi, Tray } from '../Multi';
+import { useLeft } from '../useLeft';
 
 export const percent = (f: number): string => `${ar(Math.round(f * 100))}٪`;
 export const NOTE = 'يقيس الاستحضار والتمييز، ولا يغيّر محفوظك ولا تقدير قوته، ولا يغني عن التسميع على شيخ.';
@@ -30,28 +31,53 @@ const useExams = () => {
 };
 const nMistakes = (n: number) => cnt(n, 'خطأ واحد', 'خطآن', 'أخطاء', 'خطأ');
 
+/** One way in: what it is, and a word about it. */
+function Tile({ icon, t, d, n, onPress }: { icon: Icon; t: string; d: string; n?: number; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${t}، ${d}`} style={({ pressed }) => [s.tile, pressed && { backgroundColor: C.surfaceInset }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={s.tileIcon}><Ic name={icon} size={21} color={C.accentBrass} /></View>
+        {n ? <View style={s.count}><Txt size={14} weight="semibold" align="center" color={C.hintInk}>{ar(n)}</Txt></View> : null}
+      </View>
+      <View><Txt size={16} weight="semibold" color={C.primaryTeal} style={{ lineHeight: 27 }}>{t}</Txt><Mut>{d}</Mut></View>
+    </Pressable>
+  );
+}
+
 export function ExamsHome() {
   const left = useHifz((s) => s.exam);
   const { L, mistakes } = useExams();
+  const fit = L.length ? 'يبدأ بما أخطأت فيه وما يحتاج تقوية' : 'عشرة أسئلة من محفوظك، من السهل إلى الأصعب';
   const repeated = mistakes.filter((m) => m.wrong > 1 && m.q.k !== 'ord');
   const places = placesOf(repeated.slice(0, 8).map((m) => m.q));
   return (
     <Page bar head={<Head title="اختبارات القرآن" onBack={leave} />}>
       {left ? (
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <View style={{ flex: 1 }}><Mut>اختبار لم يكتمل</Mut><Txt size={15.5} weight="semibold" style={{ lineHeight: 25 }}>{examName(left)}</Txt><Mut>{`أجبت عن ${ar(left.done.length)} من ${ar(left.L.length)}`}</Mut></View>
+          <View style={{ flex: 1 }}><Mut>اختبار لم يكتمل</Mut><Txt size={15.5} weight="semibold" style={{ lineHeight: 25 }}>{examName(left)}</Txt><Mut>{`أجبت عن ${ar(left.done.length)} من ${ar(left.L.length)}`}</Mut>{left.lim ? <Left x={left} /> : null}</View>
           <Btn t="أكمل" label={`أكمل ${examName(left)}`} onPress={() => to('exam')} style={{ flexGrow: 0 }} />
           <IconBtn icon="x" size={18} label="إنهاء الاختبار غير المكتمل" onPress={() => run(endExam().then((id) => say(id ? 'أُنهي، وحُفظت إجاباتك في السجل' : 'أُنهي الاختبار')))} />
         </Card>
       ) : null}
-      <View>
-        <Li icon="edit-3" t="اختبار جديد" d="اختر ما يشمله ونوع أسئلته وعددها" onPress={() => to('exam-new')} />
-        <Li icon="target" t="اختبار يناسبك" d={L.length ? 'يبدأ بما أخطأت فيه وما يحتاج تقوية' : 'عشرة أسئلة من محفوظك، من السهل إلى الأصعب'} onPress={() => run(startFit())} />
-        <Li icon="list" t="اختبارات جاهزة" d="للقرآن كاملًا، ولكل جزء، ولسور" onPress={() => to('exam-ready')} />
-        <Li icon="copy" t="المتشابهات" d="قارن بينها، واختبر نفسك فيها" onPress={() => to('mutashabihat')} />
-        <Li icon="rotate-ccw" t="تدرب على أخطائك" d={mistakes.length ? `${nMistakes(mistakes.length)} لم تصححها بعد` : L.length ? 'لا أخطاء باقية' : 'تجتمع هنا بعد أول اختبار'} onPress={() => (mistakes.length ? run(redoMistakes(mistakes)) : say(L.length ? 'صححت أخطاءك كلها' : 'لا أخطاء بعد'))} />
-        <Li icon="clock" t="سجل الاختبارات" d={L.length ? `${cnt(L.length, 'اختبار واحد', 'اختباران', 'اختبارات', 'اختبارًا')}، آخرها ${when(L[L.length - 1].e.day, useHifz.getState().day)}` : 'لا اختبارات بعد'} onPress={() => to('exam-log')} />
+      <Pressable onPress={() => run(startFit())} accessibilityRole="button" accessibilityLabel={`اختبار يناسبك، ${fit}`} style={({ pressed }) => [s.hero, pressed && { opacity: 0.9 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={s.heroIcon}><Ic name="target" size={25} color={C.accentBrass} /></View>
+          <View style={{ flex: 1 }}>
+            <Txt weight="display" size={20} color={C.onTealPrimary} style={{ lineHeight: 34 }}>اختبار يناسبك</Txt>
+            <Txt size={13.5} color={C.onTealPrimary} style={{ lineHeight: 22, opacity: 0.85 }}>{fit}</Txt>
+          </View>
+        </View>
+        <View style={s.heroGo}><Ic name="play" size={17} color={C.primaryTeal} /><Txt size={16} weight="semibold" color={C.primaryTeal}>ابدأ</Txt></View>
+      </Pressable>
+      <View style={s.grid}>
+        <Tile icon="edit-3" t="اختبار جديد" d="اختر ما يشمله وعدده ووقته" onPress={() => to('exam-new')} />
+        <Tile icon="list" t="اختبارات جاهزة" d="للقرآن كاملًا، ولكل جزء، ولسور" onPress={() => to('exam-ready')} />
+        <Tile icon="copy" t="المتشابهات" d="قارن بينها، واختبر نفسك فيها" onPress={() => to('mutashabihat')} />
+        <Tile icon="rotate-ccw" t="تدرب على أخطائك" n={mistakes.length} d={mistakes.length ? `${nMistakes(mistakes.length)} لم تصححها بعد` : L.length ? 'لا أخطاء باقية' : 'تجتمع هنا بعد أول اختبار'} onPress={() => (mistakes.length ? run(redoMistakes(mistakes)) : say(L.length ? 'صححت أخطاءك كلها' : 'لا أخطاء بعد'))} />
       </View>
+      <Card style={{ paddingVertical: 2 }}>
+        <Li bare icon="clock" t="سجل الاختبارات" d={L.length ? `${cnt(L.length, 'اختبار واحد', 'اختباران', 'اختبارات', 'اختبارًا')}، آخرها ${when(L[L.length - 1].e.day, useHifz.getState().day)}` : 'لا اختبارات بعد'} onPress={() => to('exam-log')} />
+      </Card>
       {some(places) ? (
         <Card>
           <H3>يتكرر خطؤك هنا</H3>
@@ -61,6 +87,24 @@ export function ExamsHome() {
       ) : null}
       <Mut>{NOTE}</Mut>
     </Page>
+  );
+}
+
+/** The time left, as text: the clock goes on while the student is elsewhere. */
+function Left({ x }: { x: LiveExam }) {
+  const left = useLeft(x);
+  return <Mut>{`بقي من الوقت ${minSec(left ?? 0)}`}</Mut>;
+}
+function Timing({ lim, onPick, ...fold }: { lim?: number; onPick: (lim?: number) => void; open: boolean; onToggle: () => void }) {
+  return (
+    <Fold t="الوقت" d={limitText(lim)} {...fold}>
+      {() => (
+        <>
+          <Chips L={[[0, 'بلا وقت محدد'] as const, ...LIMITS.map((x) => [x, limitText(x)] as const)]} on={(x) => x === (lim ?? 0)} onPick={(x) => onPick(x || undefined)} />
+          {lim ? <Mut>يمضي الوقت وإن خرجت من التطبيق، ويُسلَّم الاختبار عند انتهائه. ولا أثر للسرعة في النتيجة.</Mut> : null}
+        </>
+      )}
+    </Fold>
   );
 }
 
@@ -82,13 +126,14 @@ export function ExamNew() {
   const [n, setN] = useState<number>(10);
   const [types, setTypes] = useState<readonly ExamType[]>(similar ? ['mt'] : TYPES);
   const [level, setLevel] = useState<Difficulty>('grow');
+  const [lim, setLim] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [few, setFew] = useState<Question[] | null>(null);
   const folds = useFolds();
   const wrong = useMemo(() => [...new Set(mistakes.filter((m) => m.q.k !== 'ord' && (!similar || m.q.k.startsWith('mt'))).map((m) => m.q.g))], [mistakes, similar]);
   const scope: Segs = sc === 'all' ? [[0, AYAH_COUNT - 1]] : sc === 'mine' ? K : sc === 'pick' ? multiSegs(multi) : segsOf(sc === 'sv' ? saved.flat() : wrong);
   const ready = some(scope) && types.length > 0 && !busy;
-  const open = (L: Question[]) => run(startExam(similar ? 'mt' : 'new', L, undefined, true));
+  const open = (L: Question[]) => run(startExam(similar ? 'mt' : 'new', L, { lim, replace: true }));
   const start = () => {
     setBusy(true);
     const made = makeExam({ scope, types, level, n, touch: similar, pairs: sc === 'sv' ? saved : undefined });
@@ -117,7 +162,8 @@ export function ExamNew() {
         <Fold t="الصعوبة" d={level === 'grow' ? 'تدريجي: يبدأ بالسهل ثم يصعب' : LEVELS.find(([k]) => k === level)![1]} {...folds.is('lv')}>
           {() => <Chips L={LEVELS} on={(k) => k === level} onPick={setLevel} />}
         </Fold>
-        <Mut>لا وقت محددًا، ويعمل دون إنترنت. إن خرجت أكملت من حيث توقفت.</Mut>
+        <Timing lim={lim} onPick={setLim} {...folds.is('tm')} />
+        <Mut>يعمل دون إنترنت. إن خرجت أكملت من حيث توقفت.</Mut>
       </Page>
       <Sheet open={!!few} onClose={() => setFew(null)} title={few?.length ? `يكفي هذا لـ${few.length === 1 ? 'سؤال واحد' : few.length === 2 ? 'سؤالين' : nQuestions(few.length)}` : 'لا أسئلة هنا'}>
         <P>{few?.length ? 'ما اخترته لا يتسع لعدد أكبر من الأسئلة الصحيحة. ابدأ بها، أو وسّع ما يشمله الاختبار.' : 'لا يمكن بناء سؤال صحيح مما اخترته. وسّع ما يشمله الاختبار، أو أضف أنواعًا أخرى.'}</P>
@@ -132,15 +178,18 @@ export function ExamNew() {
 export function ExamReady() {
   const { L } = useExams();
   const [t, setT] = useState<Ready['t']>('all');
+  const [lim, setLim] = useState<number>();
+  const folds = useFolds();
   const last = new Map(L.filter(({ x }) => x.t).map((x) => [x.x.t!, x]));
   return (
     <Page bar head={<Head title="اختبارات جاهزة" onBack={leave} />}>
       <Seg L={[['all', 'القرآن كاملًا'], ['juz', 'أجزاء'], ['sura', 'سور']]} v={t} onPick={setT} />
+      <Timing lim={lim} onPick={setLim} {...folds.is('tm')} />
       <View>
         {READY.filter((x) => x.t === t).map((x) => {
           const was = last.get(x.id);
           const m = was && markOf(was.x);
-          return <Li key={x.id} t={readyName(x)} d={m ? `${nQuestions(x.q.length)}، وآخر نتيجة ${ar(m.ok)} من ${ar(m.n)}` : nQuestions(x.q.length)} onPress={() => run(startReady(x))} />;
+          return <Li key={x.id} t={readyName(x)} d={m ? `${nQuestions(x.q.length)}، وآخر نتيجة ${ar(m.ok)} من ${ar(m.n)}` : nQuestions(x.q.length)} onPress={() => run(startReady(x, lim))} />;
         })}
       </View>
       <Mut>أسئلتها ثابتة، فتقارن نتيجتك بنتيجتك السابقة. نصها من المصحف المعتمد، ولم يراجعها مختص بعد.</Mut>
@@ -170,7 +219,7 @@ export function ExamLog() {
       <View>
         {[...L].reverse().slice(0, shown).map(({ e, x }) => {
           const m = markOf(x);
-          return <Li key={e.id} t={examName(x)} d={`${when(e.day, day)} · أصبت في ${ar(m.ok)} من ${ar(m.n)}${m.n < x.n ? ' · لم يكتمل' : ''}`} onPress={() => to('exam-result', { id: e.id })} />;
+          return <Li key={e.id} t={examName(x)} d={`${when(e.day, day)} · أصبت في ${ar(m.ok)} من ${ar(m.n)}${m.none && !x.out ? ' · لم يكتمل' : ''} · ${tookText(e)}`} onPress={() => to('exam-result', { id: e.id })} />;
         })}
       </View>
       {L.length > shown ? <Btn soft t="اعرض المزيد" onPress={() => setShown(shown + 30)} /> : null}
@@ -193,4 +242,13 @@ function Trend({ L }: { L: Exam[] }) {
   );
 }
 
-const s = StyleSheet.create({ trend: { flexDirection: 'row', alignItems: 'flex-end', height: 84, gap: 2 } });
+const s = StyleSheet.create({
+  trend: { flexDirection: 'row', alignItems: 'flex-end', height: 84, gap: 2 },
+  hero: { backgroundColor: C.primaryTeal, borderRadius: 22, padding: 15, gap: 14 },
+  heroIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: C.primaryTeal600, alignItems: 'center', justifyContent: 'center' },
+  heroGo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 15, backgroundColor: C.accentBrass },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { flexGrow: 1, flexBasis: '46%', minHeight: 132, borderRadius: 20, borderWidth: 1.5, borderColor: C.borderSand2, backgroundColor: C.surfaceCard, padding: 13, gap: 10 },
+  tileIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.primaryTeal, alignItems: 'center', justifyContent: 'center' },
+  count: { minWidth: 30, height: 30, borderRadius: 15, paddingHorizontal: 8, backgroundColor: C.hint, justifyContent: 'center' },
+});

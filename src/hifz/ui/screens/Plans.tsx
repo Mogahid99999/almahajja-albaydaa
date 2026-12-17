@@ -13,7 +13,8 @@ import { farNow, nearNow, poolsWith, wirdOn } from '../../model/wird';
 import { ar, dayDate, dayName, nAyat, nDays, nFaces, passage, when } from '../../model/words';
 import { actWithUndo, goalsOf, setDoc, useHifz } from '../../store';
 import { askPick, to } from '../go';
-import { Btn, C, Chips, DayField, Fold, H3, Ic, Li, Link, Mut, P, Ring, Sheet, Tag, useFolds } from '../kit';
+import { DayField } from '../Calendar';
+import { Btn, C, Chips, Fold, H3, Ic, Li, Link, Mut, P, Ring, Sheet, Tag, useFolds } from '../kit';
 import { KIND } from '../names';
 
 /** A card with a ring: how far, its name, where it stands. */

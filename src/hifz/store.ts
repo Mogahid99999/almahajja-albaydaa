@@ -21,7 +21,7 @@ import type { DayPlan } from './engine/plan';
 import type { Segs } from './engine/segs';
 import { EMPTY_TODAY, planToday, withShown, type Today } from './model/day';
 import type { By, Start } from './model/picker';
-import { examEvent, type LiveExam } from './model/exam';
+import { examEvent, leftOf, timeUp, type LiveExam } from './model/exam';
 import type { Mark } from './model/session';
 import { dayOf } from './model/words';
 
@@ -146,6 +146,7 @@ export async function openHifz(uid: string): Promise<void> {
     show(x, row ?? EMPTY_TODAY);
     // A session still «live» here was cut off by the app closing.
     set({ status: 'ready', resume: session?.live ?? session?.resume ?? null, last: last ? (JSON.parse(last) as LastPicks) : {}, exam: exam ? (JSON.parse(exam) as LiveExam | null) : null });
+    watchExam();
     quiet(tidy(opened, day, Date.now()));
     await retryRefused(opened, day).catch((e) => console.warn('hifz: refused', e));
   } catch (e) {
@@ -308,13 +309,28 @@ export function rememberPick(k: Start, L: Segs, kept: boolean): void {
 export function keepExam(x: LiveExam | null): void {
   set({ exam: x });
   if (db) quiet(writeMeta(db, 'exam', JSON.stringify(x)));
+  watchExam();
+}
+let bell: ReturnType<typeof setTimeout> | null = null;
+/** The time allowed runs out wherever the student is: in the exam, elsewhere in the app, or with it closed (then at the next opening). */
+function watchExam(): void {
+  if (bell) clearTimeout(bell);
+  bell = null;
+  const { exam } = get();
+  if (!exam?.lim || exam.done.length >= exam.L.length) return;
+  if (timeUp(exam, Date.now())) quiet(endExam().then((id) => void (id && say('انتهى وقت الاختبار، وحُفظت نتيجته في السجل'))));
+  else bell = setTimeout(watchExam, Math.max(50, leftOf(exam, Date.now())! * 1000));
 }
 /** Write what was answered, once, whatever happens in between: the event has the exam's own id. */
-export async function endExam(): Promise<string | null> {
-  const { exam, day } = get();
-  const e = exam && examEvent(exam, day);
+let ending: Promise<string | null> | null = null;
+export const endExam = (): Promise<string | null> => (ending ??= writeExam().finally(() => (ending = null)));
+async function writeExam(): Promise<string | null> {
+  const { exam } = get();
+  // One whose time ran out with the app closed belongs to the day it ran out.
+  const at = Math.min(Date.now(), exam?.lim && exam.at !== undefined ? exam.at + exam.lim * 60_000 : Infinity);
+  const e = exam && examEvent(exam, dayOf(new Date(at)), Date.now());
   if (e) await act({ events: [e] });
-  keepExam(null);
+  if (get().exam?.id === exam?.id) keepExam(null);
   return e?.id ?? null;
 }
 
@@ -340,8 +356,10 @@ export function endSession(resume?: Mark | null): void {
   saveSession();
 }
 AppState.addEventListener('change', (s) => {
-  if (s === 'active') quiet(refreshDay());
-  else if (timer) saveSession();
+  if (s === 'active') {
+    quiet(refreshDay());
+    watchExam();
+  } else if (timer) saveSession();
 });
 
 // ── Passing messages ──

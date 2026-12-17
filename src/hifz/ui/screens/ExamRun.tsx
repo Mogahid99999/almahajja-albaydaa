@@ -1,7 +1,7 @@
 /** One question after another, and what came of them. Every word of the Quran is read from the approved text. */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { openMushafReader } from '@/mushaf/open';
@@ -10,14 +10,15 @@ import { useQuranText } from '@/mushaf/text';
 import { around, ayahAt, fourWords, goingOnEnd, openingEnd, reshuffle, tailStart, typeOf, wordAt, type Question } from '../../engine/exam';
 import { some } from '../../engine/segs';
 import { isDifference, pairKey, type Pair } from '../../engine/similar';
-import { answersOf, byType, markOf, ofRow, placesOf, toRow, type Answered } from '../../model/exam';
-import { ar, ayahName, cnt, pageNo, suraName } from '../../model/words';
+import { answersOf, byType, markOf, ofRow, placesOf, spentOf, timeUp, toRow, type Answered, type LiveExam } from '../../model/exam';
+import { ar, ayahName, cnt, minSec, nMin, pageNo, suraName } from '../../model/words';
 import { endExam, keepExam, say, similarOf, useHifz } from '../../store';
 import { AyahWords } from '../ayah';
-import { examName, run, startExam, TYPE_NAME } from '../exam';
+import { examName, run, startExam, tookText, TYPE_NAME } from '../exam';
 import { begin, leave, swapTo } from '../go';
 import { Bar, Btn, C, Card, H3, Head, Ic, Line, Link, Mut, P, Page, Tog, useBack } from '../kit';
 import { NoteLine } from '../notes';
+import { useLeft } from '../useLeft';
 import { useHafsFont } from '../useMushaf';
 import { NOTE, percent } from './Exams';
 import { Compare, keepSimilar } from './Similar';
@@ -74,13 +75,32 @@ function Shown({ q, text, open }: { q: Question; text: Text; open?: boolean }) {
   return <Card><Mut>{`${named ? ayahName(q.g) : 'من القرآن الكريم'}${open ? ` · ص ${ar(pageNo(q.g))}` : ''}`}</Mut>{body()}</Card>;
 }
 
+/** Beside the title, quiet until the last minute. */
+function Clock({ x }: { x: LiveExam }) {
+  const left = useLeft(x) ?? 0;
+  const near = left <= 60;
+  return (
+    <View accessible accessibilityRole="timer" accessibilityLabel={`بقي من الوقت ${nMin(Math.round(left / 60))}`} style={[s.clock, near && { backgroundColor: C.hint }]}>
+      <Txt size={15} weight="semibold" align="center" color={near ? C.hintInk : C.primaryTeal} numberOfLines={1} maxFontSizeMultiplier={1.2}>{minSec(left)}</Txt>
+    </View>
+  );
+}
+
 export function ExamRun() {
   const x = useHifz((h) => h.exam);
   const { text } = useQuranText();
   const font = useHafsFont();
   /** The question on the screen: the first not answered, then on by «التالي». */
   const [i, setI] = useState(() => Math.min(x?.done.length ?? 0, (x?.L.length ?? 1) - 1));
-  const t0 = useRef(Date.now());
+  const id = useRef(x?.id);
+  /** Since when the exam has been on the screen: without a limit only that time counts. */
+  const from = useRef(Date.now());
+  const spent = (y: LiveExam): number => {
+    const now = Date.now();
+    const on = Math.min(600, Math.max(0, (now - from.current) / 1000));
+    from.current = now;
+    return y.lim ? spentOf(y, now) : y.dur + on;
+  };
   const ending = useRef(false);
   const all = !!x && x.done.length >= x.L.length;
   const end = () => {
@@ -91,32 +111,45 @@ export function ExamRun() {
   const back = () => {
     if (all) return end();
     leave();
-    if (x?.done.length) say('حُفظ مكانك. أكمله من «اختبارات» متى شئت');
+    if (x?.lim) say('حُفظ مكانك، والوقت يمضي. أكمله من «اختبارات»');
+    else if (x?.done.length) say('حُفظ مكانك. أكمله من «اختبارات» متى شئت');
   };
   useBack(back);
   useEffect(() => {
     if (!x && !ending.current) leave();
+    const keep = () => {
+      const y = useHifz.getState().exam;
+      if (y && y.id === id.current && y.done.length < y.L.length) keepExam({ ...y, dur: spent(y) });
+    };
+    const sub = AppState.addEventListener('change', (a) => (a === 'active' ? void (from.current = Date.now()) : keep()));
+    return () => {
+      sub.remove();
+      keep();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The time ran out (store.ts wrote it): what came of it.
+  useEffect(() => {
+    if (x || ending.current || !id.current) return;
+    if (useHifz.getState().events.some((e) => e.id === id.current)) swapTo('exam-result', { id: id.current });
+  }, [x]);
   if (!x || !text || !font) return <View style={{ flex: 1, backgroundColor: C.bgSand }} />;
   const q = x.L[i];
   const given = x.done[i] ? ofRow(x.done[i]) : null;
   const answer = (picked: number, words?: number[]) => {
     if (given) return;
-    // Away from the phone for long is not time spent on a question.
-    const spent = Math.min(300, (Date.now() - t0.current) / 1000);
-    keepExam({ ...x, done: [...x.done, toRow(q, picked, words)], dur: x.dur + spent });
+    if (timeUp(x, Date.now())) return end();
+    keepExam({ ...x, done: [...x.done, toRow(q, picked, words)], dur: spent(x) });
   };
   const next = () => {
-    t0.current = Date.now();
     if (i + 1 < x.L.length) setI(i + 1);
     else end();
   };
-  return <Ask key={`${x.id}${i}`} q={q} text={text} title={`السؤال ${ar(i + 1)} من ${ar(x.L.length)}`} sub={TYPE_NAME[typeOf(q.k)]} f={x.done.length / x.L.length} given={given} last={i === x.L.length - 1} onClose={back} onAnswer={answer} onNext={next} />;
+  return <Ask key={`${x.id}${i}`} q={q} text={text} title={`السؤال ${ar(i + 1)} من ${ar(x.L.length)}`} sub={TYPE_NAME[typeOf(q.k)]} f={x.done.length / x.L.length} given={given} last={i === x.L.length - 1} end={x.lim ? <Clock x={x} /> : undefined} onClose={back} onAnswer={answer} onNext={next} />;
 }
 
-function Ask({ q, text, title, sub, f, given, last, onClose, onAnswer, onNext }: {
-  q: Question; text: Text; title: string; sub: string; f: number; given: Answered | null; last: boolean; onClose: () => void; onAnswer: (picked: number, words?: number[]) => void; onNext: () => void;
+function Ask({ q, text, title, sub, f, given, last, end, onClose, onAnswer, onNext }: {
+  q: Question; text: Text; title: string; sub: string; f: number; given: Answered | null; last: boolean; end?: ReactNode; onClose: () => void; onAnswer: (picked: number, words?: number[]) => void; onNext: () => void;
 }) {
   const router = useRouter();
   const [sel, setSel] = useState<number[]>([]);
@@ -124,7 +157,7 @@ function Ask({ q, text, title, sub, f, given, last, onClose, onAnswer, onNext }:
   const check = () => onAnswer(isDifference(text, { ty: 'dif', pair: [q.x, q.g], k: 1, n: q.y }, sel) ? 1 : 0, sel);
   return (
     <Page
-      head={<View style={{ backgroundColor: C.paper }}><TopBar title={title} sub={sub} onClose={onClose} closeLabel="الخروج من الاختبار" /><View style={{ paddingHorizontal: 14, paddingBottom: 8 }}><Bar f={f} /></View></View>}
+      head={<View style={{ backgroundColor: C.paper }}><TopBar title={title} sub={sub} onClose={onClose} closeLabel="الخروج من الاختبار" end={end} /><View style={{ paddingHorizontal: 14, paddingBottom: 8 }}><Bar f={f} /></View></View>}
       foot={given ? <Btn big t={last ? 'النتيجة' : 'التالي'} onPress={onNext} /> : touch ? <><Btn big off={!sel.length} t="تحقّق" onPress={check} /><Link t="لا أعرف" onPress={() => onAnswer(-1)} /></> : <Link t="لا أعرف" onPress={() => onAnswer(-1)} />}
     >
       {given ? <Verdict x={given} /> : <H3 style={{ textAlign: 'center' }}>{askOf(q)}</H3>}
@@ -204,15 +237,16 @@ export function ExamResult() {
   return (
     <Page
       head={<Head title="نتيجتك" sub={examName(e.exam)} onBack={leave} />}
-      foot={wrong.length ? <><Btn big t="أعد ما أخطأت فيه" onPress={() => run(startExam('redo', wrong.map((x) => reshuffle(x.q)), undefined, true))} /><Link t="يكفي الآن" onPress={leave} /></> : <Btn big t="تم" onPress={leave} />}
+      foot={wrong.length ? <><Btn big t="أعد ما أخطأت فيه" onPress={() => run(startExam('redo', wrong.map((x) => reshuffle(x.q)), { replace: true }))} /><Link t="يكفي الآن" onPress={leave} /></> : <Btn big t="تم" onPress={leave} />}
     >
       <View style={{ alignItems: 'center', gap: 4, paddingVertical: 8 }}>
-        <Ic name={wrong.length ? 'book-open' : 'check-circle'} size={38} color={wrong.length ? C.primaryTeal : C.okInk} />
+        <Ic name={wrong.length || m.none ? 'book-open' : 'check-circle'} size={38} color={wrong.length || m.none ? C.primaryTeal : C.okInk} />
         <Txt weight="display" size={21} align="center" color={C.primaryTeal} style={{ alignSelf: 'stretch', lineHeight: 36 }}>{`أصبت في ${ar(m.ok)} من ${ar(m.n)}`}</Txt>
-        <Mut align="center">{`${percent(m.n ? m.ok / m.n : 0)} · الصواب ${ar(m.ok)} · الخطأ ${ar(m.n - m.ok)}${m.n < e.exam.n ? ` · بقي ${ar(e.exam.n - m.n)} دون جواب` : ''}`}</Mut>
+        <Mut align="center">{[percent(m.n ? m.ok / m.n : 0), `الصواب ${ar(m.ok)}`, `الخطأ ${ar(m.bad)}`, m.idk ? `لا أعرف ${ar(m.idk)}` : '', m.none ? `دون جواب ${ar(m.none)}` : ''].filter(Boolean).join('، ')}</Mut>
+        <Mut align="center">{`المدة: ${tookText(e)}`}</Mut>
       </View>
-      <Card style={{ gap: 0 }}>{byType(L).map((x) => <Line key={x.t} t={TYPE_NAME[x.t]} v={`${ar(x.ok)} من ${ar(x.n)}`} />)}</Card>
-      {wrong.length ? <H3>راجع ما أخطأت فيه</H3> : <P align="center">أحسنت، تقبّل الله منك.</P>}
+      {L.length ? <Card style={{ gap: 0 }}>{byType(L).map((x) => <Line key={x.t} t={TYPE_NAME[x.t]} v={`${ar(x.ok)} من ${ar(x.n)}`} />)}</Card> : null}
+      {wrong.length ? <H3>راجع ما أخطأت فيه</H3> : m.none ? null : <P align="center">أحسنت، تقبّل الله منك.</P>}
       {some(places) ? <Btn soft icon="rotate-ccw" t="راجع مواضعها في المصحف" onPress={() => begin('review', places)} /> : null}
       {wrong.slice(0, shown).map((x, n) => <Missed key={n} x={x} text={text} />)}
       {wrong.length > shown ? <Link t="اعرض المزيد" onPress={() => setShown(shown + 10)} /> : null}
@@ -241,6 +275,7 @@ function Missed({ x, text }: { x: Answered; text: Text }) {
 }
 
 const s = StyleSheet.create({
+  clock: { minWidth: 56, height: 36, borderRadius: 18, paddingHorizontal: 8, justifyContent: 'center' },
   verdict: { flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 14, padding: 12 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 58, borderRadius: 16, borderWidth: 1.5, borderColor: C.borderSand2, backgroundColor: C.field, paddingHorizontal: 14, paddingVertical: 8 },
 });

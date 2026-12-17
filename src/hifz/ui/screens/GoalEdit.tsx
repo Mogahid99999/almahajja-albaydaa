@@ -10,7 +10,8 @@ import { EXAMPLES, goalSentence, METRICS, newGoal, PERIODS } from '../../model/g
 import { passage } from '../../model/words';
 import { actWithUndo, goalsOf, say, setDoc, useHifz } from '../../store';
 import { askPick, leave } from '../go';
-import { Btn, C, Card, Chips, DayField, Fold, H3, Head, Mut, Page, Row, Step, useBack, useFolds } from '../kit';
+import { DayField } from '../Calendar';
+import { Btn, C, Card, Chips, Fold, H3, Head, Mut, Page, Row, Step, useBack, useFolds } from '../kit';
 
 const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[];
 

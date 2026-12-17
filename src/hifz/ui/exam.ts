@@ -3,7 +3,7 @@ import { loadQuranText } from '@/mushaf/text';
 
 import { DATA, READY, readyName, readyQuestions, type Ready } from '../data/exams';
 import { touches } from '../data/similar';
-import { newId, type ExamMode } from '../engine/events';
+import { newId, type ExamMode, type HifzEvent } from '../engine/events';
 import { buildExam, reshuffle, shuffled, type Difficulty, type ExamType, type Question, TYPES } from '../engine/exam';
 import { levelOf } from '../engine/metrics';
 import { keptOf } from '../engine/plan';
@@ -11,7 +11,7 @@ import { juzStart, suraStart } from '../engine/quran';
 import { both, has, norm, some, union, type Seg, type Segs } from '../engine/segs';
 import { pairKey, type Pair } from '../engine/similar';
 import { examsOf, mistakesOf, recentKeys, type Mistake } from '../model/exam';
-import { pageSeg } from '../model/words';
+import { ar, nMin, pageSeg } from '../model/words';
 import { endExam, keepExam, say, similarOf, spotsOf, useHifz } from '../store';
 import { swapTo, to } from './go';
 
@@ -22,14 +22,18 @@ export const examName = (x: { m: ExamMode; t?: string }): string => {
   return r ? readyName(r) : MODE[x.m];
 };
 
+export const limitText = (lim?: number): string => (lim ? nMin(lim) : 'بلا وقت محدد');
+/** How long it took, and the limit it had. */
+export const tookText = (e: HifzEvent): string => `${nMin(Math.round((e.dur ?? 0) / 60))}${e.exam?.lim ? ` من ${ar(e.exam.lim)}` : ''}${e.exam?.out ? '، وانتهى الوقت' : ''}`;
+
 /** Open these questions. One left unfinished is recorded with what was answered in it. */
-export async function startExam(m: ExamMode, L: Question[], t?: string, replace = false): Promise<void> {
+export async function startExam(m: ExamMode, L: Question[], { t, lim, replace }: { t?: string; lim?: number; replace?: boolean } = {}): Promise<void> {
   if (!L.length) return;
   await endExam().catch(() => {});
-  keepExam({ id: newId(), m, ...(t ? { t } : {}), L, done: [], dur: 0 });
+  keepExam({ id: newId(), m, ...(t ? { t } : {}), L, done: [], dur: 0, ...(lim ? { lim, at: Date.now() } : {}) });
   (replace ? swapTo : to)('exam');
 }
-export const startReady = (x: Ready): Promise<void> => startExam('ready', readyQuestions(x).map((q) => reshuffle(q)), x.id);
+export const startReady = (x: Ready, lim?: number): Promise<void> => startExam('ready', readyQuestions(x).map((q) => reshuffle(q)), { t: x.id, lim });
 
 export const savedPairs = (): Pair[] => DATA.pairs.filter((p) => similarOf(useHifz.getState().docs, pairKey(p)).sv);
 export const segsOf = (L: readonly number[]): Segs => norm(L.map((g): Seg => [g, g]));
