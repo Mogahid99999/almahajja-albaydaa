@@ -11,12 +11,12 @@ import { Txt } from '@/components/ui';
 import { openMushafReader } from '@/mushaf/open';
 import { useQuranText } from '@/mushaf/text';
 
-import { pairName, PAIRS, REVIEW_NOTE, sameSura, touches } from '../../data/similar';
+import { asks as canAsk, pairName, PAIRS, REVIEW_NOTE, sameSura, touches } from '../../data/similar';
 import { newId, type QuizAnswer } from '../../engine/events';
 import { keptOf } from '../../engine/plan';
 import { juzOf, suraOf } from '../../engine/quran';
 import type { Segs } from '../../engine/segs';
-import { buildQuiz, canAsk, difference, isDifference, isRepeated, pairKey, quizResults, type Pair, type Question } from '../../engine/similar';
+import { buildQuiz, difference, isDifference, isRepeated, pairKey, quizResults, type Pair, type Question } from '../../engine/similar';
 import { ar, ayahName, cnt, nQuestions, nSpots, pageNo, suraName } from '../../model/words';
 import { act, say, setDoc, similarOf, useHifz } from '../../store';
 import { AyahWords, Opening } from '../ayah';
@@ -27,6 +27,8 @@ import { useHafsFont } from '../useMushaf';
 import { TopBar } from './Session';
 
 const MAX = 10;
+/** Places shown at a time. */
+const STEP = 30;
 const NOTE = `${REVIEW_NOTE} النص من المصحف المعتمد، والمميَّز هو اختلاف حروف الكلمات بين الموضعين.`;
 const nWords = (n: number) => cnt(n, 'كلمة واحدة', 'كلمتان', 'كلمات', 'كلمة');
 const useResults = () => {
@@ -63,10 +65,14 @@ export function SimilarHome() {
   const mine = useMemo(() => PAIRS.filter((p) => touches(p, K)), [K]);
   const saved = (p: Pair) => similarOf(docs, pairKey(p)).sv;
   const [f, setF] = useState<Filter>(mine.length ? 'mine' : 'all');
-  const list = f === 'mine' ? mine : PAIRS.filter((p) => (f === 'same' ? sameSura(p) : f === 'diff' ? !sameSura(p) : f === 'sv' ? saved(p) : true));
+  const [where, setWhere] = useState(0);
+  const [shown, setShown] = useState(STEP);
+  const everySura = useMemo(() => [...new Set(PAIRS.flatMap((p) => p.map(suraOf)))].sort((a, b) => a - b), []);
+  const inSura = (p: Pair) => !where || p.some((g) => suraOf(g) === everySura[where - 1]);
+  const list = (f === 'mine' ? mine : PAIRS.filter((p) => (f === 'same' ? sameSura(p) : f === 'diff' ? !sameSura(p) : f === 'sv' ? saved(p) : true))).filter(inSura);
 
   const results = useResults();
-  const asks = useMemo(() => (text ? PAIRS.filter((p) => canAsk(text, p)) : []), [text]);
+  const asks = useMemo(() => PAIRS.filter(canAsk), []);
   const suras = useMemo(() => [...new Set(asks.flatMap((p) => p.map(suraOf)))].sort((a, b) => a - b), [asks]);
   const juz = useMemo(() => [...new Set(asks.flatMap((p) => p.map(juzOf)))].sort((a, b) => a - b), [asks]);
   const [want, setSc] = useState<Scope | null>(null);
@@ -85,8 +91,11 @@ export function SimilarHome() {
     return (
       <Page key="see" bar head={<Head title="المتشابهات" onBack={leave} />}>
         {seg}
-        <Chips L={[['mine', 'في محفوظي'], ['all', 'الكل'], ['same', 'في السورة نفسها'], ['diff', 'بين سورتين'], ['sv', 'حفظتها للمراجعة']]} on={(k) => k === f} onPick={setF} />
-        {list.map((p) => <PairRow key={pairKey(p)} p={p} text={text} />)}
+        <Chips L={[['mine', 'في محفوظي'], ['all', 'الكل'], ['same', 'في السورة نفسها'], ['diff', 'بين سورتين'], ['sv', 'حفظتها للمراجعة']]} on={(k) => k === f} onPick={(k) => { setF(k); setShown(STEP); }} />
+        <Select label="السورة" n={everySura.length + 1} v={where} text={(i) => (i ? suraName(everySura[i - 1]) : 'كل السور')} onPick={(i) => { setWhere(i); setShown(STEP); }} />
+        {list.length > STEP ? <Mut align="center">{nSpots(list.length)}</Mut> : null}
+        {list.slice(0, shown).map((p) => <PairRow key={pairKey(p)} p={p} text={text} />)}
+        {list.length > shown ? <Link t="اعرض المزيد" onPress={() => setShown(shown + STEP)} /> : null}
         {list.length ? null : <Empty t={f === 'sv' ? 'لم تحفظ شيئًا للمراجعة بعد.' : 'لا شيء هنا.'} />}
         <Mut>{NOTE}</Mut>
       </Page>

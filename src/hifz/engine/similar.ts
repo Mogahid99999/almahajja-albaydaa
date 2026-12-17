@@ -12,7 +12,7 @@ export type QuestionType = QuizAnswer['ty'];
 export type Question = { pair: Pair; /** The ayah asked about: pair[k]. */ k: 0 | 1 } & (
   | { ty: 'dif'; n: number }
   | { ty: 'cpl'; /** Words shared at the start. */ i: number; choices: string[]; answer: number }
-  | { ty: 'sur'; /** The two texts are the same: show the ayah before it too. */ same: boolean; choices: number[]; answer: number }
+  | { ty: 'sur'; /** The other sura has these very words: show the ayah before it too. */ same: boolean; choices: number[]; answer: number }
 );
 
 const wordsOf = (text: readonly string[], g: number): string[] => text[g].split(' ');
@@ -20,7 +20,15 @@ const wordsOf = (text: readonly string[], g: number): string[] => text[g].split(
 export const lettersOf = (w: string): string =>
   w.replace(/[ٰۥۦ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[^ء-ي]|ـ/g, '');
 const bareWords = (text: readonly string[], g: number) => wordsOf(text, g).map(lettersOf);
-const bareAyah = (text: readonly string[], g: number) => bareWords(text, g).filter(Boolean).join(' ');
+/** Kept: a question about a sura looks through every ayah of the suras near it. */
+const bareOf = new WeakMap<readonly string[], Map<number, string>>();
+function bareAyah(text: readonly string[], g: number): string {
+  let m = bareOf.get(text);
+  if (!m) bareOf.set(text, (m = new Map()));
+  let t = m.get(g);
+  if (t === undefined) m.set(g, (t = bareWords(text, g).filter(Boolean).join(' ')));
+  return t;
+}
 
 /** Word numbers outside the longest run common to both ayat. */
 export function difference(text: readonly string[], [g1, g2]: Pair): [Set<number>, Set<number>] {
@@ -78,8 +86,9 @@ export function question(text: readonly string[], pair: Pair, ty: QuestionType, 
   const g = pair[k];
   const o = pair[1 - k];
   if (ty === 'dif') {
+    if (wordsOf(text, g).length > 30) return null;
     const n = difference(text, pair)[k].size;
-    return n > 0 && n <= 5 && wordsOf(text, g).length <= 30 ? { ty, pair, k, n } : null;
+    return n > 0 && n <= 5 ? { ty, pair, k, n } : null;
   }
   if (ty === 'cpl') {
     const A = bareWords(text, g);
@@ -98,15 +107,18 @@ export function question(text: readonly string[], pair: Pair, ty: QuestionType, 
   const s2 = suraOf(o);
   if (s === s2) return null;
   const t = bareAyah(text, g);
-  const same = t === bareAyah(text, o);
-  if (same && g === suraStart(s)) return null;
+  /** Where a sura has these very words. */
+  const inSura = (x: number): number[] => {
+    const at: number[] = [];
+    for (let a = suraStart(x); a < suraStart(x + 1); a++) if (bareAyah(text, a) === t) at.push(a);
+    return at;
+  };
+  const twins = inSura(s2);
+  const same = twins.length > 0;
+  // Told apart by the ayah before it, so there must be one, and not the same one.
+  if (same && (g === suraStart(s) || twins.some((a) => a > suraStart(s2) && bareAyah(text, a - 1) === bareAyah(text, g - 1)))) return null;
   const near: number[] = [];
-  for (let x = Math.max(0, s - 12); x <= Math.min(113, s + 12); x++) {
-    if (x === s || x === s2) continue;
-    let found = false;
-    for (let a = suraStart(x); a < suraStart(x + 1) && !found; a++) found = bareAyah(text, a) === t;
-    if (!found) near.push(x);
-  }
+  for (let x = Math.max(0, s - 12); x <= Math.min(113, s + 12); x++) if (x !== s && x !== s2 && !inSura(x).length) near.push(x);
   const choices = shuffled([s, s2, ...shuffled(near, random).slice(0, 2)], random);
   return { ty, pair, k, same, choices, answer: choices.indexOf(s) };
 }
@@ -123,6 +135,7 @@ export function questionsOf(text: readonly string[], pair: Pair, random: Random 
     random,
   );
 }
+/** Slow over a long list: the app asks data/similar.ts instead. */
 export const canAsk = (text: readonly string[], pair: Pair): boolean => questionsOf(text, pair, () => 0).length > 0;
 
 // ── Results and what comes first ──
@@ -151,20 +164,27 @@ const rank = (r: PairResult | undefined): number => (isRepeated(r) ? 0 : !r ? 2 
 /** Up to `max` questions: what keeps going wrong, then last time's mistakes, then never asked, then the oldest. */
 export function buildQuiz(text: readonly string[], pairs: readonly Pair[], results: ReadonlyMap<string, PairResult>, max = 10, random: Random = Math.random): Question[] {
   const of = (p: Pair) => results.get(pairKey(p));
-  const lists = shuffled(pairs, random)
-    .sort((a, b) => rank(of(a)) - rank(of(b)) || (of(a)?.day ?? 0) - (of(b)?.day ?? 0))
-    .map((p) => {
+  const inTurn = shuffled(pairs, random).sort((a, b) => rank(of(a)) - rank(of(b)) || (of(a)?.day ?? 0) - (of(b)?.day ?? 0));
+  const made = new Map<Pair, { L: Question[]; missed: boolean }>();
+  // Made when its turn comes: the list is long, the quiz is ten.
+  const questionsFor = (p: Pair) => {
+    let x = made.get(p);
+    if (!x) {
       const L = questionsOf(text, p, random);
       const r = of(p);
       // Ask the kind that went wrong last time first.
       if (r && !r.run) L.sort((a, b) => Number(b.ty === r.wrongType) - Number(a.ty === r.wrongType));
-      return { L, missed: !!r && !r.run };
-    });
+      made.set(p, (x = { L, missed: !!r && !r.run }));
+    }
+    return x;
+  };
   const out: Question[] = [];
   const used: Record<QuestionType, number> = { dif: 0, cpl: 0, sur: 0 };
   for (let round = 0; round < 2; round++)
-    for (const { L, missed } of lists) {
-      if (out.length >= max || !L.length) continue;
+    for (const p of inTurn) {
+      if (out.length >= max) return out;
+      const { L, missed } = questionsFor(p);
+      if (!L.length) continue;
       if (round === 0 && !missed) L.sort((a, b) => used[a.ty] - used[b.ty]);
       const q = L.shift()!;
       used[q.ty]++;

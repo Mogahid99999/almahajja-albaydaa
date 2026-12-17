@@ -4,16 +4,18 @@
  * one right answer, and that answer read from the ayah itself, not from the
  * code that made the question.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 import { suraOf, suraStart } from '../../engine/quran';
-import { buildQuiz, difference, isDifference, isRepeated, pairKey, question, quizResults } from '../../engine/similar';
-import { PAIRS } from '../similar';
+import { buildQuiz, canAsk, difference, isDifference, isRepeated, pairKey, question, quizResults } from '../../engine/similar';
+import { asks, PAIRS } from '../similar';
+import file from '../similar.json';
 
 const text = readFileSync('assets/mushaf/hafs-v22.txt', 'utf8').split(/\r?\n/).slice(0, 6236);
 /** Consonants only, written again here on purpose. */
 const bare = (w: string) => w.normalize('NFC').replace(/[ٰۥۦ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[^\u0621-\u063A\u0641-\u064A]/g, '');
-const ayah = (g: number) => text[g].split(' ').map(bare).filter(Boolean).join(' ');
+const ayat = text.map((t) => t.split(' ').map(bare).filter(Boolean).join(' '));
+const ayah = (g: number) => ayat[g];
 
 test('the file: two different ayat each, in order, none twice', () => {
   for (const [a, b] of PAIRS) expect(a >= 0 && a < b && b < 6236).toBe(true);
@@ -54,12 +56,20 @@ test('every question of every place has one right answer, from the ayah itself',
             if (q.same) {
               expect(has).toContain(suraOf(g));
               expect(has.length).toBe(2);
-              expect(ayah(g - 1)).not.toBe(ayah(pair[1 - k] - 1));
+              const x = suraOf(pair[1 - k]);
+              for (let a = suraStart(x) + 1; a < suraStart(x + 1); a++) if (ayah(a) === ayah(g)) expect([at, ayah(a - 1)]).not.toEqual([at, ayah(g - 1)]);
             } else expect([at, has]).toEqual([at, [suraOf(g)]]);
           }
         }
   expect(asked.dif && asked.cpl && asked.sur).toBeTruthy();
-});
+}, 120_000);
+
+test('what is offered for a quiz is exactly what a question can be made from', () => {
+  const see = PAIRS.filter((p) => !canAsk(text, p)).map(pairKey);
+  // After scripts/hifz/build-similar.mjs: run this once with UPDATE_SIMILAR=1.
+  if (process.env.UPDATE_SIMILAR) return writeFileSync('src/hifz/data/similar.json', `${JSON.stringify({ ...file, see })}\n`);
+  expect(PAIRS.filter((p) => !asks(p)).map(pairKey)).toEqual(see);
+}, 120_000);
 
 test('what keeps going wrong comes first, and leaves after two right answers in a row', () => {
   const p = PAIRS.find((x) => question(text, x, 'dif', 0) ?? question(text, x, 'cpl', 0))!;

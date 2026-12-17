@@ -9,11 +9,10 @@ import { View } from 'react-native';
 import type { AyahMark, SessionWords } from '@/components/mushaf/MushafPage';
 import { Txt } from '@/components/ui';
 
-import { PAIRS, touches } from '../../data/similar';
+import { asks, PAIRS, touches } from '../../data/similar';
 import type { SelfRating } from '../../engine/events';
 import { cyclePool, farPool, isLive, keptOf, nearPool } from '../../engine/plan';
 import { both, size, some, type Seg } from '../../engine/segs';
-import { canAsk } from '../../engine/similar';
 import { hasWard } from '../../model/wird';
 import { asksWhere, covered, endOf, gained, mostlyKept, newMark, outcomeChange, undoChange, type Mark, type Outcome } from '../../model/session';
 import { ar, nAyatObj, nOf, nSpots, nTimesObj, pageNo, pageSeg, passage, passages } from '../../model/words';
@@ -87,7 +86,7 @@ export function Done({ rec, setRec, text, onNext, onBack }: { rec: Recorded; set
     : item ? { t: passages(item.segs), go: () => onNext(itemMark(item)) } : null;
   const spots = spotsOf(h.docs, a, b);
   const nStumbles = spots.filter((x) => x.stumble).length;
-  const similar = useMemo(() => (text ? PAIRS.filter((x) => touches(x, [[a, b]]) && canAsk(text, x)).length : 0), [text, a, b]);
+  const similar = useMemo(() => PAIRS.filter((x) => touches(x, [[a, b]]) && asks(x)).length, [a, b]);
   const [x, y] = [pageNo(a), pageNo(o.b)];
   const stopped = Math.min(rec.maxPage, y - 1);
   const said = [nStumbles && `${nSpots(nStumbles)} للتعثر`, note.trim() && 'ملاحظة', o.later && 'موعد'].filter(Boolean).join(' · ');
