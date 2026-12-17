@@ -366,6 +366,15 @@ describe('الانقطاع والإغلاق', () => {
     await w.pass(3 * MIN + 10_000);
     expect(w.last('pa', 'end')).toMatchObject({ why: 'conn' });
   });
+  it('فقد خادم الصوت الغرفة (أُعيد تشغيله): طلب العودة يفتحها من جديد', async () => {
+    await begin();
+    w.rooms.delete('p');
+    const n = w.opened.length;
+    await w.c.says('pa', { t: 'join' });
+    expect(w.opened.length).toBe(n + 1);
+    expect(w.all('pa', 'go')).toHaveLength(2);
+  });
+
   it('انقطع الاثنان: دقيقة', async () => {
     await begin();
     w.leave('p', 'pa'); w.leave('p', 'pb');

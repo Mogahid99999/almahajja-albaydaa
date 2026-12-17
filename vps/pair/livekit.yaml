@@ -8,7 +8,8 @@ log_level: warn
 rtc:
   tcp_port: 7883
   udp_port: 7884
-  use_external_ip: true
+  use_external_ip: false # behind Docker the check fails (hairpin): the address is given, as for the lectures
+  node_ip: 161.97.135.4
 room:
   auto_create: false # only the coordinator opens rooms
   empty_timeout: 60

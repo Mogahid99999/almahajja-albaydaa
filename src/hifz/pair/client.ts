@@ -495,6 +495,9 @@ const SAYS: Record<string, string> = {
   other: 'لك جلسة تسميع أخرى قائمة',
   none: 'لم يكتمل دخولكما، فانتهت الجلسة.',
   one: 'لم يكتمل دخولكما، فانتهت الجلسة.',
+  time: 'انتهى وقت الجلسة.',
+  conn: 'انقطع الاتصال، فانتهت الجلسة.',
+  admin: 'أوقفت الإدارة الجلسات مؤقتًا. نعتذر.',
 };
 const REAL: readonly string[] = ['left', 'time', 'conn', 'admin'];
 async function ended(m: End): Promise<void> {
@@ -510,7 +513,8 @@ async function ended(m: End): Promise<void> {
     set({ sum });
     await keepNote('pair_sum', JSON.stringify(sum)).catch(() => {});
     if (!shown) say('انتهت جلستك مع رفيقك. ملخصها محفوظ.');
-  } else if (!(m.why === 'cancel' && m.me)) say((m.why === 'off' && m.msg) || SAYS[m.why] || 'تعذّرت الجلسة. حاولا مرة أخرى.');
+  } else if (m.why === 'left') say(m.me ? 'أنهيت الجلسة' : `غادر ${firstName(now.name)} الجلسة`);
+  else if (!(m.why === 'cancel' && m.me)) say((m.why === 'off' && m.msg) || SAYS[m.why] || 'تعذّرت الجلسة. حاولا مرة أخرى.');
   await over();
   void flushReceipts().then(() => refreshSocial(true));
 }

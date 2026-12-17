@@ -183,7 +183,11 @@ export class Coordinator {
     else if (m.t === 'yes' && p.st === 'call') {
       p.yes[i] = true;
       if (p.yes[0] && p.yes[1]) await this.begin(p);
-    } else if (m.t === 'join' && p.st === 'on') await this.go(p, user);
+    } else if (m.t === 'join' && p.st === 'on') {
+      // The voice server may have lost the room (restarted): opening an open one changes nothing.
+      await this.d.rooms.open(p.id).catch((e) => this.d.log('room not opened', { id: p.id, e: String(e) }));
+      await this.go(p, user);
+    }
     else if (m.t === 'bye') this.end(p, p.st === 'on' ? 'left' : 'cancel', user);
   }
 

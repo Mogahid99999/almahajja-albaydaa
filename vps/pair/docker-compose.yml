@@ -5,8 +5,8 @@
 # (8080) reach the internet only through our Cloudflare Tunnel. The lectures' server always wins: low cpu_shares
 # and hard limits here, and the coordinator closes the door when a lecture is on (gates.ts).
 #
-# Secrets in secrets/ (mode 600, never in git): pair-keys.yaml (LiveKit key: secret), coordinator-stg.env.
-# A production coordinator (almahajja-pair-coordinator, ROOM_PREFIX=pprd_) is added only at the release, with approval.
+# Secrets in secrets/ (mode 600, never in git): pair-keys.yaml (LiveKit key: secret), coordinator-{stg,prd}.env.
+# One voice server for both environments: room names carry pstg_ / pprd_, each coordinator sees its own.
 # Pinned: livekit-server v1.13.7 (as the lectures') · node 22.23.3
 name: almahajja-pair
 
@@ -38,7 +38,28 @@ services:
       PAIR_LIVE_URL: http://almahajja-pair-live:7880
       LECTURES_URL: http://almahajja-livekit:7880
       STATE_FILE: /state/state.json
+      METRICS_URL: http://almahajja-pair-live:6789/metrics
     volumes: [pairstate-stg:/state]
+    read_only: true
+    tmpfs: [/tmp]
+    cpus: 0.1
+    mem_limit: 96m
+    cpu_shares: 128
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+    networks: [almahajja_net]
+    depends_on: [almahajja-pair-live]
+
+  almahajja-pair-coordinator:
+    image: almahajja-pair-coordinator:${PAIR_TAG:?set PAIR_TAG}
+    container_name: almahajja-pair-coordinator
+    restart: unless-stopped
+    env_file: [./secrets/coordinator-prd.env]
+    environment:
+      PAIR_LIVE_URL: http://almahajja-pair-live:7880
+      LECTURES_URL: http://almahajja-livekit:7880
+      STATE_FILE: /state/state.json
+      METRICS_URL: http://almahajja-pair-live:6789/metrics
+    volumes: [pairstate-prd:/state]
     read_only: true
     tmpfs: [/tmp]
     cpus: 0.1
@@ -51,6 +72,8 @@ services:
 volumes:
   pairstate-stg:
     name: almahajja_pairstate_stg
+  pairstate-prd:
+    name: almahajja_pairstate_prd
 
 networks:
   almahajja_net:

@@ -20,12 +20,14 @@ const TOPIC = 'pair';
 
 type In = { room: LK.Room; sink: VoiceSink; bitrate: number; want: boolean; was: Record<string, [lost: number, all: number]> };
 let now: In | null = null;
+/** Asked for before the room was there: kept until it is. */
+let wanted = false;
 
 export async function enter(url: string, token: string, bitrate: number, sink: VoiceSink): Promise<void> {
   const { lk } = ensureLiveKit();
   const old = now;
   const room = new lk.Room({ adaptiveStream: false, dynacast: false, disconnectOnPageLeave: false });
-  const me: In = (now = { room, sink, bitrate, want: old?.want ?? false, was: {} });
+  const me: In = (now = { room, sink, bitrate, want: old?.want ?? wanted, was: {} });
   if (old) await old.room.disconnect().catch(() => {});
   const is = () => now === me;
   const E = lk.RoomEvent;
@@ -56,6 +58,7 @@ export async function enter(url: string, token: string, bitrate: number, sink: V
 
 export async function leave(): Promise<void> {
   const me = now;
+  wanted = false;
   if (!me) return;
   now = null;
   await me.room.disconnect().catch(() => {});
@@ -65,6 +68,7 @@ export async function leave(): Promise<void> {
 /** Closing keeps the track, muted: opening it again is at once. */
 export async function mic(on: boolean): Promise<void> {
   const me = now;
+  wanted = on;
   if (!me) return;
   me.want = on;
   await me.room.localParticipant.setMicrophoneEnabled(on, CAPTURE, { audioPreset: { maxBitrate: me.bitrate }, red: true, dtx: true });

@@ -205,3 +205,12 @@ test('leaving: «bye» to the coordinator, and its receipt is waited for briefly
   await done;
   expect(usePair.getState().sum).toMatchObject({ why: 'left', me: true, sec: 600 });
 });
+
+test('left before meeting: said plainly, not as a failure', async () => {
+  const id = await live();
+  last().say({ t: 'end', id, why: 'left', me: true, sec: 0, receipt: '', msg: '' });
+  await flush();
+  expect(usePair.getState().sum).toBeNull();
+  expect(mockSay).toHaveBeenCalledWith('أنهيت الجلسة');
+});
+
