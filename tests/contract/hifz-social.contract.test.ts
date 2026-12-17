@@ -151,7 +151,7 @@ test('what the companion is told: what is allowed, field by field, and nothing e
   expect(s.mate).toEqual({ c, id: C.uid, name: C.name, ward: 2, days: 1 << (today - weekStart(today)), rem: 0, msg: 0 });
   // «أتم ورده» once, however often it is said.
   expect(s.feed).toEqual([{ id: expect.any(String), k: 'done', by: 'him', at }, { id: expect.any(String), k: 'start', by: 'sys', at }]);
-  expect(Object.keys(s).sort()).toEqual(['blocks', 'cmp', 'day', 'done', 'feed', 'girl', 'goals', 'in', 'mate', 'out', 'prefs']);
+  expect(Object.keys(s).sort()).toEqual(['blocks', 'cmp', 'dates', 'day', 'done', 'feed', 'girl', 'goals', 'in', 'mate', 'out', 'pair', 'prefs']);
   expect(JSON.stringify(s)).not.toMatch(/سرّي|5672|5673|5700/);
 
   await act(C, 'prefs', { ward: false, reg: false, nt: { enc: false } });

@@ -75,7 +75,7 @@ create table if not exists public.quran_companion_prefs (
   user_id uuid primary key references auth.users(id) on delete cascade,
   ward    boolean not null default true,       -- shows: portion done or not
   reg     boolean not null default true,       -- shows: the days of this week
-  nt      jsonb not null default '{}'::jsonb   -- {req,enc,rem,goal: false} = not notified
+  nt      jsonb not null default '{}'::jsonb   -- {req,enc,rem,goal,pair: false} = not notified
 );
 
 create table if not exists public.quran_companion_blocks (
@@ -90,8 +90,8 @@ create table if not exists public.quran_companion_items (
   id        uuid primary key,                  -- made on the phone: sent twice = kept once
   companion uuid not null references public.quran_companions(id) on delete cascade,
   by_user   uuid references auth.users(id) on delete cascade,   -- null: from neither
-  kind      text not null check (kind in ('start', 'done', 'rem', 'msg', 'goal')),
-  body      text check (length(body) <= 120),
+  kind      text not null check (kind in ('start', 'done', 'rem', 'msg', 'goal', 'pair')),
+  body      text check (length(body) <= 120),  -- pair: how many minutes
   ref       uuid,                              -- msg: the goal it is about; goal: which
   rx        smallint check (rx between 0 and 2),  -- how the other answered
   day       integer not null,                  -- for the daily limits: the day in Makkah; done: the student's own
@@ -105,7 +105,7 @@ create table if not exists public.quran_shared_goals (
   companion uuid not null references public.quran_companions(id) on delete cascade,
   by_user   uuid not null references auth.users(id) on delete cascade,
   m         text not null check (m in ('each', 'co')),   -- each does the whole of it · what both do adds up
-  v         text not null check (v in ('new', 'review', 'days', 'memo', 'revs')),
+  v         text not null check (v in ('new', 'review', 'days', 'memo', 'revs', 'pair')),  -- pair: recitations together (0192)
   ayat      int4range,                         -- new, review: this passage
   k         smallint check (k between 1 and 604),  -- or so many: pages, days, sessions
   days      smallint not null check (days between 1 and 90),
@@ -114,9 +114,25 @@ create table if not exists public.quran_shared_goals (
   asked_at  timestamptz not null default now(),
   check ((ayat is null) <> (k is null)),
   check (ayat is null or (v in ('new', 'review') and ayat <@ int4range(0, 6236) and not isempty(ayat))),
-  check (v <> 'days' or k <= days)
+  check (v <> 'days' or k <= days),
+  check (v <> 'pair' or m = 'co')
 );
 create index if not exists quran_shared_goals_c on public.quran_shared_goals (companion);
+
+-- A live recitation between the two, asked for now or at a time (phase م6). Nothing of what was
+-- recited or marked: each keeps that in his own record.
+create table if not exists public.quran_pairs (
+  id        uuid primary key,                  -- made on the phone
+  companion uuid not null references public.quran_companions(id) on delete cascade,
+  by_user   uuid not null references auth.users(id) on delete cascade,
+  first     boolean not null,                  -- who asked recites first
+  st        text not null default 'ask' check (st in ('ask', 'yes', 'no', 'done')),
+  at        timestamptz not null default now(),
+  due       timestamptz,                       -- for a time they agreed on; null: now
+  day       integer,                           -- when it took place: the day in Makkah
+  sec       integer                            -- how long both were there
+);
+create index if not exists quran_pairs_c on public.quran_pairs (companion, at);
 
 -- Today's portion, as the student's own phone works it out. One row each, replaced.
 create table if not exists public.hifz_wards (
@@ -149,7 +165,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['quran_ayah_weight','quran_companions','quran_companion_slots','quran_companion_prefs','quran_companion_blocks',
-                           'quran_companion_items','quran_shared_goals','hifz_wards','hifz_compare_members','hifz_compare_weeks'] loop
+                           'quran_companion_items','quran_shared_goals', 'quran_pairs','hifz_wards','hifz_compare_members','hifz_compare_weeks'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
   end loop;
@@ -217,6 +233,10 @@ declare
   v_all numeric;
   s     record;
 begin
+  if p_goal.v = 'pair' then   -- of three minutes or more
+    select count(*) into v_f from public.quran_pairs x where x.companion = p_goal.companion and x.st = 'done' and x.sec >= 180 and x.day between p_goal.from_day and v_to;
+    return least(100, 100 * v_f / p_goal.k)::int;
+  end if;
   if p_goal.ayat is not null then
     v_all := public.hifz_faces(int4multirange(p_goal.ayat));
     select public.hifz_faces(coalesce(range_agg(case when p_goal.v = 'new' then coalesce(h.nw, '{}'::int4multirange)
@@ -352,7 +372,7 @@ begin
   elsif op = 'prefs' then
     insert into public.quran_companion_prefs (user_id, ward, reg, nt)
     values (p_me, coalesce((a->>'ward')::boolean, true), coalesce((a->>'reg')::boolean, true),
-            (select coalesce(jsonb_object_agg(k, false), '{}') from unnest(array['req', 'enc', 'rem', 'goal']) k where a->'nt'->>k = 'false'))
+            (select coalesce(jsonb_object_agg(k, false), '{}') from unnest(array['req', 'enc', 'rem', 'goal', 'pair']) k where a->'nt'->>k = 'false'))
     on conflict (user_id) do update set ward = excluded.ward, reg = excluded.reg, nt = excluded.nt;
     return null;
 
@@ -417,6 +437,23 @@ begin
     insert into public.quran_companion_items (id, companion, kind, ref, day) values (gen_random_uuid(), v_mine, 'goal', g.id, v_today);
     perform public.quran_companion_tell(v_mate, 'quran_companion_activity', 'goal',
       case when v_girl then 'وافقت ' || v_name || ' على الهدف المشترك' else 'وافق ' || v_name || ' على الهدف المشترك' end, 'بدأ اليوم.', v_home);
+    return null;
+  elsif op = 'date' then   -- recite together at a time
+    if exists (select 1 from public.quran_pairs x where x.id = v_id) then return null; end if;
+    if a->>'due' is null or to_timestamp((a->>'due')::bigint) not between now() and now() + interval '60 days' then return 'bad'; end if;
+    if (select count(*) from public.quran_pairs x where x.companion = v_mine and x.due > now() and x.st in ('ask', 'yes')) >= 5 then return 'many'; end if;
+    insert into public.quran_pairs (id, companion, by_user, first, due) values (v_id, v_mine, p_me, coalesce((a->>'first')::boolean, true), to_timestamp((a->>'due')::bigint));
+    perform public.quran_companion_tell(v_mate, 'quran_companion_activity', 'pair',
+      case when v_girl then 'اقترحت ' || v_name || ' موعدًا للتسميع معًا' else 'اقترح ' || v_name || ' موعدًا للتسميع معًا' end, 'اعرضه وأجب عنه.', v_home);
+    return null;
+  elsif op = 'date_yes' then
+    update public.quran_pairs x set st = 'yes' where x.id = (a->>'ref')::uuid and x.companion = v_mine and x.by_user = v_mate and x.st = 'ask' and x.due > now();
+    if not found then return case when exists (select 1 from public.quran_pairs x where x.id = (a->>'ref')::uuid and x.companion = v_mine and x.st = 'yes') then null else 'gone' end; end if;
+    perform public.quran_companion_tell(v_mate, 'quran_companion_activity', 'pair',
+      case when v_girl then 'وافقت ' || v_name || ' على موعد التسميع' else 'وافق ' || v_name || ' على موعد التسميع' end, '', v_home);
+    return null;
+  elsif op = 'date_off' then
+    update public.quran_pairs x set st = 'no' where x.id = (a->>'ref')::uuid and x.companion = v_mine and x.due is not null and x.st in ('ask', 'yes');
     return null;
   elsif op = 'goal_off' then   -- declined, taken back or cancelled, by either
     update public.quran_shared_goals z set st = 'off' where z.id = (a->>'ref')::uuid and z.companion = v_mine and z.st <> 'off';
@@ -589,6 +626,10 @@ begin
                select i.at, jsonb_strip_nulls(jsonb_build_object('id', i.id, 'k', i.kind, 'by', case when i.by_user = v_me then 'me' when i.by_user is null then 'sys' else 'him' end,
                         't', i.body, 'ref', i.ref, 'rx', i.rx, 'at', extract(epoch from i.at)::bigint)) as j
                  from public.quran_companion_items i where i.companion = v_mine order by i.at desc limit 40) x),
+    'pair', (select jsonb_build_object('id', x.id, 'mine', x.by_user = v_me, 'first', x.first, 'st', x.st, 'left', 300 - extract(epoch from now() - x.at)::int)
+               from public.quran_pairs x where x.companion = v_mine and x.due is null and x.st in ('ask', 'yes') and x.at > now() - interval '5 minutes' order by x.at desc limit 1),
+    'dates', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'mine', x.by_user = v_me, 'first', x.first, 'st', x.st, 'at', extract(epoch from x.due)::bigint) order by x.due), '[]')
+                from public.quran_pairs x where x.companion = v_mine and x.due > now() - interval '1 hour' and x.st in ('ask', 'yes')),
     'cmp', public.hifz_compare_mine(v_me, v_day, p->'wd'));
 end;
 $$;
