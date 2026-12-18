@@ -18,7 +18,11 @@ ROOT=$(pwd); APP=$(dirname "$ROOT"); KIT=vps/db
 API=${API:-https://api.almahajja.app}; SITE=https://almahajja.app; ZONE=4eb7d019a121a31978b5cf38476f0015
 KEY=$HOME/.ssh/almahajja_db_ed25519; OLDKEY=$HOME/.ssh/lims_vps_ed25519
 envget() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
-IP=$(envget VPS_DB_IP); [ -n "$IP" ] || [ "$1" = smoke ] || { echo "VPS_DB_IP missing in .env"; exit 1; }
+# SHARED=1: the DB stack runs on the current live VPS (no second server). Same steps, other setup script,
+# our existing SSH key, no password step. INGRESS=tunnel (default, Cloudflare tunnel) or caddy (80/443 free).
+SHARED=${SHARED:-0}; INGRESS=${INGRESS:-tunnel}
+if [ "$SHARED" = 1 ]; then IP=161.97.135.4; KEY=$OLDKEY; else IP=$(envget VPS_DB_IP); fi
+[ -n "$IP" ] || [ "$1" = smoke ] || { echo "VPS_DB_IP missing in .env"; exit 1; }
 REF=$(grep -hE '^(SUPABASE_URL|EXPO_PUBLIC_SUPABASE_URL)=' .env | grep -oE '[a-z0-9]{20}\.supabase\.co' | head -1 | cut -d. -f1)
 [ ${#REF} = 20 ] || { echo "no hosted *.supabase.co URL in .env"; exit 1; }
 HOSTED=https://$REF.supabase.co
@@ -80,6 +84,7 @@ OLD_ENVS="/opt/almahajja-certs/.env.prd:/opt/almahajja-certs:almahajja-certs
 
 case "${1:-}" in
 key)
+  if [ "$SHARED" = 1 ]; then $SSH 'echo "shared server: key login OK, $(nproc) cores, $(free -h | awk "/Mem/{print \$2}") RAM"'; exit 0; fi
   [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C almahajja-db -f "$KEY"
   if $SSH true 2>/dev/null; then echo "key login already works"
   else
@@ -106,11 +111,23 @@ prepare)
   rm -rf "$B"
   # the local stack goes back to its localhost config
   node $KIT/make-env.mjs http://localhost:8000 > /dev/null
-  say "server setup (packages, firewall, Docker, Caddy, backups, stack)"
-  $SSH 'bash /opt/almahajja-db/server/setup.sh' 2>&1 | tee -a "$LOG"
-  say "DNS"; dns
-  say "TLS certificate + health (can take a minute after DNS)"
-  for i in $(seq 1 30); do [ "$(code "$API/auth/v1/health" -H "apikey: $ANON")" = 200 ] && break; sleep 10; done
+  if [ "$SHARED" = 1 ]; then
+    say "server setup on the LIVE VPS (limits, swap, backups, stack; no upgrades, no firewall/Docker changes), ingress=$INGRESS"
+    $SSH "INGRESS=$INGRESS bash /opt/almahajja-db/server/setup-shared.sh" 2>&1 | tee -a "$LOG"
+  else
+    say "server setup (packages, firewall, Docker, Caddy, backups, stack)"
+    $SSH 'bash /opt/almahajja-db/server/setup.sh' 2>&1 | tee -a "$LOG"
+  fi
+  if [ "$SHARED" = 1 ] && [ "$INGRESS" = tunnel ]; then
+    say "DNS: nothing to do here, the Cloudflare tunnel public hostname creates the record"
+    echo "   Cloudflare Zero Trust > Tunnels > almahajja-tunnel > Public hostnames > add api.almahajja.app > HTTP > almdb-front:8080"
+    echo "   (if a plain api.almahajja.app DNS record already exists, delete it first)"
+    for i in 1 2 3; do [ "$(code "$API/auth/v1/health" -H "apikey: $ANON")" = 200 ] && break; sleep 5; done
+  else
+    say "DNS"; dns
+    say "TLS certificate + health (can take a minute after DNS)"
+    for i in $(seq 1 30); do [ "$(code "$API/auth/v1/health" -H "apikey: $ANON")" = 200 ] && break; sleep 10; done
+  fi
   LABEL="https $API/auth/v1/health"; check 200 "$API/auth/v1/health" -H "apikey: $ANON"
   $SSH cat /root/.almahajja-db-backup-pass > "$BK/backup-passphrase.txt"; chmod 600 "$BK/backup-passphrase.txt"
   echo "   backup passphrase copied to $BK/backup-passphrase.txt — keep it safe (backups cannot be opened without it)"

@@ -143,3 +143,13 @@ Admins sign in once more on the web (the browser's session key follows the URL t
    - apply the pending 0193 and 0194 on our server;
    - the audio CORS change;
    - continue م7.
+
+## Shared-server mode (DB stack on the current live VPS)
+`SHARED=1 bash vps/db/migrate.sh key|prepare|trial|cutover` runs the same steps on 161.97.135.4 with our existing
+SSH key and `server/setup-shared.sh` instead of `setup.sh`. It never upgrades packages, never touches firewall/SSH/
+fail2ban, never restarts Docker. It adds: 4 GB swap (if none), per-container memory caps and log rotation
+(`server/docker-compose.shared.yml`, enabled by `COMPOSE_FILE` in the server `.env`), backups + cron.
+Ingress: `INGRESS=tunnel` (default) → container `almdb-front:8080` behind the existing Cloudflare tunnel (owner adds one
+public hostname `api.almahajja.app` in Zero Trust; `/pg` and `/analytics` are blocked by the front);
+`INGRESS=caddy` only once the LIMS proxy no longer owns ports 80/443.
+Nothing here has been run on the server.
