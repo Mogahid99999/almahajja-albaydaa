@@ -153,3 +153,17 @@ Ingress: `INGRESS=tunnel` (default) → container `almdb-front:8080` behind the 
 public hostname `api.almahajja.app` in Zero Trust; `/pg` and `/analytics` are blocked by the front);
 `INGRESS=caddy` only once the LIMS proxy no longer owns ports 80/443.
 Nothing here has been run on the server.
+
+## Lessons from the 2026-12-18 move (read before any restore)
+- **A restore is wider than its source.** A dump restore creates objects under the server's default privileges (anon /
+  authenticated / service_role get table rights and EXECUTE) and `pg_dump` only records what an object HAS, so the
+  dump's `REVOKE ... FROM PUBLIC` never takes those back. After loading from another Supabase run
+  `node vps/db/acl-sync.mjs diff` (and `sql` → apply); after restoring from our own backup replay the
+  `*.acl.sql` that `backup.sh` puts in every archive. `restore-test.sh` now checks the privileges too.
+- **Triggers on `auth.users` are not in the dump** (`on_auth_user_created`, `auth_users_phone_guard`,
+  `on_auth_user_registered_sync_profile`): without them new accounts get no profile. Re-create them from
+  `pg_get_triggerdef` of the source. `node scripts/security-check.mjs` catches both problems; run it after every load.
+- The SSH session of a long `docker run` inside a remote script can stay open after the script ended: run
+  `dump-remote.sh` with a timeout or watch the server, do not wait for the SSH call to return.
+- `migrate.sh cutover` can be resumed after the freeze + dump with `RESUME_C`, `RESUME_DUMP` (and `SKIP_LOAD=1`).
+- `cron.job` cannot be updated directly by the API role: use `cron.alter_job(jobid, active := ...)`.

@@ -13,11 +13,14 @@ cd "$K/stack"
 DC="docker compose -p almdb exec -T db"
 $DC pg_dumpall -U supabase_admin --roles-only > "$F.roles.sql"
 $DC pg_dump -U supabase_admin -d postgres -Fc -Z 6 > "$F.dump"
+# what each role may do (a restore alone leaves the default, wider privileges: replay this after it)
+$DC psql -U supabase_admin -d postgres -At -f - < "$K/server/acl-export.sql" > "$F.acl.sql"
+[ -s "$F.acl.sql" ]
 # a dump that pg_restore cannot list is not a backup
 $DC pg_restore --list < "$F.dump" > /dev/null
-tar -C "$OUT" -cf - "$(basename "$F").roles.sql" "$(basename "$F").dump" \
+tar -C "$OUT" -cf - "$(basename "$F").roles.sql" "$(basename "$F").dump" "$(basename "$F").acl.sql" \
   | gpg --batch --yes --pinentry-mode loopback --passphrase-file "$PASS" --symmetric --cipher-algo AES256 -o "$F.tar.gpg"
-rm -f "$F.roles.sql" "$F.dump"
+rm -f "$F.roles.sql" "$F.dump" "$F.acl.sql"
 find "$OUT" -name 'almahajja-db-*.tar.gpg' -mtime +14 -delete
 
 # off-box copy (R2, S3 API); OFFBOX=0 only for a local test

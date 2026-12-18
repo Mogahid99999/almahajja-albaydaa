@@ -43,7 +43,7 @@ community comments/competitions, auto-transcription/summaries, complex permissio
 | App framework | **Expo (React Native)** — SDK 56 |
 | Navigation | **Expo Router** (file-based routing, `app/` directory) |
 | Language | **TypeScript** with `strict` mode enabled |
-| Backend | **Supabase** — PostgreSQL (87+ migrations, RLS), Auth, Edge Functions. Audio/files live on **Cloudflare R2** via signed-URL edge functions (`r2-upload-url`/`r2-read-url`/`r2-delete`) |
+| Backend | **Supabase, self-hosted** (production moved off hosted Supabase on 2026-12-18) — PostgreSQL (190+ migrations, RLS), Auth, Edge Functions, behind `https://api.almahajja.app` (Cloudflare tunnel → `almdb-front` → Supabase gateway on our VPS; run-book, backups and rollback in `vps/db/README.md`). The app points only at our own domain; **staging stays on hosted Supabase**. Audio/files live on **Cloudflare R2** via signed-URL edge functions (`r2-upload-url`/`r2-read-url`/`r2-delete`) |
 | Audio playback | **expo-audio** |
 | Offline downloads | **expo-file-system** |
 | Client state | **Zustand** (player state, download state) |
