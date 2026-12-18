@@ -147,6 +147,7 @@ export function Today() {
       ) : null}
       {!ward && done.length ? <Card style={s.list}><H3 style={{ paddingHorizontal: 8, paddingTop: 6 }}>أنجزت اليوم</H3>{done.map((e) => <DoneRow key={e.id} e={e} ward={false} />)}</Card> : null}
       {ward ? null : <OfferWard />}
+      {anyKept(h.st) ? null : <Li icon="help-circle" t="دليل الاستخدام" d="كيف تبدأ وتستفيد من المنظومة" onPress={() => to('guide')} />}
       {anyKept(h.st) ? null : <Li icon="plus" t="أضف ما تحفظه من قبل" d="أجزاء أو سور، لتراجعها هنا" onPress={() => to('own')} />}
       <ItemSheet x={item} onClose={() => setOpen(null)} />
     </>

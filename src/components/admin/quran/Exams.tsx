@@ -1,7 +1,7 @@
 /**
  * الاختبارات: the Quran exams (not the lectures' quizzes), and the content they come from.
  * Questions are made on the phone from the approved text; nothing of it is stored or edited
- * here. An admin may only withdraw a ready-made exam or a pair of similar ayat, and note its review.
+ * here. An admin may only withdraw a ready-made exam or a pair of similar ayat, and keep a note on it.
  */
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -11,7 +11,7 @@ import { TextInput } from '@/components/ui/TextInput';
 import { colors, radius } from '@/constants/theme';
 import type { ContentRow } from '@/api/adminQuran';
 import { READY, readyName } from '@/hifz/data/exams';
-import { PAIRS, REVIEW_NOTE } from '@/hifz/data/similar';
+import { PAIRS, SOURCE_NOTE } from '@/hifz/data/similar';
 import { pairKey } from '@/hifz/engine/similar';
 import exams from '@/hifz/data/exams.json';
 import similar from '@/hifz/data/similar.json';
@@ -22,7 +22,6 @@ import { Bars, Col, DataTable, fillDays, Grid, Kpi, KpiRow, Lines, Loading, Note
 import { ayahName, dayOfIso, examTitle, LEVEL, makkahToday, minutes, MODE, MODE_GROUP, n, pct, pctOf, shapeName } from './words';
 
 const GROUPS = [['', 'كل الأنواع'], ['fixed', 'الثابتة'], ['dynamic', 'الديناميكية'], ['personal', 'المخصصة']] as const;
-const REVIEW: Record<ContentRow['review'], string> = { new: 'لم يُراجع', ok: 'رُوجع', fix: 'يحتاج تصحيحًا' };
 
 export function Exams() {
   const f = useQuranFilters();
@@ -127,7 +126,7 @@ function ContentManager() {
   };
   return (
     <Section title="إدارة الاختبارات الجاهزة والمتشابهات"
-      hint={kind === 'exam' ? `الإصدار ${n(exams.v)} · مبنية من نص المصحف المعتمد · ${n(READY.length)} اختبارًا` : `الإصدار ${n(similar.v)} · ${similar.source} · ${REVIEW_NOTE}`}>
+      hint={kind === 'exam' ? `الإصدار ${n(exams.v)} · مبنية من نص المصحف المعتمد · ${n(READY.length)} اختبارًا` : `الإصدار ${n(similar.v)} · ${similar.source} · ${SOURCE_NOTE}`}>
       <Pills items={[['exam', 'الاختبارات الجاهزة'], ['similar', 'أزواج المتشابهات']] as const} value={kind} onPick={(k) => { setKind(k); setPage(0); setText(''); }} />
       <TextInput value={text} onChangeText={(t) => { setText(t); setPage(0); }} placeholder={kind === 'exam' ? 'ابحث باسم السورة أو الجزء' : 'ابحث باسم السورة'}
         style={{ paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.borderSand, borderRadius: radius.input, backgroundColor: colors.surfaceWhite }} />
@@ -139,9 +138,8 @@ function ContentManager() {
               <View key={x.key} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderHair }}>
                 <View style={{ flexGrow: 1, flexBasis: 220 }}>
                   <Txt size={13} color={r?.off ? colors.textGhost : colors.textInk} style={r?.off ? { textDecorationLine: 'line-through' } : undefined}>{x.name}</Txt>
-                  <Txt size={10.5} color={colors.textGhost}>{[x.sub, r ? `${REVIEW[r.review]} · ${r.who} · ${arDateTime(r.at)}` : '', r?.note ?? ''].filter(Boolean).join(' · ')}</Txt>
+                  <Txt size={10.5} color={colors.textGhost}>{[x.sub, r ? `${r.who} · ${arDateTime(r.at)}` : '', r?.note ?? ''].filter(Boolean).join(' · ')}</Txt>
                 </View>
-                <Pills small items={Object.entries(REVIEW) as [ContentRow['review'], string][]} value={r?.review ?? 'new'} onPick={(review) => save(x.key, { review })} />
                 <Pressable onPress={() => save(x.key, { off: !r?.off })} disabled={set.isPending} accessibilityRole="button"
                   style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: r?.off ? colors.primaryTeal : colors.surfaceInset }}>
                   <Txt size={12} color={r?.off ? colors.onTealPrimary : colors.textSlate}>{r?.off ? 'أعِده' : 'اسحبه'}</Txt>
@@ -155,7 +153,7 @@ function ContentManager() {
       {set.isError ? <Txt size={12} color={colors.stateDanger}>تعذّر الحفظ.</Txt> : null}
       <Note>المسحوب لا يُعرض للطلاب ولا تُبنى منه أسئلة، ويصل إلى الهواتف عند فتح التطبيق دون تحديث. نص الآيات لا يُعدَّل من هنا: التصحيح يكون في بيانات التطبيق برفع رقم الإصدار. كل تغيير مسجّل باسم من قام به.</Note>
       {c.data?.log.length ? (
-        <DataTable cols={['التغيير', 'بواسطة', 'الوقت']} rows={c.data.log.slice(0, 8).map((l) => [`${l.x.kind === 'exam' ? 'اختبار' : 'متشابهات'} ${String(l.x.key)}: ${l.x.off ? 'سُحب' : 'متاح'} · ${REVIEW[(l.x.review as ContentRow['review']) ?? 'new']}`, l.who, arDateTime(l.at)])} widths={[260, 120, 140]} />
+        <DataTable cols={['التغيير', 'بواسطة', 'الوقت']} rows={c.data.log.slice(0, 8).map((l) => [`${l.x.kind === 'exam' ? 'اختبار' : 'متشابهات'} ${String(l.x.key)}: ${l.x.off ? 'سُحب' : 'متاح'}`, l.who, arDateTime(l.at)])} widths={[260, 120, 140]} />
       ) : null}
     </Section>
   );

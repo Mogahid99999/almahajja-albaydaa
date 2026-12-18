@@ -11,7 +11,7 @@ import { Txt } from '@/components/ui';
 import { openMushafReader } from '@/mushaf/open';
 import { useQuranText } from '@/mushaf/text';
 
-import { pairName, PAIRS, REVIEW_NOTE, sameSura, touches } from '../../data/similar';
+import { pairName, PAIRS, SOURCE_NOTE, sameSura, touches } from '../../data/similar';
 import { keptOf } from '../../engine/plan';
 import { suraOf } from '../../engine/quran';
 import type { Segs } from '../../engine/segs';
@@ -26,7 +26,7 @@ import { useHafsFont } from '../useMushaf';
 
 /** Places shown at a time. */
 const STEP = 30;
-const NOTE = `${REVIEW_NOTE} النص من المصحف المعتمد، والمميَّز هو اختلاف حروف الكلمات بين الموضعين.`;
+const NOTE = `${SOURCE_NOTE} النص من المصحف المعتمد، والمميَّز هو اختلاف حروف الكلمات بين الموضعين.`;
 const useResults = () => {
   const events = useHifz((s) => s.events);
   return useMemo(() => similarResults(events), [events]);

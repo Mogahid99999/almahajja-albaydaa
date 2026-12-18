@@ -30,8 +30,7 @@
 3. إن قال البناء إن الملفات `says nothing of its silent ends` (كالدوسري): `resplit.mjs <workDir>/src/<folder> <ffmpeg.exe>`، ثم `"resplit": true` في `reciters.json`.
 4. `node scripts/hifz/recitations/build.mjs <workDir> --ffmpeg <ffmpeg.exe> <id>`
 5. `node scripts/hifz/recitations/verify.mjs <workDir> --ffmpeg <ffmpeg.exe>`: كل قص، وكل بصمة، وفك الصوت كله، والآيات التي تخالف مدتها بقية القراء. هذه الأخيرة تُسمع واحدة واحدة.
-6. استماع مختص بقائمة [HIFZ-RECITATION-REVIEW.md](../../../docs/HIFZ-RECITATION-REVIEW.md).
-7. الرفع بموافقة المالك.
+6. الرفع بموافقة المالك.
 
 ملفات العمل الحالية في `hifz-recitations` بجانب المستودع، ولا تدخل Git.
 

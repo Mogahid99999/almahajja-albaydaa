@@ -19,7 +19,7 @@ export const asks = (p: Pair): boolean => !onlySeen.has(pairKey(p)) && !withdraw
 /** Taken out by an admin from the dashboard (0193): no question is made from it. */
 export const withdrawn = (p: Pair): boolean => useHifzFlagsStore.getState().admin.off.similar.includes(pairKey(p));
 
-export const REVIEW_NOTE = 'القائمة من جمع الحافظ وقار أحمد، اعتمادًا على عمل القارئ إدريس العاصم رحمه الله.';
+export const SOURCE_NOTE = 'القائمة من جمع الحافظ وقار أحمد، اعتمادًا على عمل القارئ إدريس العاصم رحمه الله.';
 export const sameSura = ([x, y]: Pair): boolean => suraOf(x) === suraOf(y);
 export const touches = (p: Pair, L: Segs): boolean => p.some((g) => L.some(([a, b]) => g >= a && g <= b));
 export const pairName = (p: Pair): string => p.map((g) => `${suraName(suraOf(g))} ${ar(nOf(g))}`).join(' · ');

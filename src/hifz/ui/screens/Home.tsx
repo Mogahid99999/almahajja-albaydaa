@@ -24,7 +24,7 @@ export default function Home() {
   useFocusEffect(useCallback(() => void refreshSocial(false, 600_000), []));
   const tab = t === 'mine' || t === 'plans' || (t === 'tog' && social) ? t : 'now';
   return (
-    <Page key={tab} bar head={<Head title="حفظ القرآن" onBack={leave} end={<IconBtn icon="settings" label="إعدادات الحفظ" onPress={() => to('settings')} />} />}>
+    <Page key={tab} bar head={<Head title="حفظ القرآن" onBack={leave} end={<View style={{ flexDirection: 'row' }}><IconBtn icon="help-circle" label="دليل الاستخدام" onPress={() => to('guide')} /><IconBtn icon="settings" label="إعدادات الحفظ" onPress={() => to('settings')} /></View>} />}>
       <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: C.borderSand2 }} accessibilityRole="tablist">
         {TABS.filter(([k]) => k !== 'tog' || social).map(([k, t]) => (
           <Pressable key={k} onPress={() => router.setParams({ t: k })} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: k === tab }} style={{ flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 4, borderBottomColor: k === tab ? C.accentBrass : 'transparent' }}>

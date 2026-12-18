@@ -40,6 +40,7 @@ export default function Settings() {
   };
   return (
     <Page bar head={<Head title="إعدادات الحفظ" onBack={leave} />}>
+      <Li icon="help-circle" t="دليل الاستخدام" d="كيف تستفيد من المنظومة، مع نماذج" onPress={() => to('guide')} />
       <Card>
         <SizeRow />
         <Mut>لنص القرآن في «نص أكبر» و«آية آية». وصفحة المصحف ثابتة الحجم.</Mut>
