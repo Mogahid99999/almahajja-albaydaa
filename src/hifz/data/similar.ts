@@ -15,7 +15,7 @@ const onlySeen = new Set<string>(file.see);
 /** Whether a question can be made from it; the rest are for browsing. Worked out beforehand: too slow for a phone. */
 export const asks = (p: Pair): boolean => !onlySeen.has(pairKey(p));
 
-export const REVIEW_NOTE = 'القائمة من جمع الحافظ وقار أحمد، اعتمادًا على عمل القارئ إدريس العاصم رحمه الله، ولم يراجعها مختص بعد.';
+export const REVIEW_NOTE = 'القائمة من جمع الحافظ وقار أحمد، اعتمادًا على عمل القارئ إدريس العاصم رحمه الله.';
 export const sameSura = ([x, y]: Pair): boolean => suraOf(x) === suraOf(y);
 export const touches = (p: Pair, L: Segs): boolean => p.some((g) => L.some(([a, b]) => g >= a && g <= b));
 export const pairName = (p: Pair): string => p.map((g) => `${suraName(suraOf(g))} ${ar(nOf(g))}`).join(' · ');

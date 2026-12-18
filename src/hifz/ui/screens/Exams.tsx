@@ -210,7 +210,7 @@ export function ExamReady() {
           return <Li key={x.id} t={readyName(x)} d={m ? `${nQuestions(x.q.length)}، وآخر نتيجة ${ar(m.ok)} من ${ar(m.n)}` : nQuestions(x.q.length)} onPress={() => run(startReady(x, lim))} />;
         })}
       </View>
-      <Mut>أسئلتها ثابتة، فتقارن نتيجتك بنتيجتك السابقة. نصها من المصحف المعتمد، ولم يراجعها مختص بعد.</Mut>
+      <Mut>أسئلتها ثابتة، فتقارن نتيجتك بنتيجتك السابقة. نصها من المصحف المعتمد.</Mut>
     </Page>
   );
 }
