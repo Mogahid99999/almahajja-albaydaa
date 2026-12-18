@@ -3,6 +3,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
+
 import { Txt } from '@/components/ui';
 import { TextInput } from '@/components/ui/TextInput';
 
@@ -151,7 +153,7 @@ export function ExamNew() {
   const wrong = useMemo(() => [...new Set(mistakes.filter((m) => m.q.k !== 'ord' && (!similar || m.q.k.startsWith('mt'))).map((m) => m.q.g))], [mistakes, similar]);
   const scope: Segs = sc === 'all' ? [[0, AYAH_COUNT - 1]] : sc === 'mine' ? K : sc === 'pick' ? multiSegs(multi) : segsOf(sc === 'sv' ? saved.flat() : wrong);
   const ready = some(scope) && types.length > 0 && !busy;
-  const open = (L: Question[]) => run(startExam(similar ? 'mt' : 'new', L, { lim, replace: true }));
+  const open = (L: Question[]) => run(startExam(similar ? 'mt' : 'new', L, { lim, lv: level, replace: true }));
   const start = () => {
     setBusy(true);
     const made = makeExam({ scope, types, level, n, touch: similar, pairs: sc === 'sv' ? saved : undefined });
@@ -197,6 +199,7 @@ export function ExamReady() {
   const { L } = useExams();
   const [t, setT] = useState<Ready['t']>('all');
   const [lim, setLim] = useState<number>();
+  const off = useHifzFlagsStore((s) => s.admin.off.exam);
   const folds = useFolds();
   const last = new Map(L.filter(({ x }) => x.t).map((x) => [x.x.t!, x]));
   return (
@@ -204,7 +207,7 @@ export function ExamReady() {
       <Seg L={[['all', 'القرآن كاملًا'], ['juz', 'أجزاء'], ['sura', 'سور']]} v={t} onPick={setT} />
       <Timing lim={lim} onPick={setLim} {...folds.is('tm')} />
       <View>
-        {READY.filter((x) => x.t === t).map((x) => {
+        {READY.filter((x) => x.t === t && !off.includes(x.id)).map((x) => {
           const was = last.get(x.id);
           const m = was && markOf(was.x);
           return <Li key={x.id} t={readyName(x)} d={m ? `${nQuestions(x.q.length)}، وآخر نتيجة ${ar(m.ok)} من ${ar(m.n)}` : nQuestions(x.q.length)} onPress={() => run(startReady(x, lim))} />;

@@ -4,6 +4,8 @@
  * catalog.json on the server, with no update of the app. An entry this version
  * of the app cannot read is passed over, and never spoils the others.
  */
+import { useHifzFlagsStore, type HifzAdmin } from '@/stores/hifzFlagsStore';
+
 export type Reciter = {
   /** Never changes and never reused. */
   id: string;
@@ -47,11 +49,30 @@ export function readCatalog(raw: unknown): Catalog | null {
   });
   return { v: 1, default: typeof c.default === 'string' ? c.default : '', reciters };
 }
-export const offered = (c: Catalog | null): Reciter[] => c?.reciters.filter((r) => r.enabled) ?? [];
-/** The student's choice if it is still offered; otherwise the server's own default. */
+/**
+ * As an admin set it from the dashboard (0193): offered, withdrawn, renamed or put in
+ * another order. Offering one the catalog holds back counts only for the version
+ * whose files were checked complete.
+ */
+export function asAdminSet(c: Catalog | null, a: Pick<HifzAdmin, 'rc' | 'rd'> = useHifzFlagsStore.getState().admin): Catalog | null {
+  if (!c || (!a.rc.length && !a.rd)) return c;
+  const by = new Map(a.rc.map((x) => [x.id, x]));
+  const reciters = c.reciters
+    .map((r, i) => {
+      const o = by.get(r.id);
+      const enabled = o?.on === true ? o.v === r.version : o?.on === false ? false : r.enabled;
+      return { r: { ...r, enabled, name: o?.name ?? r.name }, at: o?.sort ?? i };
+    })
+    .sort((x, y) => x.at - y.at)
+    .map((x) => x.r);
+  return { ...c, default: a.rd ?? c.default, reciters };
+}
+export const offered = (c: Catalog | null): Reciter[] => asAdminSet(c)?.reciters.filter((r) => r.enabled) ?? [];
+/** The student's choice if it is still offered; otherwise the default the admin or the server set. */
 export function reciterOf(c: Catalog | null, want: string | null): Reciter | null {
   const L = offered(c);
-  return L.find((r) => r.id === want) ?? L.find((r) => r.id === c?.default) ?? L[0] ?? null;
+  const d = asAdminSet(c)?.default;
+  return L.find((r) => r.id === want) ?? L.find((r) => r.id === d) ?? L[0] ?? null;
 }
 
 export function readIndex(raw: unknown, r: Reciter): Index | null {

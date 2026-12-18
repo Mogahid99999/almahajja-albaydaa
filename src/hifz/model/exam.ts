@@ -28,7 +28,7 @@ export function ofRow(r: Row): Answered | null {
 export const answersOf = (x: ExamRecord): Answered[] => x.q.flatMap((r) => ofRow(r) ?? []);
 
 /** An exam under way: on this phone only, until it ends. */
-export type LiveExam = { id: string; m: ExamMode; t?: string; L: Question[]; done: number[][]; /** Seconds so far. */ dur: number; /** Minutes allowed, and when it began. */ lim?: number; at?: number };
+export type LiveExam = { id: string; m: ExamMode; t?: string; L: Question[]; done: number[][]; /** Seconds so far. */ dur: number; /** Minutes allowed, and when it began. */ lim?: number; at?: number; lv?: ExamRecord['lv'] };
 /** Minutes to choose from; without one there is no limit. */
 export const LIMITS = [5, 10, 15, 30] as const;
 /** Or any number of them the student writes. */
@@ -43,7 +43,7 @@ export const timeUp = (x: LiveExam, now: number): boolean => x.done.length < x.L
 export function examEvent(x: LiveExam, day: number, now: number): HifzEvent | null {
   const out = timeUp(x, now);
   if (!x.done.length && !out) return null;
-  const exam: ExamRecord = { v: 1, m: x.m, ...(x.t ? { t: x.t } : {}), n: x.L.length, q: x.done, ...(x.lim ? { lim: x.lim } : {}), ...(out ? { out } : {}) };
+  const exam: ExamRecord = { v: 1, m: x.m, ...(x.t ? { t: x.t } : {}), n: x.L.length, q: x.done, ...(x.lim ? { lim: x.lim } : {}), ...(out ? { out } : {}), ...(x.lv ? { lv: x.lv } : {}) };
   return { id: x.id, day, kind: 'quiz', exam, dur: Math.max(1, Math.round(spentOf(x, now))), edited_at: 0 };
 }
 

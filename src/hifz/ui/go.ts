@@ -1,4 +1,5 @@
 /** Moving between the module's screens, and what one screen hands the next. */
+import { markQuran, QU } from '@/quran/usage';
 import { router } from 'expo-router';
 
 import type { PlanItem } from '../engine/plan';
@@ -30,6 +31,7 @@ export function markOf(k: Start, L: Segs, src = ''): Mark {
 }
 export function openSession(m: Mark, replace = false): void {
   next = m;
+  markQuran(QU.START);
   (replace ? swapTo : to)('session');
 }
 export const begin = (k: Start, L: Segs, src = '', replace = false): void => openSession(markOf(k, L, src), replace);

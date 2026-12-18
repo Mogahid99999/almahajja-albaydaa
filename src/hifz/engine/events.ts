@@ -25,8 +25,8 @@ export type SelfRating = 0 | 1 | 2 | 3;
 
 /** One made for the student · for what they need · a ready-made one · similar ayat alone · what went wrong before. */
 export type ExamMode = 'new' | 'fit' | 'ready' | 'mt' | 'redo';
-/** `t`: which ready-made one. `n`: how many questions it had. `q`: those answered, numbers only (model/exam.ts). `lim`: the minutes allowed, none when untimed. `out`: they ran out. How long it took is the event's `dur`. */
-export type ExamRecord = { v: 1; m: ExamMode; t?: string; n: number; q: number[][]; lim?: number; out?: true };
+/** `t`: which ready-made one. `n`: how many questions it had. `q`: those answered, numbers only (model/exam.ts). `lim`: the minutes allowed, none when untimed. `out`: they ran out. `lv`: the difficulty chosen (1–3, or 'grow'), for the dashboard. How long it took is the event's `dur`. */
+export type ExamRecord = { v: 1; m: ExamMode; t?: string; n: number; q: number[][]; lim?: number; out?: true; lv?: 1 | 2 | 3 | 'grow' };
 export type QuizAnswer = { a: number; b: number; ty: 'dif' | 'cpl' | 'sur'; ok: boolean };
 
 export type HifzEvent = {

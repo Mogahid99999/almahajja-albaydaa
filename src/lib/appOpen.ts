@@ -15,6 +15,7 @@ import { parseLiveNow } from '@/api/live';
 import { queryKeys } from '@/constants/queryKeys';
 import { cancelDailyReminder, scheduleDailyReminder } from '@/lib/notifications';
 import { queryClient } from '@/lib/queryClient';
+import { flushQuranUsage } from '@/quran/usage';
 import { hifzRevSeen, useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 /** A foreground within this window of the last successful run does nothing. */
@@ -194,6 +195,8 @@ export function runAppOpen(opts: { force?: boolean; onSignedOut: () => Promise<v
       await opts.onSignedOut();
       return;
     }
+    // What of the Quran was used and not sent yet (0193), now that there is a session.
+    void flushQuranUsage();
     // Seed what the open already answered, so no screen asks again.
     queryClient.setQueryData(queryKeys.liveNow, parseLiveNow(result.live));
     queryClient.setQueryData(BUDDY_OPEN_COUNTS_KEY, result.buddy);

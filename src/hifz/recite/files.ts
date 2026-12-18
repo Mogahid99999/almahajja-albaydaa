@@ -9,6 +9,7 @@
  * A page counts only once its checksum is the index's. What is downloaded works
  * with the server down.
  */
+import { noteAudio } from '@/quran/usage';
 import { onlineManager } from '@tanstack/react-query';
 import { Directory, File, Paths } from 'expo-file-system';
 import { create } from 'zustand';
@@ -209,14 +210,20 @@ async function bring(r: Reciter, x: Index, p: number, keep: boolean): Promise<Fi
   }
   if (Paths.availableDiskSpace < bytes + ROOM) throw new Refused('nospace');
   const tmp = new File(made(cacheDir()), `${r.id}-${name}.part`);
-  await fromServer(`${r.id}/${x.version}/${name}`, async (url) => {
-    drop(tmp);
-    await File.downloadFileAsync(url, tmp, { idempotent: true });
-    if (tmp.size !== bytes || tmp.info({ md5: true }).md5 !== md5) {
+  try {
+    await fromServer(`${r.id}/${x.version}/${name}`, async (url) => {
       drop(tmp);
-      throw new Error('damaged');
-    }
-  });
+      await File.downloadFileAsync(url, tmp, { idempotent: true });
+      if (tmp.size !== bytes || tmp.info({ md5: true }).md5 !== md5) {
+        drop(tmp);
+        throw new Error('damaged');
+      }
+    });
+  } catch (e) {
+    noteAudio(r.id, { err: 1 });
+    throw e;
+  }
+  noteAudio(r.id, { dl: 1, kb: bytes / 1024 });
   drop(dest);
   await tmp.move(dest);
   if (!keep) shrink(dest.uri);

@@ -27,10 +27,10 @@ export const limitText = (lim?: number): string => (lim ? nMin(lim) : 'بلا و
 export const tookText = (e: HifzEvent): string => `${nMin(Math.round((e.dur ?? 0) / 60))}${e.exam?.lim ? ` من ${ar(e.exam.lim)}` : ''}${e.exam?.out ? '، وانتهى الوقت' : ''}`;
 
 /** Open these questions. One left unfinished is recorded with what was answered in it. */
-export async function startExam(m: ExamMode, L: Question[], { t, lim, replace }: { t?: string; lim?: number; replace?: boolean } = {}): Promise<void> {
+export async function startExam(m: ExamMode, L: Question[], { t, lim, lv, replace }: { t?: string; lim?: number; lv?: Difficulty; replace?: boolean } = {}): Promise<void> {
   if (!L.length) return;
   await endExam().catch(() => {});
-  keepExam({ id: newId(), m, ...(t ? { t } : {}), L, done: [], dur: 0, ...(lim ? { lim, at: Date.now() } : {}) });
+  keepExam({ id: newId(), m, ...(t ? { t } : {}), L, done: [], dur: 0, ...(lim ? { lim, at: Date.now() } : {}), ...(lv ? { lv } : {}) });
   (replace ? swapTo : to)('exam');
 }
 export const startReady = (x: Ready, lim?: number): Promise<void> => startExam('ready', readyQuestions(x).map((q) => reshuffle(q)), { t: x.id, lim });
@@ -46,7 +46,7 @@ export async function makeExam(x: Ask): Promise<Question[]> {
 /** Similar ayat of one passage, right after it. */
 export async function examSimilar(a: number, b: number): Promise<void> {
   const pairs = DATA.pairs.filter((p) => touches(p, [[a, b]]));
-  await startExam('mt', await makeExam({ scope: [[a, b]], types: ['mt'], level: 'grow', n: 10, pairs, touch: true }));
+  await startExam('mt', await makeExam({ scope: [[a, b]], types: ['mt'], level: 'grow', n: 10, pairs, touch: true }), { lv: 'grow' });
 }
 
 /** Until there is something memorized: the last juz, the one most begin with. */
@@ -69,7 +69,7 @@ export function fitAsk(): Ask {
   return { scope, types: TYPES, level: 'grow', n: 10, first };
 }
 export async function startFit(): Promise<void> {
-  await startExam('fit', await makeExam(fitAsk()));
+  await startExam('fit', await makeExam(fitAsk()), { lv: 'grow' });
 }
 export const redoMistakes = (L: readonly Mistake[]): Promise<void> => startExam('redo', L.slice(0, 20).map((m) => reshuffle(m.q)));
 /** Started by a press: what cannot be read is said, not thrown. */

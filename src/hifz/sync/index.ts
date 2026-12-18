@@ -4,6 +4,7 @@
  * waiting, and when app_open says another phone was ahead. Nothing runs on a
  * clock while there is nothing to send. Guests are never sent.
  */
+import { noteSync } from '@/quran/usage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
@@ -61,7 +62,16 @@ function send(...[uid, batch]: Parameters<Parameters<typeof exchange>[0]>) {
       no(new Error('hifz: timed out'));
     }, TIMEOUT_MS);
   });
-  return Promise.race([hifzSync(uid, batch, stop.signal), late]).finally(() => clearTimeout(t));
+  const t0 = Date.now();
+  return Promise.race([hifzSync(uid, batch, stop.signal), late])
+    .then(
+      (x) => (noteSync(true, Date.now() - t0), x),
+      (e) => {
+        if (!(e instanceof HifzRefused)) noteSync(false, 0);
+        throw e;
+      },
+    )
+    .finally(() => clearTimeout(t));
 }
 
 async function run(): Promise<boolean> {

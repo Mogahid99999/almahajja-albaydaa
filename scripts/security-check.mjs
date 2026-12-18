@@ -374,6 +374,28 @@ async function run() {
     );
   }
 
+  // 0193: «القرآن الكريم» in the admin dashboard. The activity tables are closed; a student and a guest
+  // may only add their own day (quran_touch); every analytics or content function refuses them.
+  const touchGuest = await rpc(anonTok, 'quran_touch', { p: { d: [] } });
+  if (touchGuest.status !== 404) {
+    const shut = [];
+    for (const t of ['quran_days', 'quran_audio_days', 'quran_touch_last', 'quran_content', 'quran_reciters', 'quran_admin_log', 'quran_suras'])
+      shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: Quran analytics and content tables neither read nor written directly', shut.every(Boolean));
+    const admin = [
+      ['admin_quran_summary', {}], ['admin_quran_overview', { p: {} }], ['admin_quran_students', { p: {} }], ['admin_quran_records', { p: {} }],
+      ['admin_quran_usage', { p: {} }], ['admin_quran_exams', { p: {} }], ['admin_quran_social', { p: {} }], ['admin_quran_reciters', { p: {} }],
+      ['admin_quran_reciter_set', { p: { id: 'x1', enabled: false } }], ['admin_quran_content', {}], ['admin_quran_content_set', { p: { kind: 'exam', key: 'x', off: true } }],
+      ['admin_quran_ops', { p: {} }], ['admin_quran_student', { p_user: bId }], ['quran_kept', { p_u: 1 }], ['quran_act', { d0: 0, d1: 1, who: 'all', pf: 0 }],
+    ];
+    const refused = [];
+    for (const [fn, args] of admin) refused.push(isDenied(await rpc(tokA, fn, args)));
+    record(
+      'guest + student: quran_touch accepted; every admin Quran function and helper rejected',
+      touchGuest.status < 300 && (await rpc(tokA, 'quran_touch', { p: { d: [] } })).status < 300 && refused.every(Boolean),
+    );
+  }
+
   await teardown();
 }
 

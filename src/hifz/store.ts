@@ -4,6 +4,7 @@
  * through `act`, which writes first and then shows, and answers how to take it
  * back. Nothing here needs a connection.
  */
+import { markQuran, QU } from '@/quran/usage';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
@@ -205,6 +206,8 @@ export function onWrite(f: () => void): () => void {
   wrote.add(f);
   return () => void wrote.delete(f);
 }
+/** A session the student did, for the dashboard (0193). */
+const DONE_KINDS = new Set(['new', 'review', 'test', 'random']);
 let queue: Promise<unknown> = Promise.resolve();
 /** Write one action, then show it. Answers the change that takes it back. */
 export function act(change: Change): Promise<Change> {
@@ -212,6 +215,7 @@ export function act(change: Change): Promise<Change> {
     const file = db;
     if (!file) throw new Error('hifz: closed');
     const { written, undo } = await commit(file, change, Date.now());
+    for (const e of written.events) if (!e.deleted) markQuran(e.kind === 'quiz' ? QU.EXAM : DONE_KINDS.has(e.kind) ? QU.DONE : QU.OPEN);
     if (file !== db) return undo;
     const s = get();
     const ids = new Set(written.events.map((e) => e.id));

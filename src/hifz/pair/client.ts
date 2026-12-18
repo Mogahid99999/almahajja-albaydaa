@@ -6,6 +6,7 @@
  * What the two did is kept on this phone after every message, so nothing that
  * happens to either line, or to the app, loses it.
  */
+import { markQuran, QU } from '@/quran/usage';
 import { Alert, AppState, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { create } from 'zustand';
@@ -252,7 +253,10 @@ async function heard(m: Word): Promise<void> {
   } else if (m.t === 'call') {
     calling = true;
     await answer();
-  } else if (m.t === 'go') await go(m);
+  } else if (m.t === 'go') {
+    markQuran(QU.PAIR);
+    await go(m);
+  }
   else if (m.t === 'kill') set({ banner: { k: 'kill' } });
   else if (m.t === 'end') await ended(m);
 }

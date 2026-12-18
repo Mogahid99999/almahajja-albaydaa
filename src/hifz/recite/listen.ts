@@ -11,6 +11,7 @@ import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPl
 import { create } from 'zustand';
 
 import { registerAudioOwner, takeAudio } from '@/lib/audioOwner';
+import { noteAudio } from '@/quran/usage';
 
 import { passage } from '../model/words';
 import type { Index, Reciter } from './catalog';
@@ -194,11 +195,19 @@ export async function listen(r: Reciter, a: number, b: number, from: number, how
   hold(r, a, b);
   const order: Order = { a, b, from, loop: how.loop, n: how.n, gap: how.gap };
   run = { order, r, how, next: sounds(order), list: null, put: [], filling: false, starved: false };
+  heardFor(r.id);
   await fill(run);
+}
+/** How long each reciter was listened to, for the dashboard: from a press of play to a pause or the end. */
+let since: { id: string; at: number } | null = null;
+function heardFor(id?: string): void {
+  if (since) noteAudio(since.id, { sec: Math.min(3 * 3600, (Date.now() - since.at) / 1000) });
+  since = id ? { id, at: Date.now() } : null;
 }
 export function pause(): void {
   if (!active()) return;
   set({ state: 'paused' });
+  heardFor();
   try {
     run?.list?.pause();
   } catch {
@@ -214,6 +223,7 @@ export async function resume(): Promise<void> {
   set({ state: 'wait' });
   await takeAudio('recitation');
   if (run !== me || get().state !== 'wait') return;
+  heardFor(me.r.id);
   if (me.list && !me.starved) start(me);
   else void fill(me);
 }
@@ -221,6 +231,7 @@ export async function resume(): Promise<void> {
 export function stopListening(): void {
   turn++;
   held = null;
+  heardFor();
   drop();
   letGo();
   set(OFF);

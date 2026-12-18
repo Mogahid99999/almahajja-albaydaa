@@ -9,6 +9,7 @@ const mockDisk = new Map<string, Uint8Array>();
 const mockNet = { free: 1e12, blobs: new Map<string, Uint8Array>(), down: new Set<string>(), spoil: 0, asked: [] as string[], live: false };
 const mockEnv = { hifzAudioUrl: 'https://a.test' as string | null, hifzAudioAltUrl: 'https://b.test' as string | null };
 jest.mock('@/lib/env', () => ({ env: new Proxy({}, { get: (_, k) => (mockEnv as Record<string | symbol, unknown>)[k] }) }));
+jest.mock('@/quran/usage', () => ({ noteAudio: jest.fn(), markQuran: jest.fn(), QU: {} }));
 jest.mock('@/api/live', () => ({ getLiveNow: async () => ({ live: mockNet.live ? { id: 'x' } : null, upcoming: [] }) }));
 jest.mock('@/lib/queryClient', () => ({ queryClient: { fetchQuery: (o: { queryFn: () => unknown }) => o.queryFn() } }));
 jest.mock('expo-file-system', () => {

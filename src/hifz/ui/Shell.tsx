@@ -1,4 +1,5 @@
 /** Around every screen of the module: the student's file is open, the text is read, and the last message is shown. */
+import { markQuran, QU } from '@/quran/usage';
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -35,6 +36,9 @@ export default function Shell() {
   const path = usePathname();
   useWarmText();
   useEffect(() => () => void useHifz.setState({ toast: null }), []);
+  useEffect(() => {
+    if (ready) markQuran(QU.OPEN);
+  }, [ready]);
   if (!enabled) return <Redirect href="/(student)" />;
   if (!ready)
     return (
