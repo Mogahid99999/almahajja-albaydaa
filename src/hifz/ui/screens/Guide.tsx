@@ -42,7 +42,7 @@ function Steps({ L, numbered = true }: { L: readonly string[]; numbered?: boolea
       {L.map((t, i) => (
         <View key={i} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
           <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: C.surfaceInset, alignItems: 'center', justifyContent: 'center', marginTop: 2 }}>
-            <Txt weight="display" size={13.5} color={C.primaryTeal}>{numbered ? String(i + 1).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]) : '•'}</Txt>
+            <Txt weight="semibold" size={13} color={C.primaryTeal} style={{ lineHeight: 24, height: 24, textAlign: "center", textAlignVertical: "center", includeFontPadding: false }}>{numbered ? String(i + 1).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]) : '•'}</Txt>
           </View>
           <P style={{ flex: 1 }}>{t}</P>
         </View>
