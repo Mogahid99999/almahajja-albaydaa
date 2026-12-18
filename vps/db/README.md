@@ -65,19 +65,45 @@ Run on the owner's PC with Docker, using the backup `db-backups/2026-12-18-1426-
   - **On a trial server, run `update cron.job set active=false`** until cut-over, so students get no double pushes.
 - **Checks through the gateway (all 200):** anon REST, password sign-in of an existing account, `app_open` as that user, refresh, guest sign-in. Edge functions boot, and their own auth checks answer 401/403.
 
-### Still open
+### Also proven locally (2026-12-18, second pass)
 
-- **Function secrets** not in `.env`: `RESEND_API_KEY` (also SMTP_PASS), `PAIR_COORDINATOR_URL`, `PAIR_SECRET`, `CERT_FILES_BASE`, `CERT_FILES_SECRET`.
-  - The pair and cert values are on the live VPS, in those services' env.
-  - The Resend key comes from the Resend dashboard (a new key is fine).
-- **Email templates:** 13 custom templates and their subjects are exported to `stack/volumes/templates/` (`auth-config.json` holds the subjects and settings). GoTrue loads templates from URLs, so serve them over https and set `GOTRUE_MAILER_TEMPLATES_*` and `GOTRUE_MAILER_SUBJECTS_*`.
-- **Not run locally:**
-  - a real call with an ES256 token issued by hosted Supabase;
-  - pushes;
-  - R2 uploads;
-  - live tokens.
+- **Sessions survive:** a real ES256 token issued by hosted Supabase is accepted by Auth and REST
+  (Auth needed `GOTRUE_JWT_KEYS`: HS256 legacy key signs, the hosted ES256 public key verifies).
+  New tokens carry `kid: legacy-hs256`, so the REST key set has the same `kid`.
+- **All keys work:** anon JWT, `sb_publishable_…`, `sb_secret_…` (the certs service uses it; the
+  gateway maps them via `ANON_KEY_ASYMMETRIC` / `SERVICE_ROLE_KEY_ASYMMETRIC`), forged → 401.
+- **Email:** the two custom templates (recovery, email change) are served to Auth by the internal
+  `mail-templates` service; a recovery mail caught by a local catcher had the Arabic subject,
+  sender «المحجة البيضاء» <no-reply@almahajja.app> and the 6-digit code.
+- **Functions:** r2-read-url gave a signed link and R2 served the file; r2-upload-url, live-token,
+  certificate-files, pair-session all pass the auth gate and reach their own checks.
+- **Backups:** `server/backup.sh` (20 MB encrypted) and `server/restore-test.sh` (restored into a
+  scratch DB, counts equal) ran on the local stack.
+- **`server/load.sh`** (wipe → restore → post-restore → cron → exact counts): 109 tables, 0 mismatches.
+- **Session key pinned:** supabase-js names the stored session after the API host. Changing the URL
+  alone would sign every phone out, so `session-key-patch.mjs` pins `sb-<ref>-auth-token`
+  (done in the branch, test `sessionStorageKey.test.ts`; applied to each cut-over OTA).
 
-## Run-book
+## Run-book (scripts)
+
+Everything is one script, run from Git Bash on the PC at the repo root: `bash vps/db/migrate.sh <step>`.
+
+| Step | What it does | Changes prod? |
+|---|---|---|
+| `key` | installs `~/.ssh/almahajja_db_ed25519.pub` on the DB VPS (password from `.env` once), prints the server specs | no |
+| `prepare` | `make-env` for `https://api.almahajja.app`, sends the kit + our functions to `/opt/almahajja-db`, runs `server/setup.sh` (updates, ufw 22/80/443, fail2ban, swap, Docker, Caddy TLS, key-only SSH, backup cron), DNS `api` → server (DNS only, ttl 60), checks https, copies the backup passphrase to `../db-backups/backup-passphrase.txt` | no |
+| `trial` | fresh prod dump (read-only) → `server/load.sh` with cron OFF → API tests incl. a hosted token → one backup to R2 | no |
+| `cutover` | uploads the cut-over OTAs if needed, then: hosted `min_app_version` 1.1.8 + cron off + **read-only** → final dump → load with cron ON → tests → OTA live for 1.1.8/1.1.9/1.1.10 → certs, media-worker, pair-coordinator, go-site on 161.97.135.4 re-pointed (backups `*.bak-cutover-<ts>`) → admin web re-pointed in place (`admin-web-repoint.mjs`, same build) → optional `.env` line | **yes** (~1 h freeze) |
+| `rollback` | hosted writable + cron + min version back, new server cron off, OTA back, services/go-site/admin back | yes |
+| `status` / `smoke` | what runs where / the API tests (`API=http://localhost:8000` for the local stack) | no |
+
+Before cut-over day: `node vps/db/cutover-ota.mjs prep` (worktrees `../ota-cutover-<v>` from each live
+update's commit, session key pinned, URL changed, local export checked). After cut-over, by hand:
+EAS production env `EXPO_PUBLIC_SUPABASE_URL=https://api.almahajja.app` before the next store build.
+Staging stays on hosted Supabase. Hosted prod stays read-only, so builds older than 1.1.8 see «update».
+Admins sign in once more on the web (the browser's session key follows the URL there).
+
+## Manual run-book (what the script does, for reference)
 
 1. **Backup (any time, no downtime):** put `SUPABASE_DB_URL` (session pooler, port 5432) in `.env.backup.local`, then run `bash vps/db/dump.sh`. The output goes to `../db-backups/<date>-full/`.
 2. **Prepare the DB VPS:**

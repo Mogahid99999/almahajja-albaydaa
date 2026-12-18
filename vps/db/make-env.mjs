@@ -44,7 +44,7 @@ const service = OLD.SERVICE_ROLE_KEY || sign({ ...anonClaims, role: 'service_rol
 const ref = new URL(need('EXPO_PUBLIC_SUPABASE_URL')).host.split('.')[0];
 const jw = await (await fetch(`https://${ref}.supabase.co/auth/v1/.well-known/jwks.json`)).json();
 const pub = (jw.keys || []).map(({ d, ...k }) => k); // never a private part
-const jwks = JSON.stringify({ keys: [...pub, { kty: 'oct', k: b64u(secret), alg: 'HS256' }] });
+const jwks = JSON.stringify({ keys: [...pub, { kty: 'oct', k: b64u(secret), alg: 'HS256', kid: 'legacy-hs256' }] });
 
 const v = {
   POSTGRES_PASSWORD: OLD.POSTGRES_PASSWORD || rand(24),
@@ -53,7 +53,13 @@ const v = {
   SERVICE_ROLE_KEY: service,
   SUPABASE_PUBLISHABLE_KEY: P.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '',
   SUPABASE_SECRET_KEY: P.SUPABASE_SECRET_KEY || '',
-  JWT_KEYS: '[]',
+  // Auth (GoTrue) key set: signs new tokens HS256 with the legacy secret (the app's anon key
+  // and the restored push_config JWT use it) and still verifies tokens hosted signed ES256
+  // before cut-over, with the public key only.
+  // The gateway turns sb_publishable_/sb_secret_ keys (certs service uses sb_secret_) into these JWTs.
+  ANON_KEY_ASYMMETRIC: P.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+  SERVICE_ROLE_KEY_ASYMMETRIC: service,
+  JWT_KEYS: JSON.stringify([{ kty: 'oct', k: b64u(secret), alg: 'HS256', kid: 'legacy-hs256', key_ops: ['sign', 'verify'] }, ...pub.map((k) => ({ ...k, key_ops: ['verify'] }))]),
   JWT_JWKS: jwks,
   DASHBOARD_USERNAME: 'admin',
   DASHBOARD_PASSWORD: OLD.DASHBOARD_PASSWORD || rand(16),
@@ -63,6 +69,7 @@ const v = {
   PG_META_CRYPTO_KEY: OLD.PG_META_CRYPTO_KEY || rand(16),
   LOGFLARE_PUBLIC_ACCESS_TOKEN: OLD.LOGFLARE_PUBLIC_ACCESS_TOKEN || rand(16),
   LOGFLARE_PRIVATE_ACCESS_TOKEN: OLD.LOGFLARE_PRIVATE_ACCESS_TOKEN || rand(16),
+  API_GW_HTTP_PORT: '127.0.0.1:8000', // gateway reachable only from this host (Caddy in front); Docker ports bypass ufw
   SUPABASE_PUBLIC_URL: publicUrl,
   API_EXTERNAL_URL: publicUrl,
   SITE_URL: siteUrl,
@@ -79,6 +86,9 @@ const v = {
   SMTP_PORT: '465',
   SMTP_USER: 'resend',
   SMTP_PASS: P.RESEND_API_KEY || OLD.SMTP_PASS || '',
+  SMTP_ADMIN_EMAIL: 'no-reply@almahajja.app', // hosted smtp_admin_email
+  // hosted uri_allow_list (deep links riwaqalilm://… + the site), from the exported auth config
+  ADDITIONAL_REDIRECT_URLS: JSON.parse(fs.readFileSync(path.join(stackDir, 'volumes/templates/auth-config.json'), 'utf8')).settings.uri_allow_list,
 };
 
 // start from upstream .env.example so every other knob has its default

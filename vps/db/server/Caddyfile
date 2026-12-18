@@ -1,0 +1,24 @@
+# api.almahajja.app → the Supabase gateway on this host. Caddy gets and renews the
+# certificate itself (HTTP-01 on port 80), so the Cloudflare record is DNS-only (grey).
+{
+	email no-reply@almahajja.app
+}
+
+api.almahajja.app {
+	encode zstd gzip
+	# never expose the dashboard/meta API publicly
+	@blocked path /pg/* /analytics/*
+	respond @blocked 404
+	reverse_proxy 127.0.0.1:8000 {
+		transport http {
+			read_timeout 150s
+			write_timeout 150s
+		}
+	}
+	log {
+		output file /var/log/caddy/api.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+}

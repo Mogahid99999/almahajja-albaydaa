@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ -f .env.backup.local ] && { set -a; . ./.env.backup.local; set +a; } || { set -a; eval "$(grep -E "^SUPABASE_(DB_PASSWORD|DB_URL)=" .env)"; set +a; }
 if [ -z "${SUPABASE_DB_URL:-}" ] && [ -n "${SUPABASE_DB_PASSWORD:-}" ]; then
-  REF=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' .env | sed -E 's#.*https://([^.]+)\..*#\1#')
+  REF=$(grep -hE '^(SUPABASE_URL|EXPO_PUBLIC_SUPABASE_URL)=' .env | grep -oE '[a-z0-9]{20}\.supabase\.co' | head -1 | cut -d. -f1)  # hosted ref (SUPABASE_URL survives the cut-over)
   PW=$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$SUPABASE_DB_PASSWORD")
   SUPABASE_DB_URL="postgresql://postgres.$REF:$PW@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres"
 fi
