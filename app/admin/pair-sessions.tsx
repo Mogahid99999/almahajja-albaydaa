@@ -74,7 +74,7 @@ export default function AdminPairSessions() {
   const { refreshing, onRefresh } = usePullToRefresh([refetch]);
   const view = data?.view;
   return (
-    <AdminShell active="pair-sessions" breadcrumb="التسميع المشترك" refreshing={refreshing} onRefresh={onRefresh}>
+    <AdminShell active="quran" breadcrumb="القرآن الكريم · التسميع المباشر" refreshing={refreshing} onRefresh={onRefresh}>
       <Txt weight="display" size={27} color={colors.primaryTeal} style={styles.title}>التسميع المشترك</Txt>
       <Txt size={13} color={colors.textMuted} style={styles.sub}>جلسات التسميع الصوتية بين الرفيقين: حالتها الآن، وإعداداتها، والإيقاف عند الحاجة</Txt>
       {isLoading ? (

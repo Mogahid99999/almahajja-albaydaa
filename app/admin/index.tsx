@@ -16,7 +16,8 @@ import { CountriesCard } from '@/components/admin/CountriesCard';
 import { Card, Divider, Txt } from '@/components/ui';
 import { colors, radius, shadows } from '@/constants/theme';
 import { useAdminLectures, useUnclassifiedLectures } from '@/hooks/useAdmin';
-import { useAdminStats, useMushafUsage } from '@/hooks/useAdminStats';
+import { useAdminStats } from '@/hooks/useAdminStats';
+import { useQuranSummary } from '@/hooks/useAdminQuran';
 import { useAdminCountryCounts } from '@/hooks/useAdminUsers';
 import { useStaffOnly } from '@/hooks/useAdminGuard';
 import { useAdminReports } from '@/hooks/useReports';
@@ -193,7 +194,7 @@ export default function AdminHome() {
   const isStaffViewer = role === 'admin' || role === 'sheikh';
   const isAdmin = role === 'admin';
   const { data: stats, refetch: refetchStats } = useAdminStats(isStaffViewer);
-  const { data: mushaf, refetch: refetchMushaf } = useMushafUsage(isStaffViewer);
+  const { data: quran, refetch: refetchQuran } = useQuranSummary(isStaffViewer);
   const { data: lectures = [], refetch: refetchLectures } = useAdminLectures();
   const { data: unclassified = [], refetch: refetchUnclassified } = useUnclassifiedLectures();
   const { data: openReports = [], refetch: refetchReports } = useAdminReports('open', isAdmin);
@@ -202,7 +203,7 @@ export default function AdminHome() {
   const { refreshing, onRefresh } = usePullToRefresh([
     refetchLectures,
     refetchUnclassified,
-    ...(isStaffViewer ? [refetchStats, refetchMushaf] : []),
+    ...(isStaffViewer ? [refetchStats, refetchQuran] : []),
     ...(isAdmin ? [refetchReports, countries.refetch] : []),
   ]);
 
@@ -256,20 +257,23 @@ export default function AdminHome() {
         <StatCard label="الاستماع هذا الشهر" value={h(stats?.listenHoursMonth)} icon="trending-up" />
       </View>
 
-      {/* استخدام المصحف — unique users (guests included), aggregate only */}
+      {/* القرآن الكريم — the mushaf and memorization together (0193); unique users, guests included, aggregate only */}
       {isStaffViewer ? (
         <>
           <Txt weight="semibold" size={14} color={colors.textInk} style={styles.groupHeading}>
-            استخدام المصحف
+            القرآن الكريم
           </Txt>
           <View style={styles.statsRow}>
-            <StatCard label="اليوم" value={n(mushaf?.today)} icon="book-open" accent />
-            <StatCard label="آخر ٧ أيام" value={n(mushaf?.d7)} icon="calendar" />
-            <StatCard label="آخر ٣٠ يوماً" value={n(mushaf?.d30)} icon="calendar" />
-            <StatCard label="إجمالي المستخدمين منذ الإطلاق" value={n(mushaf?.total)} icon="users" />
+            <StatCard label="مستخدمو القرآن (فريدون)" value={n(quran?.total)} icon="book-open" accent href={isAdmin ? '/admin/quran' : undefined} />
+            <StatCard label="مستخدمو المصحف" value={n(quran?.mushaf)} icon="book" href={isAdmin ? '/admin/quran?tab=students&seg=mushaf&r=all' : undefined} />
+            <StatCard label="مستخدمو الحفظ" value={n(quran?.hifz)} icon="bookmark" href={isAdmin ? '/admin/quran?tab=students&seg=hifz&r=all' : undefined} />
+            <StatCard label="نشطون في ٣٠ يومًا" value={n(quran?.d30)} icon="activity" href={isAdmin ? '/admin/quran?r=30' : undefined} />
+            <StatCard label="جلسات حفظ مكتملة" value={n(quran?.sessions)} icon="check-circle" href={isAdmin ? '/admin/quran/records?kind=session&r=all' : undefined} />
+            <StatCard label="اختبارات منجزة" value={n(quran?.exams)} icon="award" href={isAdmin ? '/admin/quran?tab=exams&r=all' : undefined} />
           </View>
           <Txt size={11.5} color={colors.textGhost} style={{ marginTop: -4, marginBottom: 8 }}>
-            مستخدمون فريدون، والزوار محسوبون. اليوم بتوقيت مكة (UTC+3). لا تُعرض أسماء ولا سور ولا صفحات.
+            {`مستخدمون فريدون لا يُكرَّر من استعمل المصحف والحفظ معًا، والزوار محسوبون. نشطون اليوم ${n(quran?.today)} · في ٧ أيام ${n(quran?.d7)}. `}
+            {`فتح المصحف (المقياس السابق): اليوم ${n(quran?.mushaf_old.today)} · ٧ أيام ${n(quran?.mushaf_old.d7)} · ٣٠ يومًا ${n(quran?.mushaf_old.d30)}.`}
           </Txt>
         </>
       ) : null}
