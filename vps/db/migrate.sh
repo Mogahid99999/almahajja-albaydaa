@@ -45,6 +45,13 @@ dns() {
     | node -pe 'const j=JSON.parse(require("fs").readFileSync(0)); j.success ? "   DNS api.almahajja.app → "+j.result.content+" (DNS only, ttl 60)" : "   DNS FAILED "+JSON.stringify(j.errors)'
 }
 
+# SHARED=1: the dump runs ON the server (fast link to Supabase); prints the server path of the dump
+remote_dump() {
+  local n; n=$(date +%F-%H%M)-full
+  scp -i "$KEY" -q $KIT/server/dump-remote.sh root@$IP:/opt/almahajja-db/server/dump-remote.sh
+  printf '%s\n%s\n' "$REF" "$(envget SUPABASE_DB_PASSWORD)" | $SSH "bash /opt/almahajja-db/server/dump-remote.sh $n" | tee -a "$LOG" | tail -1 | sed 's/^OK → //'
+}
+
 send_dump() { # <local dump dir> → prints the server path
   local d=$1 n; n=$(basename "$d")
   $SSH "mkdir -p /opt/almahajja-db/dumps/$n && chmod 700 /opt/almahajja-db/dumps"
@@ -137,9 +144,10 @@ prepare)
 trial)
   $SSH true || { echo "run key + prepare first"; exit 1; }
   say "fresh dump of prod (read-only on prod)"
-  OUT=$(bash $KIT/dump.sh 2>&1 | tee -a "$LOG" | tail -1 | sed 's/^OK → //'); D=$(cd "$OUT" && pwd)
+  if [ "$SHARED" = 1 ]; then S=$(remote_dump); case $S in /opt/*) ;; *) echo "dump failed"; exit 1;; esac
+  else OUT=$(bash $KIT/dump.sh 2>&1 | tee -a "$LOG" | tail -1 | sed 's/^OK → //'); D=$(cd "$OUT" && pwd); fi
   say "load on the server (cron jobs stay OFF)"
-  S=$(send_dump "$D")
+  [ "$SHARED" = 1 ] || S=$(send_dump "$D")
   $SSH "bash /opt/almahajja-db/server/load.sh $S" 2>&1 | grep -E '^(==|cron|[0-9]+ tables|MISMATCH|load OK)' | tee -a "$LOG"
   smoke hosted
   say "backup once (local + R2)"
@@ -176,11 +184,16 @@ cutover)
   echo "   hosted read-only: $RO"; [ "$RO" = on ] || { echo "freeze failed — nothing else was changed; run rollback"; exit 1; }
 
   say "2/8 final dump"
-  OUT=$(bash $KIT/dump.sh 2>&1 | tee -a "$LOG" | tail -1 | sed 's/^OK → //'); D=$(cd "$OUT" && pwd)
-  cp "$C/active_jobs.txt" "$D/"; echo "$D" > "$C/dump.txt"
+  if [ "$SHARED" = 1 ]; then
+    S=$(remote_dump); case $S in /opt/*) ;; *) echo "dump failed"; exit 1;; esac
+    $SSH "cat > $S/active_jobs.txt" < "$C/active_jobs.txt"; echo "$S" > "$C/dump.txt"
+  else
+    OUT=$(bash $KIT/dump.sh 2>&1 | tee -a "$LOG" | tail -1 | sed 's/^OK → //'); D=$(cd "$OUT" && pwd)
+    cp "$C/active_jobs.txt" "$D/"; echo "$D" > "$C/dump.txt"
+  fi
 
   say "3/8 load on the server, cron jobs ON"
-  S=$(send_dump "$D")
+  [ "$SHARED" = 1 ] || S=$(send_dump "$D")
   $SSH "bash /opt/almahajja-db/server/load.sh $S --activate-cron" 2>&1 | grep -E '^(==|cron|[0-9]+ tables|MISMATCH|load OK)' | tee -a "$LOG"
 
   say "4/8 tests"

@@ -47,7 +47,7 @@ echo "== stack (limits + log rotation)"
 cd "$K/stack"
 install -m 0644 "$K/server/docker-compose.shared.yml" docker-compose.shared.yml
 install -m 0644 "$K/server/front.conf" front.conf
-grep -q '^COMPOSE_FILE=' .env || echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml' >> .env
+if grep -q '^COMPOSE_FILE=' .env; then sed -i 's#^COMPOSE_FILE=.*#COMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml#' .env; else printf '\nCOMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml\n' >> .env; fi
 # shellcheck disable=SC1091
 . "$K/server/services.sh"
 docker compose -p almdb config -q
