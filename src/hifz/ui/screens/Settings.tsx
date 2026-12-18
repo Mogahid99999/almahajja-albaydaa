@@ -21,7 +21,7 @@ import { Btn, Card, Chips, Fold, Head, Hint, Li, Mut, P, Page, Row, Step, Tog, u
 import { MushafChoice, SizeRow } from './Session';
 
 const REPS: [RepKind, string, string][] = [['new', 'الجديد', 'المعتاد ٥'], ['near', 'القريب', 'المعتاد ٥'], ['far', 'البعيد', 'كما تختار']];
-const REMIND: [keyof Prefs['rem'], string][] = [['near', 'الجديد والقريب'], ['far', 'البعيد'], ['cyc', 'الدورات والسرد والمواعيد'], ['goal', 'الأهداف']];
+const REMIND: [keyof Prefs['rem'], string][] = [['near', 'الجديد والقريب'], ['far', 'البعيد'], ['cyc', 'الدورات والسرد والمواعيد'], ['goal', 'الأهداف'], ['lapse', 'عند ترك الورد']];
 const TIMES = ['05:30', '08:00', '16:00', '20:00', '21:30'];
 
 export default function Settings() {
@@ -57,7 +57,7 @@ export default function Settings() {
           {REMIND.map(([k, t]) => <Tog key={k} on={prefs.rem[k]} t={t} onToggle={() => turn(k)} />)}
           <Mut>وقت التذكير</Mut>
           <Chips L={TIMES.map((t) => [t, clock(t)] as const)} on={(t) => t === prefs.remT} onPick={(remT) => setPrefs({ remT })} />
-          {refused && anyReminder(prefs) ? <Hint t="الإشعارات موقوفة لهذا التطبيق في إعدادات هاتفك، فلن يصلك التذكير." /> : <Mut>تذكير واحد في اليوم على هذا الهاتف، ويعمل دون إنترنت.</Mut>}
+          {refused && anyReminder(prefs) ? <Hint t="الإشعارات موقوفة لهذا التطبيق في إعدادات هاتفك، فلن يصلك التذكير." /> : <Mut>تذكير بالورد في وقتك كل يوم. وإن بقي الورد دون إتمام جاءك تنبيه في المساء، ثم في صباح اليوم التالي، ثم بعد غياب ثلاثة أيام وسبعة. كلها على هذا الهاتف وتعمل دون إنترنت، وتتوقف حين تُتمّ الورد.</Mut>}
         </>
       )}</Fold>
       <Fold t="تسجيلاتي الصوتية" d={saved.length ? `${cnt(saved.length, 'تسجيل واحد', 'تسجيلان', 'تسجيلات', 'تسجيلًا')} · نحو ${ar(Math.max(1, Math.round(saved.reduce((n, r) => n + r.bytes, 0) / 1048576)))} م.ب` : 'لا تسجيلات'} {...folds.is('rec')}>{() => (

@@ -33,7 +33,8 @@ export type Prefs = {
   size: number;
   reps: { new: number; near: number; far: number };
   onHome: boolean;
-  rem: { near: boolean; far: boolean; cyc: boolean; goal: boolean };
+  /** Reminders by kind; `lapse` is the evening nudge, the morning after and the long-absence ones when the wird is left. */
+  rem: { near: boolean; far: boolean; cyc: boolean; goal: boolean; lapse: boolean };
   remT: string;
   /** The ready-made portion was turned down. */
   noOffer: boolean;
@@ -52,7 +53,7 @@ export const DEFAULT_PREFS: Prefs = {
   size: 1,
   reps: { new: 5, near: 5, far: 1 },
   onHome: true,
-  rem: { near: false, far: false, cyc: false, goal: false },
+  rem: { near: true, far: true, cyc: true, goal: true, lapse: true },
   remT: '20:00',
   noOffer: false,
   view: 'page',
@@ -113,7 +114,8 @@ function derive(events: HifzEvent[], docs: Map<string, Doc>, day: number, row: T
   const plan = planToday(st, day, row);
   const today = withShown(row, plan);
   const saved = docs.get(docKey('prefs', 'main'))?.body as Partial<Prefs> | null | undefined;
-  return { events, docs, setup, st, plan, today, day, prefs: { ...DEFAULT_PREFS, ...saved } };
+  // `rem` is merged key by key: a reminder added after the student saved their choices starts at its default.
+  return { events, docs, setup, st, plan, today, day, prefs: { ...DEFAULT_PREFS, ...saved, rem: { ...DEFAULT_PREFS.rem, ...saved?.rem } } };
 }
 function show(x: ReturnType<typeof derive>, was: Today): void {
   set(x);
