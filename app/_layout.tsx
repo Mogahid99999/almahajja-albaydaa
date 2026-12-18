@@ -49,6 +49,11 @@ import { Logo } from '@/components/ui/Logo';
 import { StartHereCard } from '@/components/onboarding/StartHereCard';
 import { TourCard } from '@/components/onboarding/TourCard';
 import { StoreUpdatePrompt } from '@/components/StoreUpdatePrompt';
+import { AppPopup } from '@/components/AppPopup';
+import { appPopupPending } from '@/stores/appPopupStore';
+import { useCelebrationStore } from '@/stores/celebrationStore';
+import { useTourStore } from '@/stores/tourStore';
+import { setStoreReviewBlocker } from '@/lib/storeReview';
 import { colors, radius } from '@/constants/theme';
 import {
   addResponseListener,
@@ -415,6 +420,22 @@ function NotificationsBootstrap() {
   const router = useRouter();
   const { data: user } = useCurrentUser();
   const [ratingPromptVisible, setRatingPromptVisible] = useState(false);
+  // The official store review window (src/lib/storeReview.ts) never opens over
+  // another window, nor in a session that already showed the internal rating sheet.
+  const ratingShownRef = useRef(false);
+  if (ratingPromptVisible) ratingShownRef.current = true;
+  useEffect(() => {
+    setStoreReviewBlocker(
+      () =>
+        ratingShownRef.current ||
+        !!useLiveStore.getState().session ||
+        storeUpdatePromptPending() ||
+        appPopupPending() ||
+        useTourStore.getState().isActive ||
+        useTourStore.getState().startHereVisible ||
+        !!useCelebrationStore.getState().current,
+    );
+  }, []);
   // iOS deferred-gender flow: a women's-section lecture opened (via a
   // notification/deep link) by a user whose gender isn't set yet. Instead of
   // the "قسم النساء" denial, we prompt for gender here; after it's saved we
@@ -564,9 +585,10 @@ function NotificationsBootstrap() {
     const maybePrompt = () => {
       // Never over a live majlis (it popped up over the halaqa on the device,
       // 2026-09-30); the next return to the app asks again.
-      if (useLiveStore.getState().session || storeUpdatePromptPending()) return;
+      const busy = () => !!useLiveStore.getState().session || storeUpdatePromptPending() || appPopupPending();
+      if (busy()) return;
       void shouldShowRatingPrompt().then((show) => {
-        if (show && !useLiveStore.getState().session && !storeUpdatePromptPending()) setRatingPromptVisible(true);
+        if (show && !busy()) setRatingPromptVisible(true);
       });
     };
     maybePrompt();
@@ -789,6 +811,7 @@ export default function RootLayout() {
               <TourCard />
               <StartHereCard />
               <StoreUpdatePrompt />
+              <AppPopup />
               <Stack
                 screenOptions={{
                   headerShown: false,

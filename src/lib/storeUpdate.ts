@@ -106,3 +106,18 @@ function deviceCountry(): string | null {
     return null;
   }
 }
+
+/** The store page itself (the manual «فحص التحديثات» button sends people there, as asked). */
+export async function openStoreListing(update?: StoreUpdate | null): Promise<void> {
+  if (Platform.OS === 'android') {
+    await Linking.openURL(`market://details?id=${androidPackage}`).catch(() =>
+      Linking.openURL(playStoreUrl()),
+    );
+    return;
+  }
+  if (Platform.OS === 'ios') {
+    await Linking.openURL(update?.storeUrl ?? `https://apps.apple.com/app/id${APP_STORE_ID}`).catch(() => {});
+  }
+}
+
+export { installedVersion };

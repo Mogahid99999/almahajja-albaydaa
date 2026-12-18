@@ -25,6 +25,11 @@ async function getNumber(key: string, fallback: number): Promise<number> {
   }
 }
 
+/** Total foreground seconds so far (also gates the official store review window). */
+export function getUsageSeconds(): Promise<number> {
+  return getNumber(USAGE_SECONDS_KEY, 0);
+}
+
 /** Add elapsed foreground seconds from the just-ended session to the running total. */
 export async function addForegroundSeconds(seconds: number): Promise<void> {
   if (!Number.isFinite(seconds) || seconds <= 0) return;

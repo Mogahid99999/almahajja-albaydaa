@@ -396,6 +396,27 @@ async function run() {
     );
   }
 
+  // 0194: admin popups. Both tables closed; a guest and a student may read their next popup and
+  // answer it, but cannot list, create or delete popups, nor call the button validator.
+  const nextGuest = await rpc(anonTok, 'popup_next', { p_platform: 'android' });
+  if (nextGuest.status !== 404) {
+    const shut = [];
+    for (const t of ['app_popups', 'app_popup_seen'])
+      shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: popup tables neither read nor written directly', shut.every(Boolean));
+    const refused = [];
+    for (const [fn, args] of [
+      ['admin_popups', {}], ['admin_popup_save', { p: { title: 'x' } }],
+      ['admin_popup_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['popup_buttons_ok', { b: [] }],
+    ]) refused.push(isDenied(await rpc(tokA, fn, args)));
+    record(
+      'guest + student: popup_next/popup_done accepted; admin popup functions rejected',
+      nextGuest.status < 300 &&
+        (await rpc(tokA, 'popup_done', { p_id: '00000000-0000-0000-0000-000000000000', p_action: 0 })).status < 300 &&
+        refused.every(Boolean),
+    );
+  }
+
   await teardown();
 }
 

@@ -48,6 +48,7 @@
     "expo-splash-screen": "~56.0.15",
     "expo-sqlite": "~56.0.6",
     "expo-status-bar": "~56.0.4",
+    "expo-store-review": "~56.0.4",
     "expo-system-ui": "~56.0.5",
     "expo-updates": "~56.0.28",
     "fflate": "^0.8.3",

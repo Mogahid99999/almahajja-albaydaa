@@ -45,6 +45,7 @@ type NavKey =
   | 'schedule'
   | 'quizzes'
   | 'reminders'
+  | 'popups'
   | 'questions'
   | 'questions-inbox'
   | 'contributions'
@@ -88,6 +89,7 @@ const NAV_ITEMS: {
   // 0158: every moderator (admin · publisher · sheikh) edits the weekly schedule.
   { key: 'schedule', label: 'الجدول الأسبوعي', href: '/admin/schedule', icon: 'calendar', sheikh: true },
   { key: 'reminders', label: 'التذكيرات النافعة', href: '/admin/reminders', icon: 'star' },
+  { key: 'popups', label: 'النوافذ المنبثقة', href: '/admin/popups', icon: 'layers', adminOnly: true },
   { key: 'questions', label: 'مساحة الأسئلة', href: '/admin/questions', icon: 'help-circle', adminOnly: true },
   { key: 'contributions', label: 'مشاركات الدارسين', href: '/admin/contributions', icon: 'message-square', adminOnly: true, sheikh: true },
   { key: 'reports', label: 'البلاغات', href: '/admin/reports', icon: 'flag', adminOnly: true },

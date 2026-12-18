@@ -12,7 +12,7 @@
  * Design tokens: manuscript-warm palette, RTL, calm tone.
  */
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, Share, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, Share, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter, Link } from 'expo-router';
 
@@ -29,6 +29,8 @@ import { useShareContent } from '@/hooks/useAppContent';
 import { BOTTOM_NAV_CLEARANCE } from '@/components/navigation/BottomNavBar';
 import { useTourStore } from '@/stores/tourStore';
 import { hasRated } from '@/lib/ratingPrompt';
+import { openStoreReviewPage } from '@/lib/storeReview';
+import { UpdateCheckSheet } from '@/components/settings/UpdateCheckSheet';
 import { colors, radius, shadows } from '@/constants/theme';
 import { RatingPromptModal } from '@/components/rating/RatingPromptModal';
 
@@ -146,6 +148,7 @@ export default function ProfileScreen() {
   const { refreshing, onRefresh } = usePullToRefresh([refetchUser, refetchHome, refreshAll]);
   const [rated, setRated] = useState(true);
   const [ratingOpen, setRatingOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
   useEffect(() => {
     void hasRated().then(setRated);
   }, []);
@@ -352,6 +355,14 @@ export default function ProfileScreen() {
             <LinkRow icon="star" label="قيّم التطبيق" onPress={() => setRatingOpen(true)} />
           </>
         ) : null}
+        {Platform.OS !== 'web' ? (
+          <>
+            <Divider />
+            <LinkRow icon="award" label="قيّم التطبيق في المتجر" onPress={() => void openStoreReviewPage()} />
+            <Divider />
+            <LinkRow icon="refresh-cw" label="فحص التحديثات" onPress={() => setUpdateOpen(true)} />
+          </>
+        ) : null}
         <Divider />
         <LinkRow icon="share-2" label="شارك التطبيق" onPress={onShare} />
         <Divider />
@@ -483,6 +494,8 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      <UpdateCheckSheet visible={updateOpen} onClose={() => setUpdateOpen(false)} />
 
       <RatingPromptModal
         visible={ratingOpen}

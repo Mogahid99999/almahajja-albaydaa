@@ -31,7 +31,9 @@ const WAIT_MS = 3000;
 
 /** The phone's own day, as the memorization record counts it (days since 1970-01-01). */
 export const today = (now = new Date()): number => Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
-const pf = (): 'a' | 'i' | 'w' => (Platform.OS === 'ios' ? 'i' : Platform.OS === 'android' ? 'a' : 'w');
+// Read once at load: a flush that runs late (its 3 s timer) must not touch Platform again.
+const PF: 'a' | 'i' | 'w' = Platform.OS === 'ios' ? 'i' : Platform.OS === 'android' ? 'a' : 'w';
+const pf = (): 'a' | 'i' | 'w' => PF;
 const uuid = (): string =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;

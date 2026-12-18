@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 
 import { SheetModal } from '@/components/ui/SheetModal';
@@ -9,6 +9,7 @@ import { Txt } from '@/components/ui/Txt';
 import { colors, fonts, radius } from '@/constants/theme';
 import { useSubmitRating } from '@/hooks/useRatings';
 import { deferRatingPrompt, markRatingSubmitted } from '@/lib/ratingPrompt';
+import { openStoreReviewPage } from '@/lib/storeReview';
 
 function Star({
   filled,
@@ -196,6 +197,34 @@ export function RatingPromptModal({ visible, onClose }: { visible: boolean; onCl
               </Pressable>
             </>
           )}
+
+          {/* Official store rating — its own choice, never tied to the stars above
+              (the store's own review page; buttons must not open the in-app API). */}
+          {Platform.OS !== 'web' ? (
+            <Pressable
+              onPress={() => void openStoreReviewPage()}
+              accessibilityRole="button"
+              style={({ pressed }) =>
+                ({
+                  flexDirection: 'row',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingVertical: 12,
+                  borderRadius: radius.input,
+                  borderWidth: 1.5,
+                  borderColor: colors.borderSand2,
+                  backgroundColor: colors.surfaceWhite,
+                  opacity: pressed ? 0.7 : 1,
+                }) as ViewStyle
+              }
+            >
+              <Feather name="award" size={16} color={colors.primaryTeal} />
+              <Txt size={14} weight="semibold" color={colors.primaryTeal}>
+                {Platform.OS === 'ios' ? 'قيّم التطبيق في App Store' : 'قيّم التطبيق في Google Play'}
+              </Txt>
+            </Pressable>
+          ) : null}
 
           <Pressable
             onPress={sent ? onClose : handleCancel}
