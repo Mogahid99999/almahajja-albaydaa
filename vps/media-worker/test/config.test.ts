@@ -103,6 +103,11 @@ describe('loadConfig', () => {
       'SUPABASE_URL is not the stg project',
     );
     expect(() => loadConfig({ ...valid, WORKER_ENV: 'prd' })).toThrow(/SUPABASE_URL is not the prd project/);
+    // our own database server counts as production, never as staging
+    const own = { ...valid, WORKER_ENV: 'prd', SUPABASE_URL: 'https://api.almahajja.app', R2_BUCKET: 'almahajja-media', RECORDINGS_DIR: '/recordings/prd' };
+    expect(loadConfig(own).workerEnv).toBe('prd');
+    expect(() => loadConfig({ ...own, SUPABASE_URL: 'https://api.almahajja.app.evil.com' })).toThrow(/SUPABASE_URL is not the prd project/);
+    expect(() => loadConfig({ ...valid, SUPABASE_URL: 'https://api.almahajja.app' })).toThrow('SUPABASE_URL is not the stg project');
     expect(
       loadConfig({
         ...valid,

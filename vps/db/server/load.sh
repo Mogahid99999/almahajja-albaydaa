@@ -30,12 +30,13 @@ $PSQL < "$D/cron_jobs.sql" > /dev/null
 $PSQL -qc "update cron.job set active = false"
 if [ "$ACT" = --activate-cron ]; then
   [ -s "$D/active_jobs.txt" ] || { echo "no $D/active_jobs.txt"; exit 1; }
-  while read -r j; do [ -n "$j" ] && $PSQL -qc "update cron.job set active = true where jobname = '$j'"; done < "$D/active_jobs.txt"
+  while read -r j || [ -n "$j" ]; do [ -n "$j" ] && $PSQL -qc "select cron.alter_job(jobid, active := true) from cron.job where jobname = '$j'" </dev/null >/dev/null; done < "$D/active_jobs.txt"
 fi
 $PSQL -At -c "select 'cron jobs: '||count(*)||' total, '||count(*) filter (where active)||' active' from cron.job"
 
 echo "== start"
 $DC up -d $SERVICES
+$DC config --services | grep -qx front && $DC up -d front
 for s in $SERVICES; do [ "$s" = mail-templates ] || wait_healthy "$s" 2>/dev/null || true; done
 
 echo "== exact counts vs dump"

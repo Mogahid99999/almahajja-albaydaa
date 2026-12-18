@@ -74,7 +74,8 @@ function isHttpUrl(value: string, httpsOnly: boolean): boolean {
 /** Non-secret identifiers each WORKER_ENV must match (see the mismatch check in loadConfig). */
 export const ENV_PAIRS = {
   stg: { supabaseRef: 'xjtpwcwotuflomqigzfa', bucket: 'almahajja-media-staging' },
-  prd: { supabaseRef: 'prpyxnxgkpspjoxvcaro', bucket: 'almahajja-media' },
+  // prd also runs on our own database server (api.almahajja.app) since the move off hosted Supabase; staging stays hosted.
+  prd: { supabaseRef: 'prpyxnxgkpspjoxvcaro', bucket: 'almahajja-media', ownUrl: 'https://api.almahajja.app' },
 } as const;
 
 export function loadConfig(
@@ -126,7 +127,10 @@ export function loadConfig(
   // dangerous, not just broken: the orphan sweep would treat every original in
   // the other environment's bucket as unreferenced and delete it.
   const pair = workerEnv === 'stg' || workerEnv === 'prd' ? ENV_PAIRS[workerEnv] : null;
-  if (pair && get('SUPABASE_URL') && !get('SUPABASE_URL').startsWith(`https://${pair.supabaseRef}.supabase.co`)) {
+  const url = get('SUPABASE_URL');
+  const ownUrl = pair && 'ownUrl' in pair ? pair.ownUrl : null;
+  const ownOk = !!ownUrl && (url === ownUrl || url.startsWith(`${ownUrl}/`));
+  if (pair && url && !url.startsWith(`https://${pair.supabaseRef}.supabase.co`) && !ownOk) {
     problems.push(`SUPABASE_URL is not the ${workerEnv} project`);
   }
   if (pair && get('R2_BUCKET') && get('R2_BUCKET') !== pair.bucket) {

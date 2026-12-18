@@ -32,7 +32,8 @@ OSSH="ssh -n -i $OLDKEY -o BatchMode=yes -o ConnectTimeout=20 root@161.97.135.4"
 BK=$APP/db-backups; mkdir -p "$BK"; LOG=$BK/migrate-$(date +%F).log
 say() { echo; echo "=== $(date +%T) $*" | tee -a "$LOG"; }
 hsql() { node $KIT/hosted-sql.mjs "$1"; }
-confirm() { read -r -p "$1 — type YES to go on: " a; [ "$a" = YES ] || { echo "stopped"; exit 1; }; }
+if [ -n "${ANSWERS:-}" ]; then exec 4<"$ANSWERS"; else exec 4<&0; fi
+confirm() { read -r -u 4 -p "$1 — type YES to go on: " a; [ "$a" = YES ] || { echo "stopped"; exit 1; }; }
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@"; }
 check() { local want=$1 got; shift; got=$(code "$@"); printf '   %-44s %s\n' "$LABEL" "$got"; [ "$got" = "$want" ] || { echo "   expected $want"; return 1; }; }
 
@@ -167,16 +168,21 @@ cutover)
   echo; echo "This freezes the app on hosted Supabase (read-only), copies everything to $IP, and switches"
   echo "the app (OTA), the admin web, go.almahajja.app and the services on 161.97.135.4 to $API."
   confirm "No live broadcast or pair session is running now"
-  C=$BK/cutover-$(date +%Y%m%d-%H%M); mkdir -p "$C"; echo "$C" > "$BK/cutover-last.txt"
+  # RESUME_C=<cut-over dir> RESUME_DUMP=<dump dir on the server>: continue after a stop that came once the freeze and the dump were done
+  C=${RESUME_C:-$BK/cutover-$(date +%Y%m%d-%H%M)}; mkdir -p "$C"; echo "$C" > "$BK/cutover-last.txt"
   trap 'echo; echo "!!! cut-over STOPPED (see $LOG). Fix and re-run the failed step by hand, or: bash vps/db/migrate.sh rollback"' ERR
 
+  if [ -n "${RESUME_DUMP:-}" ]; then
+    say "1-2/8 already done (freeze + dump $RESUME_DUMP), continuing"
+    S=$RESUME_DUMP; $SSH "cat > $S/active_jobs.txt" < "$C/active_jobs.txt"; echo "$S" > "$C/dump.txt"
+  else
   say "1/8 freeze hosted"
   hsql "select jobname from cron.job where active order by jobname" | node -pe 'JSON.parse(require("fs").readFileSync(0)).map(r=>r.jobname).join("\n")' > "$C/active_jobs.txt"
   hsql "select value from public.app_config where key='min_app_version'" | node -pe 'JSON.parse(require("fs").readFileSync(0))[0]?.value ?? ""' > "$C/min_app_version.txt"
   echo "   active cron jobs saved: $(wc -l < "$C/active_jobs.txt") · min_app_version was $(cat "$C/min_app_version.txt")"
   # builds without the OTA (older than 1.1.8) are told to update from the store
   hsql "update public.app_config set value='1.1.8' where key='min_app_version'" > /dev/null
-  hsql "update cron.job set active = false" > /dev/null
+  hsql "select cron.alter_job(jobid, active := false) from cron.job where active" > /dev/null
   hsql "alter database postgres set default_transaction_read_only = on" > /dev/null
   hsql "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname='postgres' and pid <> pg_backend_pid() and backend_type='client backend' and not (select rolsuper from pg_roles where rolname=usename)" > /dev/null
   sleep 5
@@ -191,10 +197,11 @@ cutover)
     OUT=$(bash $KIT/dump.sh 2>&1 | tee -a "$LOG" | tail -1 | sed 's/^OK → //'); D=$(cd "$OUT" && pwd)
     cp "$C/active_jobs.txt" "$D/"; echo "$D" > "$C/dump.txt"
   fi
+  fi
 
   say "3/8 load on the server, cron jobs ON"
   [ "$SHARED" = 1 ] || S=$(send_dump "$D")
-  $SSH "bash /opt/almahajja-db/server/load.sh $S --activate-cron" 2>&1 | grep -E '^(==|cron|[0-9]+ tables|MISMATCH|load OK)' | tee -a "$LOG"
+  [ -n "${SKIP_LOAD:-}" ] || $SSH "bash /opt/almahajja-db/server/load.sh $S --activate-cron" 2>&1 | grep -E '^(==|cron|[0-9]+ tables|MISMATCH|load OK)' | tee -a "$LOG"
 
   say "4/8 tests"
   smoke
@@ -216,7 +223,7 @@ cutover)
 
   say "8/8 local .env"
   echo "   EXPO_PUBLIC_SUPABASE_URL in .env → $API (SUPABASE_URL keeps the hosted URL for dump.sh/hosted-sql)"
-  read -r -p "   change that one line now? [y/N] " a
+  read -r -u 4 -p "   change that one line now? [y/N] " a
   if [ "$a" = y ]; then cp -p .env "$C/env.before"; sed -i "s#^EXPO_PUBLIC_SUPABASE_URL=.*#EXPO_PUBLIC_SUPABASE_URL=$API#" .env; echo "   done (copy before: $C/env.before)"; fi
   echo
   echo "CUT-OVER DONE. Still by hand:"
@@ -231,7 +238,7 @@ rollback)
   confirm "Put the app back on hosted Supabase"
   say "hosted writable + cron + min version"
   hsql "set default_transaction_read_only = off; alter database postgres reset default_transaction_read_only;" > /dev/null
-  while read -r j; do [ -n "$j" ] && hsql "set default_transaction_read_only = off; update cron.job set active = true where jobname = '$j'" > /dev/null; done < "$C/active_jobs.txt"
+  while read -r j; do [ -n "$j" ] && hsql "set default_transaction_read_only = off; select cron.alter_job(jobid, active := true) from cron.job where jobname = '$j'" > /dev/null; done < "$C/active_jobs.txt"
   [ -s "$C/min_app_version.txt" ] && hsql "set default_transaction_read_only = off; update public.app_config set value='$(cat "$C/min_app_version.txt")' where key='min_app_version'" > /dev/null
   hsql "select current_setting('default_transaction_read_only') ro, (select count(*) from cron.job where active) active_jobs"
   say "new server: cron OFF"
