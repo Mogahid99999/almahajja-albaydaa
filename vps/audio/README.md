@@ -14,9 +14,14 @@
 
 ## الشهادة
 
-صدرت من Let's Encrypt بالتحقق عبر DNS، وتنتهي في **17 مارس 2027**. التجديد يدوي الآن: لا يوجد على الخادم مفتاح DNS. ليصير آليًا يلزم مفتاح Cloudflare صلاحيته تعديل سجلات `almahajja.app` وحدها.
+من Let's Encrypt بالتحقق عبر DNS في Cloudflare. **التجديد آلي** منذ 19 ديسمبر 2026:
 
-التجديد من مجلد المشروع على الخادم: `certbot certonly --manual --preferred-challenges dns -d audio.almahajja.app` داخل حاوية `certbot/certbot` مع `./letsencrypt:/etc/letsencrypt`، ثم يُضاف سجل TXT المطلوب `_acme-challenge.audio`، وبعدها `docker exec almahajja-audio nginx -s reload`.
+- `cloudflare.ini` في مجلد المشروع على الخادم (للمدير وحده، 600) فيه مفتاح Cloudflare محصور في نطاق `almahajja.app`.
+- `renew.sh` (نسخته هنا) يشغّل `certbot/dns-cloudflare renew` ثم يعيد تحميل nginx.
+- `/etc/cron.d/almahajja-audio-cert` يشغّله يوميًا 04:17، وسجله في `/var/log/almahajja-audio-cert.log`. لا يجدّد certbot إلا قبل الانتهاء بثلاثين يومًا.
+- فحص يدوي: `./renew.sh --dry-run`. نسخة الشهادات قبل التحويل: `/root/almahajja-audio-letsencrypt-2026-12-19.tgz`.
+
+إن أُلغي المفتاح في Cloudflare توقف التجديد؛ يُوضع مفتاح جديد بالصلاحية نفسها في `cloudflare.ini`.
 
 ## الحدود
 
