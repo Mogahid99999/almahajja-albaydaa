@@ -22,7 +22,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { popupImageUrl, youtubeId, type Popup } from '@/api/popups';
+import { popupImageUrl, type Popup } from '@/api/popups';
+import { FullScreenButton, InlineVideo } from '@/components/media/InlineVideo';
 import { Txt } from '@/components/ui';
 import { colors, radius, shadows } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/useAuth';
@@ -93,8 +94,6 @@ export function PopupCard({ popup, onAnswer }: { popup: Popup; onAnswer: (action
     else void Linking.openURL(b.url).catch(() => {});
   }
 
-  const yt = popup.videoUrl ? youtubeId(popup.videoUrl) : null;
-
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => onAnswer(0)}>
       <View style={styles.overlay}>
@@ -130,28 +129,17 @@ export function PopupCard({ popup, onAnswer }: { popup: Popup; onAnswer: (action
             ) : null}
 
             {popup.videoUrl ? (
-              <Pressable
-                onPress={() => void Linking.openURL(popup.videoUrl!).catch(() => {})}
-                accessibilityRole="button"
-                accessibilityLabel="شاهد المقطع"
-                style={({ pressed }) => [styles.video, { opacity: pressed ? 0.85 : 1 }]}
-              >
-                {yt ? (
-                  <Image
-                    source={{ uri: `https://img.youtube.com/vi/${yt}/hqdefault.jpg` }}
-                    style={StyleSheet.absoluteFill}
-                    resizeMode="cover"
-                  />
-                ) : null}
-                <View style={styles.play}>
-                  <Feather name="play" size={22} color={colors.onTealPrimary} />
-                </View>
-                <View style={styles.videoLabel}>
-                  <Txt size={12} weight="medium" color="#fff">
-                    شاهد المقطع
-                  </Txt>
-                </View>
-              </Pressable>
+              <View style={styles.video}>
+                <InlineVideo url={popup.videoUrl} maxHeightRatio={0.5} showLabel>
+                  {({ expand }) =>
+                    expand ? (
+                      <View style={{ alignItems: 'center', paddingTop: 8 }}>
+                        <FullScreenButton onPress={expand} />
+                      </View>
+                    ) : null
+                  }
+                </InlineVideo>
+              </View>
             ) : null}
           </ScrollView>
 
@@ -210,32 +198,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   } as ViewStyle,
-  video: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    borderRadius: radius.input,
-    overflow: 'hidden',
-    backgroundColor: '#1d2b28',
-    alignItems: 'center',
-    justifyContent: 'center',
-  } as ViewStyle,
-  play: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  } as ViewStyle,
-  videoLabel: {
-    position: 'absolute',
-    bottom: 8,
-    right: 10,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  } as ViewStyle,
+  video: { width: '100%', borderRadius: radius.input, overflow: 'hidden' } as ViewStyle,
   btn: {
     minHeight: 46,
     paddingVertical: 12,

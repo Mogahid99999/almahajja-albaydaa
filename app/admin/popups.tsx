@@ -9,6 +9,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { videoSource } from '@/components/media/VideoEmbed';
 import {
   buttonUrlOk,
   type AdminPopup,
@@ -200,6 +201,13 @@ export default function AdminPopupsScreen() {
         )}
 
         <TextInput value={draft.videoUrl} onChangeText={(t) => set({ videoUrl: t })} placeholder="رابط مقطع فيديو (اختياري) — يوتيوب أو رابط مباشر https://…" placeholderTextColor={colors.textGhost} textAlign="left" autoCapitalize="none" style={styles.input} />
+        <Txt size={12} color={colors.textMuted}>
+          {!draft.videoUrl.trim()
+            ? 'يُشاهَد داخل التطبيق: رابط يوتيوب (عادي أو Shorts) أو رابط ملف فيديو mp4، مع زر «ملء الشاشة».'
+            : videoSource(draft.videoUrl.trim())
+              ? 'سيُشاهَد داخل النافذة نفسها.'
+              : 'هذا الرابط ليس يوتيوب ولا ملف فيديو، فسيُفتح خارج التطبيق.'}
+        </Txt>
 
         <Txt size={13} weight="semibold" color={colors.textSlate}>
           الأزرار (حتى ثلاثة)

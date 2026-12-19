@@ -1,9 +1,10 @@
 /** «دليل الاستخدام»: the written guide, kept in the app so it reads without a connection. */
 import { Pressable, View } from 'react-native';
 
+import { FullScreenButton, InlineVideo } from '@/components/media/InlineVideo';
 import { Txt } from '@/components/ui';
 
-import { DAY, DAY_INTRO, EXAMPLES, EXAMPLES_INTRO, GROUPS, WELCOME, type Example, type Part } from '../../guide';
+import { DAY, DAY_INTRO, EXAMPLES, EXAMPLES_INTRO, GROUPS, VIDEO, WELCOME, type Example, type Part } from '../../guide';
 import { leave } from '../go';
 import { C, Card, Dot, H3, Head, Ic, Page, useFolds } from '../kit';
 
@@ -82,10 +83,35 @@ function ExampleBody({ x }: { x: Example }) {
   );
 }
 
+/**
+ * «شاهد الشرح»: the tutorial plays here, in place, with «ملء الشاشة» for the
+ * vertical video. Builds without the in-app player open the link instead.
+ * The written guide below still reads offline.
+ */
+export function GuideVideo({ url = VIDEO.url }: { url?: string }) {
+  if (!url) return null;
+  return (
+    <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+      <InlineVideo url={url} vertical label={`${VIDEO.title}، ${VIDEO.brief}`}>
+        {({ expand, failed }) => (
+          <View style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt weight="display" size={18} color={C.primaryTeal} style={{ lineHeight: 30 }}>{VIDEO.title}</Txt>
+              <Mut>{failed ? 'تعذّر تشغيله هنا · اضغط الصورة لفتحه في يوتيوب' : VIDEO.brief}</Mut>
+            </View>
+            {expand ? <FullScreenButton onPress={expand} /> : null}
+          </View>
+        )}
+      </InlineVideo>
+    </Card>
+  );
+}
+
 export default function Guide() {
   const folds = useFolds();
   return (
     <Page bar head={<Head title="دليل الاستخدام" onBack={leave} />}>
+      <GuideVideo />
       <Card>
         <Txt weight="display" size={20} color={C.primaryTeal} style={{ lineHeight: 34 }} accessibilityRole="header">{WELCOME.title}</Txt>
         {WELCOME.body.map((t) => <P key={t}>{t}</P>)}

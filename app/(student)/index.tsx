@@ -28,6 +28,7 @@ import { useLiveHomeSlot } from '@/components/live/useLiveHomeSlot';
 import { SupportContactLink } from '@/components/SupportContactLink';
 import { ScheduleTodayCard } from '@/components/home/ScheduleTodayCard';
 import { HomeQuizCard } from '@/components/home/HomeQuizCard';
+import { HomeUpdateCheck } from '@/components/home/HomeUpdateCheck';
 
 /**
  * Home — student landing screen.
@@ -152,6 +153,9 @@ export default function HomeScreen() {
 
           {/* Support contact — same admin-driven Telegram row as sign-in (empty = hidden) */}
           <SupportContactLink style={{ marginTop: 12 }} />
+
+          {/* فحص التحديثات — quiet line with the installed version (also in the profile) */}
+          <HomeUpdateCheck style={{ marginTop: 12 }} />
         </View>
       </Screen>
     </View>

@@ -23,6 +23,13 @@ export type Part = {
 };
 export type Group = { id: string; title: string; parts: readonly Part[] };
 
+/** The 4-minute tutorial video (unlisted YouTube). The card stays hidden while `url` is empty. */
+export const VIDEO = {
+  url: 'https://youtu.be/NXvl8XvYwDw',
+  title: 'شاهد الشرح',
+  brief: 'أربع دقائق تريك المنظومة كلها · يحتاج اتصالًا',
+};
+
 export const WELCOME = {
   title: 'رفيقك في حفظ القرآن ومراجعته',
   body: [
