@@ -37,6 +37,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { freeAudio } from '@/lib/audioFree';
 import type { PickedFile } from '@/api/storage';
 import { Txt } from '@/components/ui';
 import { colors, radius, shadows } from '@/constants/theme';
@@ -334,11 +335,7 @@ function LocalPreview({ uri }: { uri: string }) {
     const p = createAudioPlayer({ uri }, { updateInterval: 200 });
     setPlayer(p);
     return () => {
-      try {
-        p.remove();
-      } catch {
-        // released
-      }
+      freeAudio(p);
     };
   }, [uri]);
   if (!player) return null;

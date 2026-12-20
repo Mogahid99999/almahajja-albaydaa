@@ -20,6 +20,7 @@ import {
   PROGRESS_LOCAL_MIRROR_MS,
   PROGRESS_SERVER_SAVE_MS,
 } from '@/config';
+import { freeAudio } from '@/lib/audioFree';
 import { getLecturePlayback, getNextLecture, getPreviousLecture } from '@/api/lectures';
 import { getLectureBenefits } from '@/api/benefits';
 import { getMyNote } from '@/api/notes';
@@ -764,11 +765,7 @@ function teardownPlayer() {
   } catch {
     /* ignored */
   }
-  try {
-    player.remove();
-  } catch {
-    /* ignored */
-  }
+  freeAudio(player);
   player = null;
 }
 
@@ -1207,11 +1204,7 @@ export function stop() {
     } catch {
       /* ignored */
     }
-    try {
-      player.remove();
-    } catch {
-      /* ignored */
-    }
+    freeAudio(player);
   }
   player = null;
   currentId = null;

@@ -32,6 +32,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 
+import { freeAudio } from '@/lib/audioFree';
 import { getAnswerAudioUrl } from '@/api/questions';
 import { Txt } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
@@ -96,11 +97,7 @@ export function VoiceNotePlayer({
     const p = createAudioPlayer({ uri: url }, { updateInterval: 120 });
     setPlayer(p);
     return () => {
-      try {
-        p.remove();
-      } catch {
-        // already released
-      }
+      freeAudio(p);
     };
   }, [url]);
 

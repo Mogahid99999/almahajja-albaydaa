@@ -10,6 +10,7 @@
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlayer, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import { create } from 'zustand';
 
+import { freeAudio } from '@/lib/audioFree';
 import { registerAudioOwner, takeAudio } from '@/lib/audioOwner';
 import { noteAudio } from '@/quran/usage';
 
@@ -92,10 +93,10 @@ function letGo(): void {
   calmOn = false;
   try {
     x?.setActiveForLockScreen(false);
-    x?.remove();
   } catch {
     /* Gone already. */
   }
+  freeAudio(x);
 }
 
 // ── The playlist ──
@@ -104,10 +105,10 @@ function drop(): void {
   run = null;
   try {
     x?.list?.pause();
-    x?.list?.destroy();
   } catch {
     /* Gone already. */
   }
+  freeAudio(x?.list);
 }
 function put(me: Run, uri: string, what: Sound | null): void {
   me.put.push(what);
