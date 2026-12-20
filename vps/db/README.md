@@ -167,3 +167,7 @@ Nothing here has been run on the server.
   `dump-remote.sh` with a timeout or watch the server, do not wait for the SSH call to return.
 - `migrate.sh cutover` can be resumed after the freeze + dump with `RESUME_C`, `RESUME_DUMP` (and `SKIP_LOAD=1`).
 - `cron.job` cannot be updated directly by the API role: use `cron.alter_job(jobid, active := ...)`.
+
+## After the cut-over (2026-12-19)
+- Hosted prod (read-only): policy `app_config_version_read_anon` lets `anon` read only the four version keys. Reason: read-only GoTrue cannot refresh or create sessions (guest sign-in → 500), so builds ≤1.1.6 reached UpdateGate session-less and read nothing. Now they show «يتوفر إصدار جديد». Undo: `drop policy app_config_version_read_anon on public.app_config` inside `begin; set transaction read write; … commit;`.
+- 1.1.7 has expo-updates: cut-over OTA published + live (`OTA_RUNTIMES=1.1.7 node vps/db/cutover-ota.mjs …`, base 4fbf887 = its live update). Rollback: `OTA_RUNTIMES=1.1.7 node vps/db/cutover-ota.mjs rollback`.
