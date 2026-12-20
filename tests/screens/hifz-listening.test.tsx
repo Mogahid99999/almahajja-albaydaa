@@ -1,5 +1,5 @@
 /** The reciter inside a session and in the settings: the real screens, with the phone's files and player in their place. */
-import { act, cleanup, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react-native';
 
 import { files, labels, open, path, tap } from './hifz/app';
 
@@ -113,6 +113,23 @@ test('heard in the session: where the reciter is, pausing, and the way of repeat
   expect(seen()).toContain('المصدر: EveryAyah.com');
   await tap(/^نزّل هذا المقطع/);
   expect(reciteFiles.download).toHaveBeenLastCalledWith('two', [603]);
+});
+test('with the listening bar open, pressing a word recites its ayah and hides nothing (owner, 2026-12-20)', async () => {
+  await memorize();
+  await tap('آية آية');
+  const word2 = (jest.requireActual('node:fs').readFileSync('assets/mushaf/hafs-v22.txt', 'utf8') as string).split(/\r?\n/)[NAS].split(' ')[1];
+  (player.listen as jest.Mock).mockClear();
+  const word = async () => {
+    await fireEvent.press(screen.getAllByLabelText(word2)[0]);
+    await act(async () => {});
+  };
+  await word();
+  expect(player.listen).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'one' }), NAS, NAS + 5, NAS, expect.objectContaining({ loop: 'none' }));
+  expect(screen.queryAllByLabelText('كلمة مخفية')).toHaveLength(0);
+  // Without the bar, the same press hides the word as before.
+  await tap('استمع');
+  await word();
+  expect(screen.queryAllByLabelText('كلمة مخفية')).toHaveLength(1);
 });
 test('listening counts for nothing, and stops when one recites from memory or leaves', async () => {
   await memorize();

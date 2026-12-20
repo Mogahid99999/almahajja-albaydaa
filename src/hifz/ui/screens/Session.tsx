@@ -29,7 +29,7 @@ import { RecPlayer } from '../../recording/Player';
 import { useTake } from '../../recording/useTake';
 import { canListen } from '../../recite/files';
 import { stopListening, useListening } from '../../recite/listen';
-import { ListenBar } from '../../recite/ui';
+import { ListenBar, listenFrom } from '../../recite/ui';
 import { WordMask } from '../../wordMask';
 import { Ayat } from '../ayah';
 import { askPick, leave, markOf, openSession, swapTo, takeMark } from '../go';
@@ -86,6 +86,8 @@ function Run({ first }: { first: Mark }) {
   const taped = savedOf(h.recs).find((r) => r.event_id === m.id);
   const [rec, setRec] = useState<Recorded | null>(null);
   const [tool, setTool] = useState<'' | 'hide' | 'reps' | 'listen'>(first.lv ? 'hide' : '');
+  const toolNow = useRef(tool);
+  toolNow.current = tool;
   const [two, setTwo] = useState(false);
   const [told, setTold] = useState(false);
   const [quietNotes, setQuietNotes] = useState(false);
@@ -202,6 +204,8 @@ function Run({ first }: { first: Mark }) {
       const mine = words.filter(([g]) => g >= a && g <= b);
       if (!mine.length) return;
       did.current.acts++;
+      // With the listening bar open a press is for the reciter: he recites from that ayah; the text stays as it is.
+      if (toolNow.current === 'listen' && !latest.current.test) return listenFrom(a, b, mine[0][0]);
       const hidden = mine.some(([g, w]) => mask.get(g, w) === 'hidden');
       if (hidden && latest.current.test) did.current.peeks++;
       mask.set(mine, hidden ? 'plain' : 'hidden');

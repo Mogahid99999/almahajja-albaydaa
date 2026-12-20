@@ -38,6 +38,13 @@ function setHear(x: Partial<Hear>): void {
   if (r) changeHow(r, hear);
 }
 
+/** A word pressed while the listening bar is open: the reciter recites from its ayah, in the student's settings. */
+export function listenFrom(a: number, b: number, g: number): void {
+  const hear = useHifz.getState().prefs.hear;
+  const r = current(hear.who);
+  if (r) void listen(r, a, b, Math.min(b, Math.max(a, g)), hear);
+}
+
 /** Under the text: the ayah before and after, listening, and three of the settings. */
 export function ListenBar({ a, b, from }: { a: number; b: number; /** Where the student is now. */ from: number }) {
   const hear = useHifz((h) => h.prefs.hear);
