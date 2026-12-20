@@ -1,8 +1,11 @@
 {
   "default": "muaiqly",
   "reciters": [
-    { "id": "muaiqly", "name": "ماهر المعيقلي", "folder": "Maher_AlMuaiqly_64kbps", "kbps": 64, "rate": 22050, "version": "1" },
-    { "id": "dosari", "name": "ياسر الدوسري", "folder": "Yasser_Ad-Dussary_128kbps", "kbps": 128, "rate": 44100, "resplit": true, "version": "1" },
-    { "id": "hudhaify", "name": "علي الحذيفي", "folder": "Hudhaify_64kbps", "kbps": 64, "rate": 22050, "version": "1" }
+    {"id": "muaiqly", "name": "ماهر المعيقلي", "folder": "Maher_AlMuaiqly_64kbps", "kbps": 64, "rate": 22050, "version": "1"},
+    {"id": "dosari", "name": "ياسر الدوسري", "folder": "Yasser_Ad-Dussary_128kbps", "kbps": 128, "rate": 44100, "resplit": true, "version": "1"},
+    {"id": "hudhaify", "name": "علي الحذيفي", "folder": "Hudhaify_64kbps", "kbps": 64, "rate": 22050, "version": "1"},
+    {"id": "hajali", "name": "محمد عثمان حاج علي", "folder": "sd_hajali", "kbps": 64, "rate": 22050, "resplit": true, "source": "archive.org", "version": "1"},
+    {"id": "taher", "name": "أحمد محمد طاهر", "folder": "sd_taher", "kbps": 64, "rate": 22050, "resplit": true, "source": "archive.org", "version": "1"},
+    {"id": "halim", "name": "عبد الحليم حسين", "folder": "sd_halim", "kbps": 64, "rate": 22050, "resplit": true, "source": "archive.org", "version": "1"}
   ]
 }

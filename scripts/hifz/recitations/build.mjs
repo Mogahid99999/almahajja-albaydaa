@@ -12,7 +12,7 @@
  * both ends. A source without that frame is cut again first (resplit.mjs). A page file is
  * its ayat one after another, with the reciter's basmala before the first ayah
  * of a sura. index.json gives each ayah's bytes and milliseconds, so the app cuts
- * one ayah exactly.
+ * one ayah exactly, and (join) the ayat recited with no pause before the next.
  */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -102,8 +102,14 @@ for (const r of conf.reciters) {
     fs.writeFileSync(path.join(out, `p${name3(p + 1)}.mp3`), b);
     pages.push([b.length, md5(b)]);
   }
-  fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ v: 1, id: r.id, version: r.version, textSha: engine.textSha, len, ms, bas, pages }));
-  console.log(r.id, { ayat: len.length, hours: (ms.reduce((a, b) => a + b, 0) / 3.6e6).toFixed(1), MB: Math.round(pages.reduce((a, [n]) => a + n, 0) / 1e6), formats: Object.fromEntries(formats), checked: sums.size, again: again.join(' ') });
+  // <src folder>/joins.json {sura: [n, …]}: ayah n has no pause before n + 1 (the cutter's sd_joins.py), so the app
+  // never begins or leaves listening between them.
+  const jf = path.join(work, 'src', r.folder, 'joins.json');
+  const joins = fs.existsSync(jf)
+    ? Object.entries(JSON.parse(fs.readFileSync(jf, 'utf8'))).flatMap(([s, L]) => L.filter((n) => n >= 1 && n < SURAS[s - 1][1]).map((n) => SURAS[s - 1][0] + n - 1)).sort((x, y) => x - y)
+    : [];
+  fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ v: 1, id: r.id, version: r.version, textSha: engine.textSha, len, ms, bas, pages, ...(joins.length ? { join: joins } : {}) }));
+  console.log(r.id, { ayat: len.length, joined: joins.length, hours: (ms.reduce((a, b) => a + b, 0) / 3.6e6).toFixed(1), MB: Math.round(pages.reduce((a, [n]) => a + n, 0) / 1e6), formats: Object.fromEntries(formats), checked: sums.size, again: again.join(' ') });
   for (const x of problems.slice(0, 15)) console.log('  !', x);
   if (problems.length > 15) console.log(`  … ${problems.length}`);
 }

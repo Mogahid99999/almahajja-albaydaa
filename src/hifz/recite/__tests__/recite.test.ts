@@ -2,8 +2,8 @@
 import { createHash } from 'crypto';
 
 import { G, pageOf, pageStart } from '../../engine/quran';
-import { offered, readCatalog, reciterOf } from '../catalog';
-import { sounds, type Order } from '../steps';
+import { offered, readCatalog, readIndex, reciterOf } from '../catalog';
+import { sounds, unitOf, type Order } from '../steps';
 
 const mockDisk = new Map<string, Uint8Array>();
 const mockNet = { free: 1e12, blobs: new Map<string, Uint8Array>(), down: new Set<string>(), spoil: 0, asked: [] as string[], live: false };
@@ -143,6 +143,23 @@ describe('ترتيب التلاوة', () => {
     const s = G(2, 1);
     expect(order({ a: s - 1, b: s, from: s - 1, loop: 'ayah', n: 2 })).toBe(`a${s - 1} a${s - 1} b${s} a${s} a${s}`);
     expect(order({ a: G(9, 1), b: G(9, 1), from: G(9, 1) })).toBe(`a${G(9, 1)}`);
+  });
+  test('الآيات الموصولة بلا سكتة تُسمع معًا: لا يبدأ الاستماع ولا ينتهي ولا يتكرر بينها (المالك، 2026-12-20)', () => {
+    const join = new Set([1, 2]);
+    // The press on the third of a joined three begins at the first; the passage ends where the reciter stopped.
+    expect(order({ a: 0, b: 1, from: 2, join })).toBe('a1 a2 a3');
+    expect(order({ a: 0, b: 1, join })).toBe('a0 a1 a2 a3');
+    expect(order({ a: 0, b: 3, loop: 'ayah', n: 2, gap: 1, join })).toBe('a0 g0 a0 g0 a1 a2 a3 g1 a1 a2 a3 g1');
+    const gaps = [...sounds({ a: 1, b: 1, from: 1, loop: 'none', n: 1, gap: 1, join })].filter((s) => s.k === 'gap');
+    expect(gaps).toEqual([{ k: 'gap', g: 1, at: 1, to: 3 }]);
+    expect(unitOf(2, join)).toEqual([1, 3]);
+    expect(unitOf(0, join)).toEqual([0, 0]);
+  });
+  test('فهرس قديم بلا وصل يُقرأ كما كان، وما لا يُفهم من الوصل يُترك', () => {
+    const r = { ...one, id: 'one' };
+    const base = { v: 1, id: 'one', version: one.version, len: Array(6236).fill(1), ms: Array(6236).fill(1), bas: {}, pages: Array(604).fill([1, 'a'.repeat(32)]) };
+    expect(readIndex(base, r)!.join).toBeUndefined();
+    expect(readIndex({ ...base, join: [3, -1, 1.5, 'x', 6235, 9] }, r)!.join).toEqual([3, 9]);
   });
   test('بلا حد لا ينتهي', () => {
     const L = sounds({ a: 3, b: 3, from: 3, loop: 'ayah', n: 0, gap: 0 });

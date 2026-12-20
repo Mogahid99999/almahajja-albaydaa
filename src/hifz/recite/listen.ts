@@ -17,7 +17,7 @@ import { noteAudio } from '@/quran/usage';
 import { passage } from '../model/words';
 import type { Index, Reciter } from './catalog';
 import { clip, indexOf, silence, tidyClips } from './files';
-import { sounds, type Loop, type Order, type Sound } from './steps';
+import { sounds, unitOf, type Loop, type Order, type Sound } from './steps';
 
 export type How = { loop: Loop; n: number; gap: number; speed: number };
 export type Listening = {
@@ -162,7 +162,11 @@ async function fill(me: Run): Promise<void> {
         put(me, silence(100), null);
         break;
       }
-      if (s.k === 'gap') put(me, silence(x.ms[s.g] * me.order.gap), s);
+      if (s.k === 'gap') {
+        let ms = 0;
+        for (let g = s.g; g <= (s.to ?? s.g); g++) ms += x.ms[g];
+        put(me, silence(ms * me.order.gap), s);
+      }
       else {
         const c = await clip(me.r, x, s.g, s.k === 'basmala');
         if (run !== me) return;
@@ -184,6 +188,14 @@ async function fill(me: Run): Promise<void> {
 
 // ── What the student does ──
 let turn = 0;
+const joins = new Map<string, ReadonlySet<number>>();
+/** The reciter's ayat joined to the next (index.json); none when it cannot be read now, as before. */
+async function joinsOf(r: Reciter): Promise<ReadonlySet<number>> {
+  const x = await indexOf(r).catch(() => null);
+  const J = new Set(x?.join ?? []);
+  joins.set(r.id, J);
+  return J;
+}
 export async function listen(r: Reciter, a: number, b: number, from: number, how: How): Promise<void> {
   const mine = ++turn;
   held = null;
@@ -193,8 +205,13 @@ export async function listen(r: Reciter, a: number, b: number, from: number, how
   await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
   if (mine !== turn) return;
   if (!calm) tidyClips();
+  const join = await joinsOf(r);
+  if (mine !== turn) return;
+  // Begun where the reciter began: never between two ayat he recited as one.
+  from = unitOf(from, join)[0];
+  set({ g: from });
   hold(r, a, b);
-  const order: Order = { a, b, from, loop: how.loop, n: how.n, gap: how.gap };
+  const order: Order = { a, b, from, loop: how.loop, n: how.n, gap: how.gap, join };
   run = { order, r, how, next: sounds(order), list: null, put: [], filling: false, starved: false };
   heardFor(r.id);
   await fill(run);
@@ -237,12 +254,14 @@ export function stopListening(): void {
   letGo();
   set(OFF);
 }
-/** To the ayah before or after. */
+/** To the ayah before or after: past all those heard as one with it. */
 export function step(by: 1 | -1): void {
   const me = run ?? held;
   if (!me) return;
   const { a, b, g } = get();
-  void listen(me.r, a, b, Math.min(b, Math.max(a, g + by)), me.how);
+  const J = joins.get(me.r.id);
+  const [s, e] = unitOf(g, J);
+  void listen(me.r, a, b, Math.min(b, Math.max(a, by === 1 ? e + 1 : unitOf(s - 1, J)[0])), me.how);
 }
 /** Another reciter, or another way of repeating: from the same ayah. The speed changes at once. */
 export function changeHow(r: Reciter, how: How): void {

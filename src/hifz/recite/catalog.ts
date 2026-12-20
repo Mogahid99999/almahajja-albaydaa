@@ -29,6 +29,8 @@ export type Index = {
   ms: number[];
   bas: Record<string, [bytes: number, ms: number]>;
   pages: [bytes: number, md5: string][];
+  /** Ayat the reciter joined to the one after them with no pause, so never cut apart in listening. Older indexes have none. */
+  join?: number[];
 };
 
 const MD5 = /^[0-9a-f]{32}$/;
@@ -79,5 +81,8 @@ export function readIndex(raw: unknown, r: Reciter): Index | null {
   const x = raw as Index | null;
   const ok = x?.v === 1 && x.id === r.id && x.len?.length === 6236 && x.ms?.length === 6236 && x.pages?.length === 604 && typeof x.bas === 'object' &&
     x.len.every(whole) && x.ms.every(whole) && x.pages.every((p) => whole(p?.[0]) && MD5.test(p[1]));
-  return ok ? x : null;
+  if (!ok) return null;
+  // Optional: what is not understood of it is left out, and never spoils the rest.
+  const join = Array.isArray(x.join) ? x.join.filter((g) => Number.isInteger(g) && g >= 0 && g < 6235) : undefined;
+  return { ...x, join };
 }
