@@ -663,7 +663,35 @@ export const LIVE_COMMENTS_COPY = {
   blockedWords: 'في النص كلمات غير مناسبة، عدّله ثم أرسل',
   blocked: 'لا يمكنك التعليق في هذا المجلس',
   sendFailed: 'تعذّر الإرسال. حاول مرة أخرى',
+  // 0182 (owner 2026-11-19): edit own comment, moderators close the comments
+  edit: 'تعديل',
+  edited: 'معدّل',
+  editingTitle: 'تعديل تعليقك',
+  saveEdit: 'حفظ التعديل',
+  closedLine: 'أُغلقت التعليقات في هذا المجلس',
+  closedStaff: 'التعليقات مغلقة للحاضرين، ويمكنك أنت الكتابة',
+  closeComments: 'إغلاق التعليقات',
+  openComments: 'فتح التعليقات',
+  // 0183 (owner 2026-11-22): one pinned comment, in the room and atop the list
+  pin: 'تثبيت',
+  unpin: 'إلغاء التثبيت',
+  pinned: 'تعليق مثبّت',
+  pinnedOpenA11y: 'تعليق مثبّت، اضغط لفتح التعليقات',
+  // 0184 (owner 2026-12-14): replies, Facebook-style
+  reply: 'رد',
+  replyPlaceholder: 'اكتب ردّك',
+  hideReplies: 'إخفاء الردود',
 } as const;
+
+/** 0184: «الرد على أحمد» above the composer while replying. */
+export function replyingToLine(label: string): string {
+  return `الرد على ${label}`;
+}
+
+/** 0184: a folded thread — «عرض ٣ ردود», «عرض ١١ ردًّا». Only used for 3 or more. */
+export function showRepliesLabel(n: number): string {
+  return n <= 10 ? `عرض ${arNum(n)} ردود` : `عرض ${arNum(n)} ردًّا`;
+}
 
 /**
  * The label under a floating reaction: the name the viewer sees on that seat
@@ -734,7 +762,9 @@ export function commentErrorText(e: unknown, action: 'send' | 'act' = 'send'): s
     case 'guest_cannot_comment':
       return 'التعليق والسؤال للمسجّلين فقط';
     case 'too_long':
-      return 'النص أطول من ٣٠٠ حرف، اختصره ثم أرسل';
+      return 'النص أطول من ١٠٠٠ حرف، اختصره ثم أرسل';
+    case 'comments_closed':
+      return 'أُغلقت التعليقات في هذا المجلس';
     case 'empty':
       return 'اكتب شيئاً أولاً';
     case 'not_present':

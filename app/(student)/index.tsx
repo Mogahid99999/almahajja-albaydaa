@@ -18,6 +18,7 @@ import { FeaturedRail } from '@/components/home/FeaturedRail';
 import { BuddyCard } from '@/components/home/BuddyCard';
 import { BuddyGoalInvitesCard } from '@/components/home/BuddyGoalInvitesCard';
 import { DoorsRow } from '@/components/home/DoorsRow';
+import { HomeWard } from '@/hifz/ui/Entry';
 import { SectionsGrid } from '@/components/home/SectionsGrid';
 import { StreakCard } from '@/components/home/StreakCard';
 import { JourneyHomeCard } from '@/components/journey/JourneyHomeCard';
@@ -26,6 +27,8 @@ import { LiveUpcomingCard } from '@/components/live/LiveUpcomingCard';
 import { useLiveHomeSlot } from '@/components/live/useLiveHomeSlot';
 import { SupportContactLink } from '@/components/SupportContactLink';
 import { ScheduleTodayCard } from '@/components/home/ScheduleTodayCard';
+import { HomeQuizCard } from '@/components/home/HomeQuizCard';
+import { HomeUpdateCheck } from '@/components/home/HomeUpdateCheck';
 
 /**
  * Home — student landing screen.
@@ -105,6 +108,9 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
+        {/* اختبار — quizzes the admin pinned on Home (0185); hides itself when none */}
+        <HomeQuizCard containerStyle={{ paddingHorizontal: spacing.screenH, marginBottom: 28 }} />
+
         {/* دروس اليوم — the weekly schedule (0158); hides itself when empty */}
         <ScheduleTodayCard
           liveSectionId={live?.sectionId ?? null}
@@ -120,6 +126,9 @@ export default function HomeScreen() {
         {/* Sections grid — 22px padding. Top margin keeps the rail above's
             pagination dots from sitting flush against the first card. */}
         <View style={{ paddingHorizontal: spacing.screenH, marginTop: 12 }}>
+          {/* ورد الحفظ — only with the memorization module on, and a portion set */}
+          <HomeWard />
+
           {/* المداومة اليومية — quiet streak state (registered users only) */}
           <StreakCard />
 
@@ -144,6 +153,9 @@ export default function HomeScreen() {
 
           {/* Support contact — same admin-driven Telegram row as sign-in (empty = hidden) */}
           <SupportContactLink style={{ marginTop: 12 }} />
+
+          {/* فحص التحديثات — quiet line with the installed version (also in the profile) */}
+          <HomeUpdateCheck style={{ marginTop: 12 }} />
         </View>
       </Screen>
     </View>

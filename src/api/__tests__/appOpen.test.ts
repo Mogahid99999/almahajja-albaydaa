@@ -40,6 +40,7 @@ test('maps the payload; blanks become null', () => {
     userExists: true,
     banned: false,
     unread: 3,
+    hifz: null,
     latestNotificationAt: '2026-10-05T08:00:00Z',
     buddy: { incoming: 1, outgoing: 2, goalInvites: 3 },
     dailyReminder: true,

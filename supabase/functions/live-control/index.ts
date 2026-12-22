@@ -74,7 +74,9 @@
 // LiveKit data topic "comments" (RELIABLE, UTF-8 JSON); a failed broadcast never
 // fails the request (the DB row is the truth, clients refetch on join).
 //   comment             { sessionId, kind: 'comment'|'question', text,
-//                       anonymous: boolean } → { ok, status, comment: <public +
+//                       anonymous: boolean, parentId?: uuid (0184: a reply,
+//                       stored under the top comment; a parent of another
+//                       session / deleted → 409 invalid_target) } → { ok, status, comment: <public +
 //                       mine:true> }; broadcast {t:'add', c:<public>}. A
 //                       registered participant of a LIVE session: 403
 //                       guest_cannot_comment · 409 not_live (green too) · 409
@@ -93,6 +95,18 @@
 //                       session + that comment is deleted → { ok, status, id };
 //                       broadcast {t:'del', id}. Never says who it was; 409
 //                       invalid_target on one's own comment.
+//   comment_edit        (0182) { sessionId, commentId, text } — its author only,
+//                       while live → { ok, status, comment }; broadcast
+//                       {t:'edit', c}. 409 comments_closed for non-moderators.
+//   comments_close      (0182) { sessionId, closed } — host / moderators /
+//                       content managers, green or live → { ok, status, closed };
+//                       broadcast {t:'closed', closed}; logged comments_close.
+//   comment_pin         (0183) { sessionId, commentId: uuid | null } — host /
+//                       moderators / content managers, green or live: pin one
+//                       comment of the session (null = clear) → { ok, status,
+//                       pinned: <public> | null }; broadcast {t:'pin', c};
+//                       logged comment_pin. A deleted comment leaves the pin (SQL).
+//   Comments are up to 1000 characters since 0182 (300 before).
 //   Staff actions are logged (comment_delete by a moderator, comment_answered,
 //   comment_block) with target_identity NULL and only the comment id in detail.
 //
@@ -702,6 +716,8 @@ async function handleComment(authHeader: string, bearer: string, body: unknown):
         p_kind: r.kind,
         p_body: r.text,
         p_anonymous: r.anonymous,
+        // 0184: only sent for a reply, so this also runs on a DB without 0184.
+        ...(r.parentId ? { p_parent: r.parentId } : {}),
       });
       if (error) return failCommentRpc(error.message);
       const c = toPublicComment(data);
@@ -737,6 +753,54 @@ async function handleComment(authHeader: string, bearer: string, body: unknown):
       result = { id: r.commentId, answered: r.answered };
       logged = commentAuditAction("comment_answered");
       detail = { comment_id: r.commentId, answered: r.answered };
+      break;
+    }
+
+    case "comment_edit": {
+      const t = commentTextVerdict(r.text);
+      if (!t.ok) return fail(t.code);
+      const { data, error } = await admin.rpc("live_edit_comment", {
+        p_session: session.id,
+        p_comment: r.commentId,
+        p_user: userId,
+        p_body: r.text,
+      });
+      if (error) return failCommentRpc(error.message);
+      const c = toPublicComment(data);
+      if (!c) return fail("server_error", "malformed comment row");
+      message = { t: "edit", c };
+      result = { comment: { ...c, mine: true } };
+      break;
+    }
+
+    case "comments_close": {
+      const { error } = await admin.rpc("live_set_comments_closed", {
+        p_session: session.id,
+        p_actor: userId,
+        p_closed: r.closed,
+      });
+      if (error) return failCommentRpc(error.message);
+      message = { t: "closed", closed: r.closed };
+      result = { closed: r.closed };
+      logged = commentAuditAction("comments_close");
+      detail = { closed: r.closed };
+      break;
+    }
+
+    case "comment_pin": {
+      const { data, error } = await admin.rpc("live_set_comment_pinned", {
+        p_session: session.id,
+        p_actor: userId,
+        p_comment: r.commentId,
+      });
+      if (error) return failCommentRpc(error.message);
+      const raw = (data as { pinned?: unknown } | null)?.pinned ?? null;
+      const c = raw === null ? null : toPublicComment(raw);
+      if (raw !== null && !c) return fail("server_error", "malformed comment row");
+      message = { t: "pin", c };
+      result = { pinned: c };
+      logged = commentAuditAction("comment_pin");
+      detail = { comment_id: r.commentId };
       break;
     }
 

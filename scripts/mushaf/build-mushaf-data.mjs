@@ -43,7 +43,9 @@ const M = JSON.parse(fs.readFileSync(path.join(qdl, 'mapped.json'), 'utf8'));
 const QD = new Function(fs.readFileSync(path.join(qdl, 'quran-data.js'), 'utf8') + ';return QuranData;')();
 const S0 = QD.Sura.slice(1, 115);
 const gi = (s, v) => (s > 114 ? 6236 : S0[s - 1][0] + v - 1);
-const S = S0.map((s) => [s[0], s[1], s[4], s[7] === 'Meccan' ? 0 : 1]);
+// Four names are misspelt in the Tanzil list (hamza).
+const NAMES = { ابراهيم: 'إبراهيم', الانسان: 'الإنسان', الإنفطار: 'الانفطار', الإنشقاق: 'الانشقاق' };
+const S = S0.map((s) => [s[0], s[1], NAMES[s[4]] ?? s[4], s[7] === 'Meccan' ? 0 : 1]);
 const P = QD.Page.slice(1, N + 1).map(([s, v]) => gi(s, v));
 const J = QD.Juz.slice(1, 31).map(([s, v]) => gi(s, v));
 const W100 = JSON.parse(fs.readFileSync(path.join(qdl, 'widths.json'), 'utf8'));

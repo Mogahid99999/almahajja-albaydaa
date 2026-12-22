@@ -3,7 +3,7 @@
     "name": "المحجة البيضاء",
     "slug": "riwaq-al-ilm",
     "scheme": "riwaqalilm",
-    "version": "1.1.7",
+    "version": "1.2.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -23,7 +23,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.riwaqalilm.app",
-      "buildNumber": "23",
+      "buildNumber": "27",
       "entitlements": {
         "aps-environment": "production"
       },
@@ -75,7 +75,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 22,
+      "versionCode": 26,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -111,7 +111,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "يستخدم التطبيق الميكروفون لتسجيل الإجابات الصوتية على أسئلة طلبة العلم، وللتحدث في البث المباشر عندما يُؤذن لك بالتحدث.",
+          "microphonePermission": "يستخدم التطبيق الميكروفون لتسجيل الإجابات الصوتية على أسئلة طلبة العلم، وللتحدث في البث المباشر عندما يُؤذن لك بالتحدث، وللتسميع: تسجيل خاص يبقى على هاتفك، أو جلسة مباشرة مع رفيقك.",
           "recordAudioAndroid": true
         }
       ],
@@ -134,6 +134,8 @@
       ],
       "./plugins/withReleaseSigning.js",
       "./plugins/withLiveKitProguard.js",
+      "./plugins/withOptionalFeatures.js",
+      "./plugins/withHifzBackupRules.js",
       "expo-sharing",
       [
         "@livekit/react-native-expo-plugin",
@@ -142,7 +144,8 @@
             "audioType": "media"
           }
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true

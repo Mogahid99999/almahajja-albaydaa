@@ -38,6 +38,7 @@ import {
 } from "@/api/live";
 import type { LiveCommentsMessage } from "@/api/liveComments";
 import { queryKeys } from "@/constants/queryKeys";
+import { registerAudioOwner, takeAudio } from "@/lib/audioOwner";
 import {
   onBeforeLecturePlay,
   stop as stopLecture,
@@ -441,6 +442,9 @@ function makeSink(gen: number): LiveSink {
       if (e.type === "rejected") notify("rejected");
       else if (e.type === "mutedByModerator") notify("muted");
       else if (e.type === "publishRevoked") setForegroundMic(false);
+      // A muted mic is published ahead of a tap (instant open): Android 14
+      // needs the service's microphone type for it to capture in the background.
+      else if (e.type === "micReady") setForegroundMic(true);
       else if (e.type === "comments") emitComments(e.msg);
       else if (e.type === "reaction") {
         if (acceptReaction(lastReactionBy, e.identity, Date.now())) {
@@ -489,6 +493,12 @@ async function startJoin(
     stopLecture();
   } catch {
     /* no lecture loaded */
+  }
+  // A personal recording is saved before the live takes the microphone.
+  const others = takeAudio("live");
+  if (others) {
+    await others;
+    if (my !== joinGen) return;
   }
 
   let token: LiveToken;
@@ -801,6 +811,12 @@ export const useLiveStore = create<LiveState>()(
 // live leaves the live — one audio owner at a time.
 onBeforeLecturePlay(() => {
   if (getState().session) void getState().leave();
+});
+
+// The same for a recitation, a personal recording or a shared session.
+registerAudioOwner("live", {
+  isActive: () => getState().session !== null,
+  stop: () => getState().leave(),
 });
 
 /**

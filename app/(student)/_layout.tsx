@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { MiniPlayer } from '@/components/MiniPlayer';
 import { BottomNavBar } from '@/components/navigation/BottomNavBar';
 import { RestoreDownloadsDialog } from '@/components/downloads/RestoreDownloadsDialog';
+import { isFocus } from '@/hifz/ui/focus';
 import { useHydrateDownloads, useRestorePromptTrigger } from '@/hooks/useDownloads';
 
 /**
@@ -27,16 +28,18 @@ export default function StudentLayout() {
   const noteScreenOpen = pathname.startsWith('/lecture-note');
   // The mushaf reader is full-screen reading: no nav bar, no mini player.
   const readerOpen = pathname.startsWith('/mushaf/read');
+  // Memorization screens with their own buttons at the foot (session, choosing, editing).
+  const hifzFocus = isFocus(pathname);
 
   // The bottom nav bar is visible on every screen in the student app so
   // navigation is always reachable — hidden only on the notes editor, where
   // it would sit behind the keyboard-avoiding editor and its own bar.
-  const showNavBar = !noteScreenOpen && !readerOpen;
+  const showNavBar = !noteScreenOpen && !readerOpen && !hifzFocus;
 
   return (
     <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false }} />
-      {noteScreenOpen || readerOpen ? null : <MiniPlayer liftAboveNavBar={showNavBar} />}
+      {noteScreenOpen || readerOpen || hifzFocus ? null : <MiniPlayer liftAboveNavBar={showNavBar} />}
       {showNavBar ? <BottomNavBar /> : null}
       <RestoreDownloadsDialog visible={restorePrompt.visible} onClose={restorePrompt.dismiss} />
     </View>

@@ -1,10 +1,10 @@
 // The listener-rec mix as the live lecture's primary source (owner, 2026-11-14), egress as fallback.
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type JobRunnerDeps, runJob } from '../src/jobRunner.js';
-import { ListenerDir, roomFromRawName, waitListenerMix } from '../src/listenerMix.js';
+import { ListenerDir, rawStartUnixMs, roomFromRawName, waitListenerMix } from '../src/listenerMix.js';
 import { RecordingsDir } from '../src/recordings.js';
 import { FakeDb, FakeMedia, FakeStorage, makeJob } from './fakes.js';
 
@@ -47,6 +47,13 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
+});
+
+describe('rawStartUnixMs', () => {
+  it('reads the egress start (UTC) from the raw name', () => {
+    expect(rawStartUnixMs('prd_9bff3b061463-2026-11-18T190008.ogg')).toBe(Date.UTC(2026, 10, 18, 19, 0, 8));
+    expect(rawStartUnixMs('prd_9bff3b061463.ogg')).toBeNull();
+  });
 });
 
 describe('roomFromRawName', () => {
@@ -96,8 +103,16 @@ describe('live lecture source', () => {
     expect(source()).toMatchObject({ source: 'egress', reason: 'no listener recording' });
   });
 
-  it('falls back when the mix is still being written after the wait (mix.part.ogg only)', async () => {
+  it('falls back when the mix stopped being written (stale mix.part.ogg) after the wait', async () => {
     await writeMix('mix.part.ogg');
+    const old = new Date(Date.now() - 10 * 60_000);
+    await utimes(join(lisDir, MIX_DIR, 'mix.part.ogg'), old, old);
+    await runJob(liveJob(), deps());
+    expect(source()).toMatchObject({ source: 'egress', reason: 'listener mix stalled' });
+  });
+
+  it('falls back when the mix never started after the wait', async () => {
+    await mkdir(join(lisDir, MIX_DIR), { recursive: true });
     await runJob(liveJob(), deps());
     expect(source()).toMatchObject({ source: 'egress', reason: 'listener mix not ready in time' });
   });
@@ -122,6 +137,48 @@ describe('live lecture source', () => {
     expect(source()).toBeUndefined();
   });
 
+  // 2026-11-18: the recorder joined in the waiting room 4 min 50 s before «بدء»; the published
+  // lecture started with pre-live talk. The lecture now starts where the egress started.
+  const writeManifest = (baseUnixMs: number) =>
+    writeFile(join(lisDir, MIX_DIR, 'manifest.json'), JSON.stringify({ baseUnixMs, room: ROOM, tracks: [] }));
+  const EGRESS_START = Date.UTC(2026, 8, 28, 19, 0, 0); // RAW_NAME …T190000
+
+  it('skips the waiting room: the lecture starts where the egress started', async () => {
+    await writeMix();
+    await writeManifest(EGRESS_START - 290_000);
+    media.probes.set('mix.ogg', 3895); // 290 s of waiting room + 3605 s
+    await runJob(liveJob(), deps());
+    expect(media.transcodes[0]).toMatchObject({ startSec: 290, durationSec: 3605 });
+    expect(media.transcodes[0]!.input).toMatch(/mix\.ogg$/);
+    expect(source()).toMatchObject({ source: 'listener', skip_sec: 290 });
+  });
+
+  it('judges «long enough» on what is left after the waiting room', async () => {
+    await writeMix();
+    await writeManifest(EGRESS_START - 600_000);
+    media.probes.set('mix.ogg', 3700); // only 3100 s after the waiting room, egress 3600 s
+    await runJob(liveJob(), deps());
+    expect(source()).toMatchObject({ source: 'egress' });
+    expect(String(source()?.reason)).toMatch(/too short/);
+  });
+
+  it('no manifest: nothing is skipped', async () => {
+    await writeMix();
+    media.probes.set('mix.ogg', 3605);
+    await runJob(liveJob(), deps());
+    expect(media.transcodes[0]!.startSec).toBeUndefined();
+    expect(source()).toMatchObject({ source: 'listener', skip_sec: 0 });
+  });
+
+  it('a recorder that joined after the egress started: nothing is skipped', async () => {
+    await writeMix();
+    await writeManifest(EGRESS_START + 7_000); // 11-14: the egress started 7 s before the recorder
+    media.probes.set('mix.ogg', 3605);
+    await runJob(liveJob(), deps());
+    expect(media.transcodes[0]!.startSec).toBeUndefined();
+    expect(source()).toMatchObject({ source: 'listener', skip_sec: 0 });
+  });
+
   it('never picks another room or env folder', async () => {
     await mkdir(join(lisDir, 'stg_abc1234-20260928T185955Z'));
     await writeFile(join(lisDir, 'stg_abc1234-20260928T185955Z', 'mix.ogg'), MIX_BYTES);
@@ -141,5 +198,49 @@ describe('waitListenerMix', () => {
     const s = await waitListenerMix(dir, ROOM, { timeoutMs: 60_000, pollMs: 10_000, now: () => t, sleep: async (ms) => void (t += ms) });
     expect(s.state).toBe('ready');
     expect(t).toBe(20_000);
+  });
+
+  // 2026-11-18: a 3 h 14 min live took ~13 min to mix, close to the old fixed 15-min wait.
+  const clock = () => {
+    let t = 0;
+    return { now: () => t, sleep: async (ms: number) => void (t += ms), at: () => t };
+  };
+  const MIN = 60_000;
+
+  it('a long mix: keeps waiting past the wait while mix.part.ogg is still being written', async () => {
+    const c = clock();
+    const doneAt = 40 * MIN; // e.g. a 6-hour live
+    const dir = {
+      state: async () =>
+        c.at() >= doneAt
+          ? ({ state: 'ready', mix: { path: '/m', size: 1, dirName: 'd' } } as const)
+          : ({ state: 'pending', writtenAtMs: c.at() - 5_000 } as const),
+    };
+    const s = await waitListenerMix(dir, ROOM, { timeoutMs: 15 * MIN, pollMs: 10_000, now: c.now, sleep: c.sleep });
+    expect(s.state).toBe('ready');
+    expect(c.at()).toBe(doneAt);
+  });
+
+  it('a stuck mix: gives up once mix.part.ogg has not grown for 5 minutes', async () => {
+    const c = clock();
+    const dir = { state: async () => ({ state: 'pending', writtenAtMs: Math.min(c.at(), 20 * MIN) } as const) };
+    const s = await waitListenerMix(dir, ROOM, { timeoutMs: 15 * MIN, pollMs: 10_000, now: c.now, sleep: c.sleep });
+    expect(s).toEqual({ state: 'none', reason: 'listener mix stalled' });
+    expect(c.at()).toBe(25 * MIN);
+  });
+
+  it('never waits past the longest wait (90 min), even while ffmpeg keeps writing', async () => {
+    const c = clock();
+    const dir = { state: async () => ({ state: 'pending', writtenAtMs: c.at() } as const) };
+    const s = await waitListenerMix(dir, ROOM, { timeoutMs: 15 * MIN, pollMs: 10_000, now: c.now, sleep: c.sleep });
+    expect(s).toEqual({ state: 'none', reason: 'listener mix still running at the longest wait' });
+    expect(c.at()).toBe(90 * MIN);
+  });
+
+  it('ListenerDir reports when mix.part.ogg was last written', async () => {
+    await writeMix('mix.part.ogg');
+    const s = await new ListenerDir(lisDir).state(ROOM);
+    expect(s.state).toBe('pending');
+    expect(s.state === 'pending' && typeof s.writtenAtMs).toBe('number');
   });
 });

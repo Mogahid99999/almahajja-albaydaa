@@ -82,6 +82,8 @@ export const supabase = createClient<Database>(
       storage: AsyncStorage,
       autoRefreshToken: true,
       persistSession: true,
+      // Pinned: the session key must not follow the API host (vps/db/session-key-patch.mjs).
+      storageKey: 'sb-prpyxnxgkpspjoxvcaro-auth-token',
       detectSessionInUrl: Platform.OS === 'web',
     },
     global: { fetch: fetchWithTimeout },
@@ -145,7 +147,7 @@ supabase.auth.onAuthStateChange((_event, session) => {
 export const SESSION_READ_DEADLINE_MS = 4_000;
 /** A stored token must still be valid this long to be used. */
 const STORED_TOKEN_MIN_LIFE_S = 60;
-export const AUTH_STORAGE_KEY = `sb-${new URL(env.supabaseUrl).hostname.split('.')[0]}-auth-token`;
+export const AUTH_STORAGE_KEY = 'sb-prpyxnxgkpspjoxvcaro-auth-token'; // pinned, see storageKey above
 
 async function storedAccessToken(nowMs: number): Promise<string | null> {
   try {

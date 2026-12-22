@@ -28,6 +28,7 @@ import { ModeratorAnswerComposer } from '@/components/questions/ModeratorAnswerC
 import { AnswerThread } from '@/components/questions/AnswerThread';
 import { Card, Divider, Logo, Screen, Txt, Toggle } from '@/components/ui';
 import { colors, fonts, radius, shadows } from '@/constants/theme';
+import { mayLeaveHifz } from '@/hifz/leave';
 import { useSignOut } from '@/hooks/useAuth';
 import { useMiniPlayerPad } from '@/hooks/useMiniPlayerPad';
 import { useNotificationPrefs, useSetNotificationPref } from '@/hooks/useNotifications';
@@ -261,6 +262,7 @@ export default function SheikhInboxScreen() {
             </Pressable>
             <Pressable
               onPress={async () => {
+                if (!(await mayLeaveHifz())) return;
                 try {
                   await signOut.mutateAsync();
                 } catch {

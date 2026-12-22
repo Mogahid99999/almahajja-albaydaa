@@ -89,7 +89,7 @@ describe('reads', () => {
         { ...named, id: 'not-a-uuid' },
         { ...named, gender: 'x' },
         { ...named, text: '' },
-        { ...named, text: 'ب'.repeat(301) },
+        { ...named, text: 'ب'.repeat(1001) },
         { ...named, at: 'yesterday' },
         null,
         'x',
@@ -154,13 +154,13 @@ describe('writes (live-control)', () => {
       code: 'empty',
     });
     await expect(
-      postLiveComment({ sessionId: SESSION, kind: 'comment', text: 'ب'.repeat(301), anonymous: false }),
+      postLiveComment({ sessionId: SESSION, kind: 'comment', text: 'ب'.repeat(1001), anonymous: false }),
     ).rejects.toMatchObject({ code: 'too_long' });
-    // 300 emoji = 300 characters for the server, not 600.
-    mockInvoke.mockResolvedValue({ data: { ok: true, comment: { ...named, text: '🌙'.repeat(300) } }, error: null });
+    // 1000 emoji = 1000 characters for the server, not 2000 (0182; 300 before).
+    mockInvoke.mockResolvedValue({ data: { ok: true, comment: { ...named, text: '🌙'.repeat(1000) } }, error: null });
     await expect(
-      postLiveComment({ sessionId: SESSION, kind: 'comment', text: '🌙'.repeat(300), anonymous: false }),
-    ).resolves.toMatchObject({ text: '🌙'.repeat(300) });
+      postLiveComment({ sessionId: SESSION, kind: 'comment', text: '🌙'.repeat(1000), anonymous: false }),
+    ).resolves.toMatchObject({ text: '🌙'.repeat(1000) });
     expect(mockInvoke).toHaveBeenCalledTimes(1);
   });
 
@@ -213,6 +213,22 @@ describe('parseCommentsMessage (topic "comments")', () => {
   test('add never carries mine / deleted, even if sent', () => {
     const m = parseCommentsMessage(bytes({ t: 'add', c: { ...named, mine: true, deleted: false } }));
     expect(m).toEqual({ t: 'add', c: named });
+  });
+
+  test('0182: edit (a public comment, never mine) and closed', () => {
+    expect(parseCommentsMessage(bytes({ t: 'edit', c: { ...named, edited: true, mine: true } }))).toEqual({
+      t: 'edit',
+      c: { ...named, edited: true },
+    });
+    expect(parseCommentsMessage(bytes({ t: 'closed', closed: true }))).toEqual({ t: 'closed', closed: true });
+    expect(parseCommentsMessage(bytes({ t: 'closed', closed: 'yes' }))).toBeNull();
+  });
+
+  test('0183: pin carries a public comment (never mine), or null to clear', () => {
+    expect(parseCommentsMessage(bytes({ t: 'pin', c: { ...named, mine: true } }))).toEqual({ t: 'pin', c: named });
+    expect(parseCommentsMessage(bytes({ t: 'pin', c: null }))).toEqual({ t: 'pin', c: null });
+    expect(parseCommentsMessage(bytes({ t: 'pin', c: { id: 'nope' } }))).toBeNull();
+    expect(parseCommentsMessage(bytes({ t: 'pin' }))).toBeNull();
   });
 
   test('del / ans', () => {
@@ -272,4 +288,23 @@ describe('parseCommentsMessage (topic "comments")', () => {
 test('query keys: under the never-persisted live root', () => {
   expect(queryKeys.liveComments(SESSION)).toEqual(['live', 'comments', SESSION]);
   expect(queryKeys.liveAdminComments(SESSION)).toEqual(['live', 'admin', 'comments', SESSION]);
+});
+
+describe('0184 replies', () => {
+  test('a reply keeps its parent; a top comment has none', () => {
+    expect(toLiveComment({ ...named, parent: C2 })?.parent).toBe(C2);
+    expect(toLiveComment(named)).not.toHaveProperty('parent');
+    expect(toLiveComment({ ...named, parent: 'x' })).not.toHaveProperty('parent');
+  });
+
+  test('postLiveComment sends parentId for a reply', async () => {
+    mockInvoke.mockResolvedValue({ data: { ok: true, status: 'live', comment: { ...named, parent: C2, mine: true } }, error: null });
+    await expect(
+      postLiveComment({ sessionId: SESSION, kind: 'comment', text: named.text, anonymous: false, parentId: C2 }),
+    ).resolves.toEqual({ ...named, parent: C2, mine: true });
+    expect(mockInvoke).toHaveBeenCalledWith('live-control', {
+      body: { action: 'comment', sessionId: SESSION, kind: 'comment', text: named.text, anonymous: false, parentId: C2 },
+      timeout: expect.any(Number),
+    });
+  });
 });

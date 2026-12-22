@@ -30,6 +30,8 @@ function unitNoun(metric: BadgeMetric): string {
       return 'اختباراً';
     case 'benefits':
       return 'فائدة';
+    case 'quran_juz':
+      return 'جزءًا';
     default:
       return 'درساً';
   }

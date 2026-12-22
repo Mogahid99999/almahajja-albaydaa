@@ -9,3 +9,5 @@
 assets/mushaf/** binary
 data/quran/** binary
 src/mushaf/data/*.json binary
+# Files that run on Linux servers: always LF (bash, cron and Caddy break on CRLF)
+vps/db/** text=auto eol=lf

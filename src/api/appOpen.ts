@@ -7,6 +7,7 @@
  * the old update-gate config (app 1.1.7 and older read it); this app ignores it
  * (store update prompt, 2026-11-18). The caller (src/lib/appOpen.ts) refetches only what this says changed.
  */
+import type { HifzAdmin } from '@/stores/hifzFlagsStore';
 import { USE_MOCK } from '@/config';
 import { supabase } from '@/lib/supabase';
 
@@ -31,6 +32,18 @@ export type AppOpenResult = {
    * gender / role / email / phone edit shows up without a re-login.
    */
   profile: AppOpenProfile | null;
+  /** 0187: the memorization module's rollout flags for this caller. null = older server. */
+  hifz: AppOpenHifz | null;
+};
+
+export type AppOpenHifz = {
+  enabled: boolean;
+  social: boolean;
+  pair: boolean;
+  /** 0188: the number of the student's last change on the server; absent until there is one. */
+  rev?: number;
+  /** 0193: what an admin withdrew or changed, applied on the phone without an update. */
+  admin?: HifzAdmin;
 };
 
 export type AppOpenProfile = {
@@ -60,6 +73,7 @@ export function parseAppOpen(raw: unknown): AppOpenResult | null {
       live: null,
       scheduleVersion: null,
       profile: null,
+      hifz: null,
     };
   }
   const b = (r.buddy ?? {}) as Record<string, unknown>;
@@ -74,7 +88,26 @@ export function parseAppOpen(raw: unknown): AppOpenResult | null {
     live: r.live ?? null,
     scheduleVersion: str(r.schedule_version),
     profile: parseProfile(r.profile),
+    hifz: parseHifz(r.hifz),
   };
+}
+
+function parseHifz(raw: unknown): AppOpenHifz | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const h = raw as Record<string, unknown>;
+  const enabled = h.enabled === true;
+  return { enabled, social: enabled && h.social === true, pair: enabled && h.pair === true, ...(typeof h.rev === 'number' ? { rev: h.rev } : {}), admin: parseAdmin(h) };
+}
+const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string' && y.length <= 64) : []);
+function parseAdmin(h: Record<string, unknown>): HifzAdmin {
+  const off = (h.off && typeof h.off === 'object' ? h.off : {}) as Record<string, unknown>;
+  const rc = (Array.isArray(h.rc) ? h.rc : []).flatMap((r): HifzAdmin['rc'] => {
+    const x = r as Record<string, unknown> | null;
+    if (!x || typeof x.id !== 'string') return [];
+    return [{ id: x.id, ...(typeof x.on === 'boolean' ? { on: x.on } : {}), ...(typeof x.name === 'string' ? { name: x.name } : {}),
+      ...(typeof x.sort === 'number' ? { sort: x.sort } : {}), ...(typeof x.v === 'string' ? { v: x.v } : {}) }];
+  });
+  return { off: { exam: strs(off.exam), similar: strs(off.similar) }, rc, rd: typeof h.rd === 'string' && h.rd ? h.rd : null };
 }
 
 function parseProfile(raw: unknown): AppOpenProfile | null {

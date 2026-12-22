@@ -15,6 +15,8 @@ import { parseLiveNow } from '@/api/live';
 import { queryKeys } from '@/constants/queryKeys';
 import { cancelDailyReminder, scheduleDailyReminder } from '@/lib/notifications';
 import { queryClient } from '@/lib/queryClient';
+import { flushQuranUsage } from '@/quran/usage';
+import { hifzRevSeen, useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 /** A foreground within this window of the last successful run does nothing. */
 export const APP_OPEN_MIN_INTERVAL_MS = 15 * 60_000;
@@ -64,7 +66,22 @@ const sameBuddy = (a: AppOpenBuddyCounts, b: AppOpenBuddyCounts) =>
   a.incoming === b.incoming && a.outgoing === b.outgoing && a.goalInvites === b.goalInvites;
 
 export function decideAppOpenEffects(r: AppOpenResult, view: AppOpenCacheView): AppOpenEffects {
-  if (!r.userExists || r.banned) {
+  // `user_exists: false` is ALSO what app_open answers when the call went out
+  // without the user's token (supabase-js falls back to the anon key while a
+  // token refresh is failing) — it signed real students out (2026-12-14). Never
+  // sign out on it: a truly deleted account loses its session when its token
+  // refresh is rejected. Only a ban (which needs the user's own token to be
+  // seen) still signs out.
+  if (!r.userExists) {
+    return {
+      signOut: false,
+      refetchInbox: false,
+      refetchBuddy: false,
+      scheduleDailyReminder: false,
+      refetchSchedule: false,
+    };
+  }
+  if (r.banned) {
     return {
       signOut: true,
       refetchInbox: false,
@@ -167,14 +184,26 @@ export function runAppOpen(opts: { force?: boolean; onSignedOut: () => Promise<v
       return;
     }
     if (!result) return;
+    if (!result.userExists) {
+      // Answered without the user's token: nothing in it is about this user.
+      // Seed nothing, sign out nobody, ask again soon.
+      nextAllowedAt = Date.now() + APP_OPEN_RETRY_AFTER_FAILURE_MS;
+      return;
+    }
     const effects = decideAppOpenEffects(result, readCacheView());
     if (effects.signOut) {
       await opts.onSignedOut();
       return;
     }
+    // What of the Quran was used and not sent yet (0193), now that there is a session.
+    void flushQuranUsage();
     // Seed what the open already answered, so no screen asks again.
     queryClient.setQueryData(queryKeys.liveNow, parseLiveNow(result.live));
     queryClient.setQueryData(BUDDY_OPEN_COUNTS_KEY, result.buddy);
+    if (result.hifz) {
+      useHifzFlagsStore.getState().setFlags(result.hifz);
+      if (result.hifz.rev !== undefined) hifzRevSeen(result.hifz.rev);
+    }
     const patched = mergeServerProfile(
       queryClient.getQueryData<CurrentUser | null>(queryKeys.currentUser),
       result.profile,

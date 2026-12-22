@@ -12,7 +12,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 
 import { DEMO_ACCOUNTS, USE_MOCK } from '@/config';
 import { normalizePhone, phoneLoginCandidates, toInternationalPhone } from '@/lib/phone';
-import { LAST_SESSION_KEY, supabase } from '@/lib/supabase';
+import { AUTH_STORAGE_KEY, LAST_SESSION_KEY, supabase } from '@/lib/supabase';
 import type { Gender } from './types';
 
 export type AppRole = 'admin' | 'student' | 'publisher' | 'sheikh';
@@ -214,17 +214,40 @@ async function restoreGuestSession(): Promise<boolean> {
  * anything the server no longer honors (revoked/expired), so there's nothing
  * extra to guard against.
  */
-async function restoreLastKnownSession(): Promise<boolean> {
+type RestoreResult = 'restored' | 'none' | 'rejected' | 'unreachable';
+
+async function restoreLastKnownSession(): Promise<RestoreResult> {
+  let stored: StoredGuestSession;
   try {
     const raw = await AsyncStorage.getItem(LAST_SESSION_KEY);
-    if (!raw) return false;
-    const stored = JSON.parse(raw) as StoredGuestSession;
-    // Bounded (item 9): see restoreGuestSession — a stalled network revalidation
-    // must not wedge the boot mutation. On timeout the outer catch returns false.
-    const { data, error } = await withAuthTimeout(supabase.auth.setSession(stored));
-    return !error && !!data.session && !!data.user;
+    if (!raw) return 'none';
+    stored = JSON.parse(raw) as StoredGuestSession;
   } catch {
-    return false;
+    return 'none';
+  }
+  try {
+    // Bounded (item 9): see restoreGuestSession — a stalled network revalidation
+    // must not wedge the boot mutation.
+    const { data, error } = await withAuthTimeout(supabase.auth.setSession(stored));
+    if (!error && data.session && data.user) return 'restored';
+    // Only the auth server saying no means the session is gone; a network
+    // failure says nothing about it.
+    return error && !isAuthRetryableFetchError(error) ? 'rejected' : 'unreachable';
+  } catch {
+    return 'unreachable'; // timeout
+  }
+}
+
+/**
+ * Thrown by ensureSession when the device's last session could not be checked
+ * because the server was unreachable. The session is kept (never replaced by a
+ * guest — that read to students as being signed out); SessionGate retries on
+ * reconnect / the next foreground.
+ */
+export class SessionCheckUnreachableError extends Error {
+  constructor() {
+    super('تعذّر الاتصال بالخادم');
+    this.name = 'SessionCheckUnreachableError';
   }
 }
 
@@ -253,9 +276,70 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   // (unlike getUser(), which validates against the auth server). This is what
   // makes an offline cold start reach Home from the cached session instead of
   // hanging on a network call the device can't complete (V10 Feature D).
-  const { data } = await supabase.auth.getSession();
-  const u = data.session?.user;
+  //
+  // BUT once the access token has expired (6 h), getSession() must refresh it
+  // over the network first: on a slow/failed refresh it answers `session: null`
+  // (the session itself stays in storage) or takes longer than the 5 s boot
+  // gate. Prod 2026-12-14: 216 of 218 re-logins had a server session that was
+  // still valid — the app just showed «ضيف». So never read "no answer" or a
+  // network failure as "signed out": fall back to the session on disk. Only an
+  // EMPTY storage (a real sign-out, or the server rejecting the refresh, which
+  // makes supabase-js delete it) means no user.
+  const fromClient = await sessionWithin(SESSION_READ_FALLBACK_MS);
+  const u = fromClient ?? (Platform.OS === 'web' ? null : await storedSessionUser());
   if (!u) return null;
+  return toCurrentUser(u);
+}
+
+type SessionUser = {
+  id: string;
+  email?: string | null;
+  phone?: string | null;
+  is_anonymous?: boolean;
+  user_metadata?: Record<string, unknown>;
+};
+
+/** How long getCurrentUser waits on supabase-js before trusting the session on disk. */
+export const SESSION_READ_FALLBACK_MS = 3_000;
+
+/** getSession()'s user, or null when it says "no session", fails, or is late. */
+async function sessionWithin(ms: number): Promise<SessionUser | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      supabase.auth.getSession().then(
+        (r) => (r.data.session?.user as SessionUser | undefined) ?? null,
+        () => null,
+      ),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The user of the session supabase-js keeps on disk, even when its access
+ * token has expired. supabase-js keeps it there through network failures and
+ * deletes it only on a sign-out or a server rejection — so its presence means
+ * the account is still signed in on this device.
+ */
+async function storedSessionUser(): Promise<SessionUser | null> {
+  try {
+    const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const s = (parsed.currentSession ?? parsed) as { user?: SessionUser; refresh_token?: unknown };
+    if (!s.user?.id || typeof s.refresh_token !== 'string') return null;
+    return s.user;
+  } catch {
+    return null;
+  }
+}
+
+function toCurrentUser(u: SessionUser): CurrentUser {
   const role = (u.user_metadata?.role as AppRole) ?? fallbackRole();
   return {
     id: u.id,
@@ -367,10 +451,12 @@ async function ensureSessionInner(): Promise<CurrentUser | null> {
   // to a new anonymous user.
   if (Platform.OS !== 'web') {
     const recovered = await restoreLastKnownSession();
-    if (recovered) {
+    if (recovered === 'restored') {
       const user = await getCurrentUser();
       if (user) return user;
     }
+    // Never swap the device's last account for a guest on a network failure.
+    if (recovered === 'unreachable') throw new SessionCheckUnreachableError();
     const restored = await restoreGuestSession();
     if (restored) {
       const user = await getCurrentUser();
@@ -814,6 +900,8 @@ async function signOutInner(): Promise<CurrentUser | null> {
   } catch {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
   }
+  // The account the user just left must never be "recovered" by ensureSession.
+  await AsyncStorage.removeItem(LAST_SESSION_KEY).catch(() => {});
   // Web is the staff dashboard — no guest sessions there.
   if (Platform.OS === 'web') return null;
   const restored = await restoreGuestSession();
@@ -878,6 +966,7 @@ export async function deleteAccount(): Promise<CurrentUser | null> {
     if (error) throw error;
     // The account no longer exists server-side — only a local sign-out applies.
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    await AsyncStorage.removeItem(LAST_SESSION_KEY).catch(() => {});
     if (Platform.OS === 'web') return null;
     const restored = await restoreGuestSession();
     if (!restored) return null;

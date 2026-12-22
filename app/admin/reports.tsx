@@ -66,7 +66,8 @@ function useHideReportedContent() {
     mutationFn: async (row: AdminReportRow) => {
       if (row.contentType === 'question') {
         await setQuestionHidden(row.contentId, true);
-      } else {
+      } else if (row.contentType !== 'companion') {
+        // A companion's word was read by one person alone: there is nothing to hide.
         await adminSetBenefitStatus(row.contentId, 'hidden');
       }
       await adminSetReportStatus(row.id, 'reviewed');
@@ -154,9 +155,9 @@ export default function ReportsScreen() {
               <Card key={r.id} style={styles.itemCard}>
                 <View style={styles.metaRow}>
                   <View style={styles.typeChip}>
-                    <Feather name={r.contentType === 'question' ? 'help-circle' : 'award'} size={12} color={colors.primaryTeal600} />
+                    <Feather name={r.contentType === 'question' ? 'help-circle' : r.contentType === 'companion' ? 'message-circle' : 'award'} size={12} color={colors.primaryTeal600} />
                     <Txt size={11.5} weight="medium" color={colors.primaryTeal600}>
-                      {r.contentType === 'question' ? 'سؤال' : 'فائدة'}
+                      {r.contentType === 'question' ? 'سؤال' : r.contentType === 'companion' ? 'كلمة من رفيق قرآن' : 'فائدة'}
                     </Txt>
                   </View>
                   <Feather name={r.reporterName ? 'user' : 'user-x'} size={13} color={colors.textGhost} />
@@ -202,7 +203,11 @@ export default function ReportsScreen() {
                 ) : null}
                 {r.status === 'open' ? (
                   <View style={styles.actionsRow}>
-                    <ActionBtn icon="eye-off" label="إخفاء المحتوى" color={colors.stateDanger} onPress={() => setPendingHide(r)} />
+                    {r.contentType === 'companion' ? (
+                      <ActionBtn icon="check" label="تمت المراجعة" color={colors.primaryTeal600} onPress={() => hideContent.mutate(r)} />
+                    ) : (
+                      <ActionBtn icon="eye-off" label="إخفاء المحتوى" color={colors.stateDanger} onPress={() => setPendingHide(r)} />
+                    )}
                     {r.authorId ? (
                       <ActionBtn icon="slash" label="حظر الكاتب" color={colors.stateDanger} onPress={() => setPendingBan(r)} />
                     ) : null}

@@ -12,7 +12,7 @@ import { USE_MOCK } from '@/config';
 import { supabase } from '@/lib/supabase';
 import { localDay } from '@/lib/outboxQueue';
 import * as mock from '@/mock/api';
-import { BADGES } from '@/constants/badges';
+import { BADGES, type BadgeDef } from '@/constants/badges';
 import type {
   Badge,
   BadgeMetric,
@@ -332,6 +332,25 @@ export async function evaluateBadges(): Promise<Badge[]> {
       .upsert(toInsert, { onConflict: 'user_id,badge_key', ignoreDuplicates: true });
   }
   return newly;
+}
+
+/**
+ * Keep badges whose condition the phone itself worked out (the Quran ones).
+ * Answers those that were not there before; a row per badge, however many phones ask.
+ */
+export async function awardBadges(defs: readonly BadgeDef[]): Promise<Badge[]> {
+  if (USE_MOCK || !defs.length) return [];
+  const { data, error } = await supabase.from('user_badges').select('badge_key').in('badge_key', defs.map((d) => d.key));
+  if (error) throw error;
+  const have = new Set((data ?? []).map((b) => b.badge_key));
+  const fresh = defs.filter((d) => !have.has(d.key));
+  if (!fresh.length) return [];
+  const userId = await requireUserId();
+  const { error: failed } = await supabase
+    .from('user_badges')
+    .upsert(fresh.map((d) => ({ user_id: userId, badge_key: d.key })), { onConflict: 'user_id,badge_key', ignoreDuplicates: true });
+  if (failed) throw failed;
+  return fresh.map((d) => ({ ...d, earned: true, earnedAt: new Date().toISOString(), progress: d.threshold }));
 }
 
 /**

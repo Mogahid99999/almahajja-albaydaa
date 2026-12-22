@@ -281,6 +281,49 @@ function emptyResult(attemptId: string): QuizResult {
   };
 }
 
+// ─── Home card (0185) ────────────────────────────────────────────────────────
+
+/** A quiz the admin pinned on Home (owner 2026-12-14), as the card shows it. */
+export type HomeQuiz = {
+  id: string;
+  title: string;
+  sectionTitle: string;
+  questionCount: number;
+  /** 'done' = I submitted it (a written answer may still await grading). */
+  status: 'none' | 'done';
+  /** My best score in %, null until there is one. */
+  percent: number | null;
+};
+
+/** get_home_quizzes (0185): pinned + published + open quizzes I may see, newest pin first, ≤ 3. */
+export async function getHomeQuizzes(): Promise<HomeQuiz[]> {
+  if (USE_MOCK) return [];
+  const { data, error } = await supabase.rpc('get_home_quizzes' as never);
+  if (error) throw error;
+  const rows = (data ?? []) as {
+    quiz_id: string;
+    title: string;
+    section_title: string | null;
+    question_count: number | null;
+    my_status: string | null;
+    my_percent: number | null;
+  }[];
+  return rows.map((r) => ({
+    id: r.quiz_id,
+    title: r.title,
+    sectionTitle: r.section_title ?? '',
+    questionCount: r.question_count ?? 0,
+    status: r.my_status === 'done' ? 'done' : 'none',
+    percent: typeof r.my_percent === 'number' ? r.my_percent : null,
+  }));
+}
+
+/** Admin: put a quiz on Home (or take it off). Quiz managers only (server-checked). */
+export async function setQuizHomePinned(quizId: string, pinned: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_quiz_home_pinned' as never, { p_quiz: quizId, p_pinned: pinned } as never);
+  if (error) throw error;
+}
+
 // ─── Admin ───────────────────────────────────────────────────────────────────
 
 /** All quizzes (drafts included) with question counts, newest first. */
@@ -288,7 +331,7 @@ export async function adminListQuizzes(): Promise<AdminQuizRow[]> {
   if (USE_MOCK) return [];
   const { data, error } = await supabase
     .from('quizzes')
-    .select('id, title, status, pass_score, order, updated_at, section_id, availability_mode, available_from, available_until, sections(title), quiz_questions(count)')
+    .select('id, title, status, pass_score, order, updated_at, section_id, availability_mode, available_from, available_until, home_pinned_at, sections(title), quiz_questions(count)')
     .order('updated_at', { ascending: false });
   if (error) throw error;
   return (data ?? []).map((r) => {
@@ -311,6 +354,7 @@ export async function adminListQuizzes(): Promise<AdminQuizRow[]> {
       availability: deriveAvailability(mode, from, until),
       availableFrom: from,
       availableUntil: until,
+      homePinned: !!(r as any).home_pinned_at,
     };
   });
 }

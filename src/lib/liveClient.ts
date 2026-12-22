@@ -25,7 +25,9 @@
  * attributes are SERVER-set only (live-control) — nothing here writes them.
  */
 import { onlineManager } from "@tanstack/react-query";
+import { requireOptionalNativeModule } from "expo-modules-core";
 import {
+  AppState,
   NativeEventEmitter,
   NativeModules,
   PermissionsAndroid,
@@ -218,6 +220,10 @@ async function startAndroidSession(rn: Sdk["rn"]): Promise<void> {
  */
 export async function configureListeningAudio(): Promise<void> {
   if (Platform.OS === "web") return;
+  return serialAudio(() => configureListeningAudioNow());
+}
+
+async function configureListeningAudioNow(): Promise<void> {
   const { rn } = ensureLiveKit();
   await rn.AudioSession.configureAudio({
     android: {
@@ -244,7 +250,23 @@ export async function configureListeningAudio(): Promise<void> {
  */
 let androidProfile: "listening" | "speaking" = "listening";
 
-async function applyAndroidProfile(
+/**
+ * Audio-session steps run one at a time (review I2): a leave while a profile
+ * switch restarts playout must not stop/start WebRTC's playout concurrently.
+ * @internal exported for the test.
+ */
+let audioChain: Promise<unknown> = Promise.resolve();
+export function serialAudio<T>(fn: () => Promise<T>): Promise<T> {
+  const next = audioChain.then(fn, fn);
+  audioChain = next.catch(() => undefined);
+  return next;
+}
+
+function applyAndroidProfile(profile: "listening" | "speaking"): Promise<void> {
+  return serialAudio(() => applyAndroidProfileNow(profile));
+}
+
+async function applyAndroidProfileNow(
   profile: "listening" | "speaking",
 ): Promise<void> {
   const { rn } = ensureLiveKit();
@@ -263,7 +285,42 @@ async function applyAndroidProfile(
   androidProfile = profile;
   // Before a connect there is no room yet: the first track starts right.
   const room = run?.room;
-  if (room) await recreatePlayout(room);
+  // Only a room that still plays: never restart playout under a leave.
+  if (room && run?.room === room && room.state !== "disconnected") {
+    await refreshPlayout(room);
+  }
+}
+
+/**
+ * Native module of the store build that follows 1.1.9 (modules/live-audio):
+ * restarts WebRTC's playout AudioTrack ON THE PHONE (~0.1 s) so it takes the new
+ * profile's attributes. Reached by name — never by importing modules/ — so the
+ * OTA for older binaries carries no native code; there it is simply absent.
+ */
+type LiveAudioNative = { restartPlayout(): Promise<boolean> };
+let liveAudio: LiveAudioNative | null | undefined;
+
+async function restartPlayoutLocally(): Promise<boolean> {
+  try {
+    if (liveAudio === undefined) {
+      liveAudio = requireOptionalNativeModule<LiveAudioNative>("LiveAudio") ?? null;
+    }
+    if (!liveAudio) return false;
+    return (await liveAudio.restartPlayout()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The playout track takes the profile's attributes (owner 2026-12-14: no audio
+ * cut when the mic opens): locally when the binary can, else the network
+ * re-subscribe ({@link recreatePlayout}, 1–2 s of silence).
+ * @internal exported for the instant-mic test.
+ */
+export async function refreshPlayout(room: LK.Room): Promise<void> {
+  if (await restartPlayoutLocally()) return;
+  await recreatePlayout(room);
 }
 
 /** Waiting for the SDP removal of every remote audio track (weak networks: then resubscribe anyway). */
@@ -334,7 +391,12 @@ async function restoreListeningAudio(): Promise<void> {
 
 /** Release the audio session (leave). iOS deactivates natively (deactivateOnStop). */
 export async function stopLiveAudio(): Promise<void> {
-  if (Platform.OS !== "android" || !androidAudioActive) return;
+  if (Platform.OS !== "android") return;
+  return serialAudio(stopLiveAudioNow);
+}
+
+async function stopLiveAudioNow(): Promise<void> {
+  if (!androidAudioActive) return;
   androidAudioActive = false;
   androidProfile = "listening";
   try {
@@ -371,7 +433,9 @@ export type LiveClientEvent =
   /** A comments update from live-control (data message, topic "comments", 0147). */
   | { type: "comments"; msg: LiveCommentsMessage }
   /** Someone's reaction (data message from that participant, topic "reactions", 0157). */
-  | { type: "reaction"; key: ReactionKey; identity: string };
+  | { type: "reaction"; key: ReactionKey; identity: string }
+  /** A muted mic is published, ready for an instant open (2026-12-14) — the service needs its mic type. */
+  | { type: "micReady" };
 
 export interface LiveSink {
   patch(p: LiveRoomPatch): void;
@@ -433,6 +497,10 @@ type Run = {
   micWanted: "off" | "muted" | "on";
   /** Set while WE mute our own mic, so the TrackMuted it causes isn't «muted by a moderator». */
   selfMuting: boolean;
+  /** The muted mic being prepared ({@link prewarmMic}); a tap waits for it. */
+  prewarm?: Promise<void> | null;
+  /** Waiting for the app to come to the foreground before preparing the mic. */
+  prewarmWait?: { remove(): void } | null;
   allowRequests: boolean | null;
 };
 
@@ -679,9 +747,16 @@ function createRoom(r: Run): LK.Room {
     })
     .on(
       E.ParticipantPermissionsChanged,
-      (_prev: unknown, p: LK.Participant) => {
+      (prev: unknown, p: LK.Participant) => {
         if (!current()) return;
         if (p.isLocal && !p.permissions?.canPublish) void dropMic(r, true);
+        // Allowed to speak just now: prepare the mic so the tap is instant.
+        else if (
+          p.isLocal &&
+          !(prev as { canPublish?: boolean } | undefined)?.canPublish &&
+          r.room
+        )
+          startPrewarm(r, r.room);
         schedulePeople(r);
       },
     )
@@ -806,6 +881,8 @@ async function connectLoop(
           r.sink.event?.({ type: "publishRevoked" });
         }
       } else if (rejoin && r.micWanted !== "off") void restoreMic(r, room);
+      // No prewarm on join (review I6, owner's ask is the promoted listener):
+      // a moderator who never speaks keeps the media profile and no capture.
       return;
     } catch (e) {
       if (room) {
@@ -1082,6 +1159,8 @@ export async function setMicEnabled(on: boolean): Promise<void> {
   if (on) {
     if (!room.localParticipant.permissions?.canPublish)
       throw new Error("not_allowed");
+    // A muted mic being prepared: wait for it — the open is then an unmute.
+    await waitForPrewarm(r, PUBLISH_WAIT_MS);
     const dialog = await ensureMicPermission();
     if (dialog) await settleAfterDialog(room);
     else await waitRoomConnected(room, PUBLISH_WAIT_MS);
@@ -1145,25 +1224,149 @@ async function restoreMic(r: Run, room: LK.Room) {
     if (r.micWanted === "on") {
       await publishMic(room, lk);
     } else {
-      // Muted: create the track muted and publish it muted (AddTrack carries
-      // the flag) — no instant of live audio from a mic that was closed.
-      const track = await lk.createLocalAudioTrack(MIC_CAPTURE);
-      await track.mute();
-      if (run !== r || r.room !== room) {
-        track.stop();
-        return;
-      }
-      r.selfMuting = true;
-      try {
-        await room.localParticipant.publishTrack(track, MIC_PUBLISH(lk));
-      } finally {
-        r.selfMuting = false;
-      }
+      await publishMutedMic(r, room, lk, () => run === r);
     }
   } catch {
     // The permission was revoked meanwhile, or the room dropped again (the next re-join retries).
   }
   if (run === r && r.room === room) syncMic(r);
+}
+
+/**
+ * Create the mic track muted and publish it muted (AddTrack carries the flag) —
+ * no instant of live audio from a mic that is closed. false when we left meanwhile.
+ */
+async function publishMutedMic(
+  r: Run,
+  room: LK.Room,
+  lk: typeof LK,
+  isCurrent: () => boolean,
+): Promise<boolean> {
+  const track = await lk.createLocalAudioTrack(MIC_CAPTURE);
+  try {
+    await track.mute();
+  } catch (e) {
+    track.stop();
+    throw e;
+  }
+  // Left, or demoted while the capture started: never publish, never keep it.
+  if (!isCurrent() || r.room !== room || !room.localParticipant.permissions?.canPublish) {
+    track.stop();
+    return false;
+  }
+  r.selfMuting = true;
+  try {
+    await room.localParticipant.publishTrack(track, MIC_PUBLISH(lk));
+  } catch (e) {
+    track.stop(); // a refused publish must not leave the capture running
+    throw e;
+  } finally {
+    r.selfMuting = false;
+  }
+  return true;
+}
+
+/**
+ * Is the OS microphone permission already granted? Never shows a dialog.
+ * @internal exported for the instant-mic test.
+ */
+export async function micPermissionGranted(): Promise<boolean> {
+  try {
+    if (Platform.OS === "android") {
+      return await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const audio = require("expo-audio") as typeof import("expo-audio");
+    return (await audio.getRecordingPermissionsAsync()).granted === true;
+  } catch {
+    return false;
+  }
+}
+
+type PrewarmDeps = { lk?: typeof LK; isCurrent?: () => boolean };
+
+/**
+ * Start preparing the mic — only in the foreground (review I5: Android 14 refuses
+ * a microphone foreground service started from the background); otherwise once,
+ * when the app comes back. @internal exported for the test.
+ */
+export function startPrewarm(r: Run, room: LK.Room, deps: PrewarmDeps = {}): void {
+  if (r.prewarm || r.micWanted !== "off") return;
+  if (AppState.currentState !== "active") {
+    if (r.prewarmWait) return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      sub.remove();
+      r.prewarmWait = null;
+      startPrewarm(r, room, deps);
+    });
+    r.prewarmWait = sub;
+    return;
+  }
+  r.prewarm = prewarmMic(r, room, deps).finally(() => {
+    r.prewarm = null;
+  });
+}
+
+/**
+ * A tap waits for the preparation, but never longer than `ms` (review I4: a
+ * hung publish must not freeze the mic button). @internal exported for the test.
+ */
+export async function waitForPrewarm(r: Pick<Run, "prewarm">, ms: number): Promise<void> {
+  const p = r.prewarm;
+  if (!p) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = await Promise.race([
+    p.then(() => false, () => false),
+    new Promise<boolean>((res) => {
+      timer = setTimeout(() => res(true), ms);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (timedOut && r.prewarm === p) r.prewarm = null;
+}
+
+/**
+ * Instant mic (owner 2026-12-14): whoever may speak gets the speaking profile
+ * and a MUTED mic published as soon as the right arrives (on join, or when
+ * promoted) — the tap is then an unmute, with no profile switch and no publish
+ * behind it. Only when the OS permission is already granted (joining never asks);
+ * otherwise the first tap asks and publishes, as before. Never throws.
+ * @internal exported for the instant-mic test.
+ */
+export async function prewarmMic(
+  r: Run,
+  room: LK.Room,
+  deps: PrewarmDeps = {},
+): Promise<void> {
+  const isCurrent = deps.isCurrent ?? (() => run === r);
+  let speaking = false;
+  const bail = () => {
+    // Back to the listening profile when nothing ended up published (review I3).
+    if (speaking && r.micWanted === "off") void restoreListeningAudio().catch(() => undefined);
+  };
+  try {
+    if (r.micWanted !== "off" || !room.localParticipant.permissions?.canPublish) return;
+    const lk = deps.lk ?? ensureLiveKit().lk;
+    if (room.localParticipant.getTrackPublication(lk.Track.Source.Microphone)) return;
+    if (!(await micPermissionGranted()) || !isCurrent()) return;
+    await configureSpeakingAudio();
+    speaking = true;
+    if (!isCurrent() || r.micWanted !== "off" || !room.localParticipant.permissions?.canPublish) {
+      bail();
+      return;
+    }
+    if (!(await publishMutedMic(r, room, lk, () => isCurrent() && r.micWanted === "off"))) {
+      bail();
+      return;
+    }
+    r.micWanted = "muted";
+    r.sink.event?.({ type: "micReady" });
+    syncMic(r);
+  } catch {
+    // The tap path still works (it asks, switches and publishes itself).
+    bail();
+  }
 }
 
 /** Stepping down: drop my mic while staying in the room (the server revokes publish as well). */

@@ -20,6 +20,7 @@ import {
   PROGRESS_LOCAL_MIRROR_MS,
   PROGRESS_SERVER_SAVE_MS,
 } from '@/config';
+import { freeAudio } from '@/lib/audioFree';
 import { getLecturePlayback, getNextLecture, getPreviousLecture } from '@/api/lectures';
 import { getLectureBenefits } from '@/api/benefits';
 import { getMyNote } from '@/api/notes';
@@ -28,6 +29,7 @@ import { saveLectureProgress } from '@/api/progress';
 import { badgeCelebration } from '@/constants/badges';
 import { celebrate } from '@/stores/celebrationStore';
 import { queryKeys } from '@/constants/queryKeys';
+import { askFor, registerAudioOwner, takeAudio } from '@/lib/audioOwner';
 import { isOnlineSync, onReconnect, refreshOnline } from '@/lib/connectivity';
 import {
   findDownloadedNeighbor,
@@ -37,6 +39,7 @@ import {
 } from '@/lib/downloads';
 import { queryClient } from '@/lib/queryClient';
 import { readResumePosition, saveResumePosition } from '@/lib/resumeCache';
+import { maybeAskOfficialReview } from '@/lib/storeReview';
 import { usePlayerStore, type PlaybackRate } from '@/stores/playerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -722,6 +725,12 @@ function persist(positionSec: number, finished = false) {
       // store's server claim keeps each badge's modal to once-ever. Fire-and-forget
       // so a celebration hiccup never affects the playback save.
       for (const b of newBadges ?? []) void celebrate(badgeCelebration(b));
+      // A finished lecture is the natural pause for the official store rating
+      // window (src/lib/storeReview.ts decides whether it may appear at all);
+      // never on top of a badge celebration.
+      if (justCompleted && !newBadges?.length) {
+        setTimeout(() => void maybeAskOfficialReview(), 1500);
+      }
     })
     .catch(() => {});
 }
@@ -756,11 +765,7 @@ function teardownPlayer() {
   } catch {
     /* ignored */
   }
-  try {
-    player.remove();
-  } catch {
-    /* ignored */
-  }
+  freeAudio(player);
   player = null;
 }
 
@@ -863,8 +868,18 @@ export function onBeforeLecturePlay(fn: (() => void) | null): void {
   beforeLecturePlay = fn;
 }
 
+async function afterAsking(answer: Promise<boolean>, go: () => void | Promise<void>): Promise<void> {
+  if (!(await answer)) return;
+  await takeAudio('lecture');
+  await go();
+}
+
 function loadLecture(lectureId: string, opts?: LoadOpts): Promise<void> {
+  // A shared recitation is not cut off by a tap on a lecture: the student is asked first.
+  const ask = askFor('lecture');
+  if (ask) return afterAsking(ask, () => loadLecture(lectureId, opts));
   beforeLecturePlay?.();
+  void takeAudio('lecture');
   // Switching to a genuinely different lecture — pause whatever's currently
   // playing right away. Without this, a NEW lecture that fails to load (e.g.
   // offline and not downloaded) left the OLD one playing silently behind the
@@ -1116,7 +1131,10 @@ export function toggle() {
     void persist(player.currentTime ?? store().positionSec);
     invalidateProgressViews();
   } else {
+    const ask = askFor('lecture');
+    if (ask) return void afterAsking(ask, toggle);
     beforeLecturePlay?.();
+    void takeAudio('lecture');
     // Resuming a track that already ran to its natural end: the native player is
     // in an ENDED state where a bare play() is a silent no-op. Reload it fresh
     // from the start so "play" actually replays the finished lecture — reached
@@ -1151,6 +1169,14 @@ export function pause() {
   }
 }
 
+// A recitation, a personal recording or a shared session starting (audioOwner):
+// a playing lecture pauses and saves its place; one still loading is dropped,
+// or it would start on top of them a moment later.
+registerAudioOwner('lecture', {
+  isActive: () => !!player?.playing || pendingId !== null || intendPlay,
+  stop: () => (player?.playing ? pause() : stop()),
+});
+
 /**
  * Close the player entirely (the MiniPlayer ×): persist the final position,
  * stop audio, drop the lock-screen/notification controls, and reset the store
@@ -1178,11 +1204,7 @@ export function stop() {
     } catch {
       /* ignored */
     }
-    try {
-      player.remove();
-    } catch {
-      /* ignored */
-    }
+    freeAudio(player);
   }
   player = null;
   currentId = null;

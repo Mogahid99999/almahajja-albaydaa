@@ -9,6 +9,8 @@
  */
 import { Platform } from 'react-native';
 
+import { freeAudio } from '@/lib/audioFree';
+
 export function extractAudioDuration(uri: string): Promise<number | null> {
   return Platform.OS === 'web' ? extractWeb(uri) : extractNative(uri);
 }
@@ -38,11 +40,7 @@ function extractNative(uri: string): Promise<number | null> {
     const finish = (v: number | null) => {
       if (done) return;
       done = true;
-      try {
-        player?.remove?.();
-      } catch {
-        /* already gone */
-      }
+      freeAudio(player);
       resolve(v);
     };
     try {

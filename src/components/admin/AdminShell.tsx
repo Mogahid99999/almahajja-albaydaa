@@ -45,6 +45,7 @@ type NavKey =
   | 'schedule'
   | 'quizzes'
   | 'reminders'
+  | 'popups'
   | 'questions'
   | 'questions-inbox'
   | 'contributions'
@@ -53,6 +54,8 @@ type NavKey =
   | 'ratings'
   | 'analytics'
   | 'buddies'
+  | 'pair-sessions'
+  | 'quran'
   | 'users'
   | 'backup'
   | 'settings';
@@ -86,6 +89,7 @@ const NAV_ITEMS: {
   // 0158: every moderator (admin · publisher · sheikh) edits the weekly schedule.
   { key: 'schedule', label: 'الجدول الأسبوعي', href: '/admin/schedule', icon: 'calendar', sheikh: true },
   { key: 'reminders', label: 'التذكيرات النافعة', href: '/admin/reminders', icon: 'star' },
+  { key: 'popups', label: 'النوافذ المنبثقة', href: '/admin/popups', icon: 'layers', adminOnly: true },
   { key: 'questions', label: 'مساحة الأسئلة', href: '/admin/questions', icon: 'help-circle', adminOnly: true },
   { key: 'contributions', label: 'مشاركات الدارسين', href: '/admin/contributions', icon: 'message-square', adminOnly: true, sheikh: true },
   { key: 'reports', label: 'البلاغات', href: '/admin/reports', icon: 'flag', adminOnly: true },
@@ -93,6 +97,7 @@ const NAV_ITEMS: {
   { key: 'ratings', label: 'تقييمات التطبيق', href: '/admin/ratings', icon: 'thumbs-up', adminOnly: true },
   { key: 'analytics', label: 'تحليلات التقدم', href: '/admin/analytics', icon: 'trending-up', adminOnly: true, sheikh: true },
   { key: 'buddies', label: 'رفقاء الدراسة', href: '/admin/buddies', icon: 'heart', adminOnly: true },
+  { key: 'quran', label: 'القرآن الكريم', href: '/admin/quran', icon: 'book-open', adminOnly: true },
   { key: 'users', label: 'إدارة المستخدمين', href: '/admin/users', icon: 'user-check', adminOnly: true },
   { key: 'backup', label: 'النسخ الاحتياطي', href: '/admin/backup', icon: 'database', adminOnly: true },
   { key: 'settings', label: 'الإعدادات وعن المنصة', href: '/admin/settings', icon: 'settings', adminOnly: true },

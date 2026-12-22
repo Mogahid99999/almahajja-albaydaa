@@ -47,3 +47,18 @@ test('a reused page component never draws a page whose font is not loaded yet', 
   await act(async () => mockPending.get(51)!());
   expect(view.queryAllByText(/^P51-/).length).toBeGreaterThan(0);
 });
+
+test('a coloured page with words of its neighbour\'s font waits for both fonts, and draws each word by its own', async () => {
+  const pages = glyphs.pages.map((l) => [...l]);
+  pages[119][14] = 'A 121:B C';
+  const coloured = { ...glyphs, room: { '120.15.2': 9 }, pages };
+  mockLoaded.clear();
+  const view = await render(<MushafPage {...props} glyphs={coloured} fontSet="tajweed" page={120} />);
+  await act(async () => mockPending.get(120)!());
+  expect(view.queryByText('A')).toBeNull();
+  await act(async () => mockPending.get(121)!());
+  const family = (t: string) => (view.getByText(t).props.style as { fontFamily: string }).fontFamily;
+  expect([family('A'), family('B'), family('C')]).toEqual(['QCF_P120', 'QCF_P121', 'QCF_P120']);
+  const pad = (t: string) => (view.getByText(t).parent!.props.children as string[])[0].length;
+  expect([pad('A'), pad('C')]).toEqual([5, 9]);
+});

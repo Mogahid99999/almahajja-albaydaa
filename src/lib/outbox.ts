@@ -48,6 +48,24 @@ const JOURNEY_ROOT = ['journey'] as const;
 
 // ── Flush ────────────────────────────────────────────────────────────────────
 
+/** A send that has not settled by then is left for the next flush. */
+export const SEND_TIMEOUT_MS = 20_000;
+
+/**
+ * The fetch itself is bounded, but what runs before it (reading the session,
+ * the auth lock) is not: one hung promise used to hold the single in-flight
+ * flush, and so the whole queue, until the app was restarted. Every replayed
+ * write is safe to repeat, so a late success followed by a retry is harmless
+ * (listening seconds: the accepted tradeoff described above).
+ */
+function bounded<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('outbox: timed out')), SEND_TIMEOUT_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 let flushing: Promise<void> | null = null;
 
 /** Drain the queue (guarded by a single in-flight promise). Safe to call often. */
@@ -61,13 +79,13 @@ export function flushOutbox(): Promise<void> {
 
 async function doFlush(): Promise<void> {
   // Finds attempts whose time ran out while the app was closed.
-  await recoverQuizAttempts().catch(() => false);
+  await bounded(recoverQuizAttempts()).catch(() => false);
   const q = await loadQueue();
   if (q.length === 0) {
     stopHeartbeat();
     return;
   }
-  if (!(await isOnline())) return;
+  if (!(await bounded(isOnline()).catch(() => false))) return;
 
   // Activity replays in chronological day order (the streak math needs
   // chronological inserts); notes/goals order is irrelevant, so keep them last.
@@ -92,21 +110,21 @@ async function doFlush(): Promise<void> {
     if (queueGeneration() !== gen) return;
     try {
       if (entry.kind === 'activity') {
-        await replayActivity(entry);
+        await bounded(replayActivity(entry));
         didActivity = true;
       } else if (entry.kind === 'note') {
-        await saveMyNote(entry.lectureId, entry.body);
+        await bounded(saveMyNote(entry.lectureId, entry.body));
         noteIds.push(entry.lectureId);
       } else if (entry.kind === 'bookmark') {
-        await replayBookmark(entry);
+        await bounded(replayBookmark(entry));
         didBookmark = true;
       } else if (entry.kind === 'wird') {
-        await recordQuranWirdDay(entry.day);
+        await bounded(recordQuranWirdDay(entry.day));
         didGoal = true;
       } else if (entry.kind === 'quiz_submit') {
-        await syncQuizAttempt(entry.attemptId);
+        await bounded(syncQuizAttempt(entry.attemptId));
       } else {
-        await setWeeklyGoal(entry.metric, entry.target);
+        await bounded(setWeeklyGoal(entry.metric, entry.target));
         didGoal = true;
       }
     } catch {

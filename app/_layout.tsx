@@ -39,7 +39,7 @@ import RNRestart from 'react-native-restart';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { onSessionLost, signOut } from '@/api/auth';
+import { onSessionLost, SessionCheckUnreachableError, signOut } from '@/api/auth';
 import { isLectureVisibleToViewer } from '@/api/lectures';
 import { getResumeTarget } from '@/api/progress';
 import { useCurrentUserId } from '@/hooks/useCurrentUserId';
@@ -49,6 +49,11 @@ import { Logo } from '@/components/ui/Logo';
 import { StartHereCard } from '@/components/onboarding/StartHereCard';
 import { TourCard } from '@/components/onboarding/TourCard';
 import { StoreUpdatePrompt } from '@/components/StoreUpdatePrompt';
+import { AppPopup } from '@/components/AppPopup';
+import { appPopupPending } from '@/stores/appPopupStore';
+import { useCelebrationStore } from '@/stores/celebrationStore';
+import { useTourStore } from '@/stores/tourStore';
+import { setStoreReviewBlocker } from '@/lib/storeReview';
 import { colors, radius } from '@/constants/theme';
 import {
   addResponseListener,
@@ -270,13 +275,14 @@ function SessionGate({
   // session so the app converges without needing a force-restart.
   const ensureFailed = ensure.isError;
   const ensureMutate = ensure.mutate; // stable identity — the effect must not churn per render
+  // Armed even while a user is shown: when the device's account could not be
+  // checked (SessionCheckUnreachableError) the account stays on screen and this
+  // retry finishes the check. ensureSession never mints an anon session over a
+  // real one — it returns any session already on the device first (a sign-in
+  // or register completed on the (auth) screens wins).
   useEffect(() => {
-    if (Platform.OS === 'web' || user || !ensureFailed) return;
+    if (Platform.OS === 'web' || !ensureFailed) return;
     const retry = () => {
-      // Re-check against the live cache, not this effect's captured `user`: a
-      // sign-in/register completed on the (auth) screens while this listener
-      // was armed must win — never mint an anon session over a real one.
-      if (queryClient.getQueryData(queryKeys.currentUser)) return;
       ensureMutate(undefined, {
         onSuccess: () => void queryClient.invalidateQueries(),
       });
@@ -293,7 +299,7 @@ function SessionGate({
       offReconnect();
       appStateSub.remove();
     };
-  }, [user, ensureFailed, ensureMutate]);
+  }, [ensureFailed, ensureMutate]);
 
   // Mid-session loss: supabase-js dropped the session on its own (a failed
   // token refresh) while the cached user still says "signed in" — see
@@ -304,7 +310,13 @@ function SessionGate({
     return onSessionLost(() => {
       ensureMutate(undefined, {
         onSuccess: () => void queryClient.invalidateQueries(),
-        onError: () => queryClient.setQueryData(queryKeys.currentUser, null),
+        // Unreachable server: keep showing the account (it was not rejected);
+        // the retry effect above finishes the check once the network is back.
+        onError: (e) => {
+          if (!(e instanceof SessionCheckUnreachableError)) {
+            queryClient.setQueryData(queryKeys.currentUser, null);
+          }
+        },
       });
     });
   }, [ensureMutate]);
@@ -408,6 +420,22 @@ function NotificationsBootstrap() {
   const router = useRouter();
   const { data: user } = useCurrentUser();
   const [ratingPromptVisible, setRatingPromptVisible] = useState(false);
+  // The official store review window (src/lib/storeReview.ts) never opens over
+  // another window, nor in a session that already showed the internal rating sheet.
+  const ratingShownRef = useRef(false);
+  if (ratingPromptVisible) ratingShownRef.current = true;
+  useEffect(() => {
+    setStoreReviewBlocker(
+      () =>
+        ratingShownRef.current ||
+        !!useLiveStore.getState().session ||
+        storeUpdatePromptPending() ||
+        appPopupPending() ||
+        useTourStore.getState().isActive ||
+        useTourStore.getState().startHereVisible ||
+        !!useCelebrationStore.getState().current,
+    );
+  }, []);
   // iOS deferred-gender flow: a women's-section lecture opened (via a
   // notification/deep link) by a user whose gender isn't set yet. Instead of
   // the "قسم النساء" denial, we prompt for gender here; after it's saved we
@@ -557,9 +585,10 @@ function NotificationsBootstrap() {
     const maybePrompt = () => {
       // Never over a live majlis (it popped up over the halaqa on the device,
       // 2026-09-30); the next return to the app asks again.
-      if (useLiveStore.getState().session || storeUpdatePromptPending()) return;
+      const busy = () => !!useLiveStore.getState().session || storeUpdatePromptPending() || appPopupPending();
+      if (busy()) return;
       void shouldShowRatingPrompt().then((show) => {
-        if (show && !useLiveStore.getState().session && !storeUpdatePromptPending()) setRatingPromptVisible(true);
+        if (show && !busy()) setRatingPromptVisible(true);
       });
     };
     maybePrompt();
@@ -782,6 +811,7 @@ export default function RootLayout() {
               <TourCard />
               <StartHereCard />
               <StoreUpdatePrompt />
+              <AppPopup />
               <Stack
                 screenOptions={{
                   headerShown: false,

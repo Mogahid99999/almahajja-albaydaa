@@ -45,6 +45,9 @@ let mockIntro: unknown;
 const mockStart = { mutate: jest.fn(), isPending: false };
 let mockIntegrity: { version: number; body: string } | null = null;
 
+jest.mock('@/hooks/useHomeQuizzes', () => ({
+  useSetQuizHomePinned: () => ({ mutate: jest.fn(), isPending: false }),
+}));
 jest.mock('@/hooks/useQuizzes', () => ({
   useAttemptResult: () => ({ data: mockResult, isLoading: false, isError: false }),
   useAdminAttemptDetail: () => ({ data: mockDetail, isLoading: false }),

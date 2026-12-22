@@ -3,7 +3,7 @@
  * closed the app below a version typed in the admin panel.
  *
  * Each time the app is opened (a cold start, or a return after
- * REOPEN_AFTER_MS away) it asks the store whether a newer version is published
+ * REOPEN_AFTER_MS — a minute — away) it asks the store whether a newer version is published
  * (src/lib/storeUpdate.ts). If so, a calm popup offers it: «تحديث الآن» or
  * «لاحقًا». «لاحقًا» hides it until the next opening; it keeps coming back until
  * the person updates. It never blocks the app, never shows on web (the admin
@@ -21,7 +21,12 @@ import { useLiveStore } from '@/stores/liveStore';
 import { useStoreUpdateStore } from '@/stores/storeUpdateStore';
 import { useTourStore } from '@/stores/tourStore';
 
-export const REOPEN_AFTER_MS = 30 * 60 * 1000;
+/**
+ * A return after this long counts as a new opening (owner 2026-12-14: «يجب ان
+ * يظهر مع كل اغلاق وفتح للتطبيق»; was 30 min). Shorter trips — sharing, a file
+ * picker, the permission dialog — are the same opening.
+ */
+export const REOPEN_AFTER_MS = 60 * 1000;
 
 export function StoreUpdatePrompt() {
   const update = useStoreUpdateStore((s) => s.update);

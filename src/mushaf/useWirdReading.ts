@@ -11,17 +11,22 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
+import { noteReading } from '@/hifz/journey';
+import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
+
 import { dwellMsFor, useWirdStore } from './wird';
 
 export function useWirdReading(page: number, enabled: boolean, onComplete: () => void) {
   const goal = useWirdStore((s) => s.goal);
   const credit = useWirdStore((s) => s.credit);
+  // «رحلتي مع القرآن» knows the days of reading, also of one who set no daily goal.
+  const hifz = useHifzFlagsStore((s) => s.enabled);
   const seen = useRef(new Map<number, number>());
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
   useEffect(() => {
-    if (!enabled || goal == null) return;
+    if (!enabled || (goal == null && !hifz)) return;
     let since: number | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,7 +38,8 @@ export function useWirdReading(page: number, enabled: boolean, onComplete: () =>
     };
     const fire = () => {
       pause();
-      if (credit(page)) onCompleteRef.current();
+      if (hifz) void noteReading().catch(() => {});
+      if (goal != null && credit(page)) onCompleteRef.current();
     };
     const start = () => {
       if (since != null) return;
@@ -47,5 +53,5 @@ export function useWirdReading(page: number, enabled: boolean, onComplete: () =>
       pause();
       sub.remove();
     };
-  }, [page, enabled, goal, credit]);
+  }, [page, enabled, goal, credit, hifz]);
 }

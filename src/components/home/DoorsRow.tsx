@@ -9,6 +9,7 @@ import { openMushafReader } from '@/mushaf/open';
 import { initPack, startPackDownload, usePackStore } from '@/mushaf/pack';
 import { ar, pageInfo } from '@/mushaf/quran';
 import { useMushafStore } from '@/mushaf/store';
+import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 /**
  * «أبواب» — the three Home doors (Concept 1): الأسئلة · الفوائد · المصحف.
@@ -67,6 +68,7 @@ function Door({
 export function DoorsRow() {
   const router = useRouter();
   const lastPage = useMushafStore((s) => s.lastPage);
+  const hifz = useHifzFlagsStore((s) => s.enabled);
 
   useEffect(() => {
     void initPack().then(() => {
@@ -76,6 +78,16 @@ export function DoorsRow() {
   }, []);
 
   const mushafSub = lastPage ? `${pageInfo(lastPage).suraName} · ص ${ar(lastPage)}` : 'اقرأ وتدبّر';
+
+  const mushaf = (
+    <Door
+      icon="book-open"
+      title="المصحف"
+      sub={mushafSub}
+      label="المصحف"
+      onPress={() => openMushafReader(router, lastPage ?? undefined)}
+    />
+  );
 
   return (
     <View style={{ marginTop: 12 }}>
@@ -97,14 +109,21 @@ export function DoorsRow() {
           label="فوائد الدارسين"
           onPress={() => router.push('/(student)/benefits')}
         />
-        <Door
-          icon="book-open"
-          title="المصحف"
-          sub={mushafSub}
-          label="المصحف"
-          onPress={() => openMushafReader(router, lastPage ?? undefined)}
-        />
+        {hifz ? null : mushaf}
       </View>
+      {/* With the memorization module on: four doors, two and two. */}
+      {hifz ? (
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+          {mushaf}
+          <Door
+            icon="target"
+            title="حفظ القرآن"
+            sub="احفظ وراجع وسمّع"
+            label="حفظ القرآن"
+            onPress={() => router.push('/(student)/hifz' as Parameters<typeof router.push>[0])}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }

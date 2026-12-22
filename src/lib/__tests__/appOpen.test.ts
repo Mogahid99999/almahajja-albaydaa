@@ -27,6 +27,7 @@ import {
   runAppOpen,
 } from '@/lib/appOpen';
 import { queryClient } from '@/lib/queryClient';
+import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 const RAW = {
   user_exists: true,
@@ -65,9 +66,12 @@ describe('decideAppOpenEffects (pure)', () => {
     expect(decideAppOpenEffects(r, view({ cachedScheduleVersion: null })).refetchSchedule).toBe(false);
   });
 
-  test('banned or deleted account → sign out and nothing else (was the GoTrue /user check)', () => {
+  test('banned account → sign out and nothing else (was the GoTrue /user check)', () => {
     expect(decideAppOpenEffects(result({ banned: true }), view()).signOut).toBe(true);
-    expect(decideAppOpenEffects(parseAppOpen({ user_exists: false })!, view()).signOut).toBe(true);
+  });
+
+  test('the 2026-12-14 regression: user_exists false (call sent without the user token) never signs out', () => {
+    expect(decideAppOpenEffects(parseAppOpen({ user_exists: false })!, view()).signOut).toBe(false);
   });
 
   test('a newer inbox item → refetch the inbox', () => {
@@ -215,3 +219,47 @@ describe('0178 — admin profile edits reach the cached user', () => {
     expect(mergeServerProfile(me, withProfile({ display_name: 'الاسم القديم', role: 'root' }).profile)).toBeNull();
   });
 });
+
+describe('0187 — rollout flags of the memorization module', () => {
+  const OFF = { enabled: false, social: false, pair: false };
+  const now = () => {
+    const { enabled, social, pair } = useHifzFlagsStore.getState();
+    return { enabled, social, pair };
+  };
+  const open = async (raw: Record<string, unknown>) => {
+    __resetAppOpenForTests();
+    mockAppOpen.mockResolvedValueOnce(parseAppOpen({ ...RAW, ...raw }));
+    await runAppOpen({ force: true, onSignedOut: jest.fn() });
+  };
+  beforeEach(() => {
+    queryClient.clear();
+    useHifzFlagsStore.setState(OFF);
+  });
+
+  test('off by default, and an older server leaves them alone', async () => {
+    await open({});
+    expect(now()).toEqual(OFF);
+    useHifzFlagsStore.setState({ enabled: true });
+    await open({});
+    expect(now()).toEqual({ ...OFF, enabled: true });
+  });
+
+  test('the last answer stays when the app is offline or unrecognised by the server', async () => {
+    await open({ hifz: { enabled: true, social: true, pair: false } });
+    expect(now()).toEqual({ enabled: true, social: true, pair: false });
+    __resetAppOpenForTests();
+    mockAppOpen.mockRejectedValueOnce(new Error('offline'));
+    await runAppOpen({ force: true, onSignedOut: jest.fn() });
+    await open({ user_exists: false });
+    expect(now().enabled).toBe(true);
+  });
+
+  test('turning the first flag off turns the others off too', async () => {
+    useHifzFlagsStore.setState({ enabled: true, social: true, pair: true });
+    await open({ hifz: { enabled: false, social: true, pair: true } });
+    expect(now()).toEqual(OFF);
+  });
+});
+
+// Cached queries hold garbage-collection timers that would keep jest alive.
+afterAll(() => queryClient.clear());

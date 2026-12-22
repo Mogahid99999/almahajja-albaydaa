@@ -16,6 +16,8 @@
  */
 import { Platform } from 'react-native';
 
+import { freeAudio } from '@/lib/audioFree';
+
 import type { CelebrationLevel } from '@/api/types';
 
 /** The Android system default notification sound (a content:// URI, playable). */
@@ -84,17 +86,9 @@ async function notificationTone(): Promise<void> {
     // The tone is short (~1–2s). Release shortly after so we don't leak the
     // player or hold audio focus away from any lecture that was playing.
     setTimeout(() => {
-      try {
-        player.remove();
-      } catch {
-        /* already gone */
-      }
+      freeAudio(player);
     }, 3000);
   } catch {
-    try {
-      player.remove();
-    } catch {
-      /* ignore */
-    }
+    freeAudio(player);
   }
 }

@@ -80,18 +80,18 @@ test('«لاحقًا» hides it; it comes back when the app is opened again', as
   await fireEvent.press(await screen.findByText('لاحقًا'));
   expect(screen.queryByText('يتوفر إصدار جديد')).toBeNull();
 
-  // A short trip away is the same opening: still hidden.
+  // A short trip away (sharing, a file picker) is the same opening: still hidden.
   await act(async () => {
     appStateListener?.('background');
-    jest.setSystemTime(new Date(Date.now() + 60_000));
+    jest.setSystemTime(new Date(Date.now() + 20_000));
     appStateListener?.('active');
   });
   expect(screen.queryByText('يتوفر إصدار جديد')).toBeNull();
 
-  // Back after a while = a new opening: asks again.
+  // Owner 2026-12-14 «مع كل اغلاق وفتح»: back after a minute = a new opening, asks again.
   await act(async () => {
     appStateListener?.('background');
-    jest.setSystemTime(new Date(Date.now() + REOPEN_AFTER_MS));
+    jest.setSystemTime(new Date(Date.now() + 60_000));
     appStateListener?.('active');
   });
   expect(await screen.findByText('يتوفر إصدار جديد')).toBeTruthy();

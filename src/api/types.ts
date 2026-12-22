@@ -197,7 +197,18 @@ export type BadgeKind = 'completed' | 'streak';
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'diamond' | 'exceptional';
 
 /** Tab groupings on the badges page. */
-export type BadgeCategory = 'learning' | 'streak' | 'mastery' | 'notes' | 'buddy';
+export type BadgeCategory = 'learning' | 'streak' | 'mastery' | 'notes' | 'buddy' | 'quran';
+
+/** Worked out on the phone from the memorization record (src/hifz/model/journey.ts). */
+export type QuranMetric =
+  | 'quran_first'
+  | 'quran_juz'
+  | 'quran_cycle'
+  | 'quran_week'
+  | 'quran_month'
+  | 'quran_exam'
+  | 'quran_similar'
+  | 'quran_shared';
 
 /** Which metric a badge's threshold compares against (see src/constants/badges.ts). */
 export type BadgeMetric =
@@ -211,7 +222,8 @@ export type BadgeMetric =
   | 'benefits'
   | 'benefit_days'
   | 'buddy_start'
-  | 'buddy_goals_done';
+  | 'buddy_goals_done'
+  | QuranMetric;
 
 /** A badge catalog entry merged with this user's earned state + live progress. */
 export type Badge = {
@@ -329,7 +341,11 @@ export type NotificationType =
   // inbox row (kept, never pruned) whose route opens that attempt's result.
   | 'quiz_graded'
   // 0170: the student's certificate was issued; opens it.
-  | 'certificate_issued';
+  | 'certificate_issued'
+  // 0189: between two Quran companions (memorization module).
+  | 'quran_companion_request'
+  | 'quran_companion_activity'
+  | 'quran_pair_request';
 
 /**
  * Every notification type, in a stable order. Single source of truth for the
@@ -359,6 +375,9 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   'live_invite',
   'quiz_graded',
   'certificate_issued',
+  'quran_companion_request',
+  'quran_companion_activity',
+  'quran_pair_request',
 ];
 
 /**
@@ -722,6 +741,8 @@ export type AdminQuizRow = {
   availability: QuizAvailability;
   availableFrom: string | null;
   availableUntil: string | null;
+  /** 0185: pinned on Home as a card. */
+  homePinned: boolean;
 };
 
 /** Full quiz as loaded into the admin editor (includes the answer key). */

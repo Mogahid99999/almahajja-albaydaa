@@ -37,9 +37,12 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { freeAudio } from '@/lib/audioFree';
 import type { PickedFile } from '@/api/storage';
 import { Txt } from '@/components/ui';
 import { colors, radius, shadows } from '@/constants/theme';
+import { useAudioOwner } from '@/hooks/useAudioOwner';
+import { takeAudio } from '@/lib/audioOwner';
 import { arDuration } from '@/lib/format';
 
 import { VoiceNotePlayer } from './VoiceNotePlayer';
@@ -96,6 +99,8 @@ export function VoiceRecorder({
     [onRecorded],
   );
 
+  useAudioOwner('voice', phase === 'recording', pauseRecording);
+
   async function startRecording() {
     setError('');
     setPreparing(true);
@@ -113,6 +118,7 @@ export function VoiceRecorder({
         return;
       }
       setPermBlocked(false);
+      await takeAudio('voice');
       await recorder.prepareToRecordAsync();
       recorder.record();
       setPhase('recording');
@@ -329,11 +335,7 @@ function LocalPreview({ uri }: { uri: string }) {
     const p = createAudioPlayer({ uri }, { updateInterval: 200 });
     setPlayer(p);
     return () => {
-      try {
-        p.remove();
-      } catch {
-        // released
-      }
+      freeAudio(p);
     };
   }, [uri]);
   if (!player) return null;
@@ -342,6 +344,7 @@ function LocalPreview({ uri }: { uri: string }) {
 
 function LocalPreviewControls({ player }: { player: AudioPlayer }) {
   const status = useAudioPlayerStatus(player);
+  useAudioOwner('voice', status.playing, () => player.pause());
   const duration = status.duration && status.duration > 0 ? status.duration : 0;
   const current = Math.min(status.currentTime ?? 0, duration || Infinity);
   const finished = status.didJustFinish;
@@ -353,11 +356,15 @@ function LocalPreviewControls({ player }: { player: AudioPlayer }) {
       } catch {
         // ignore
       }
+      void takeAudio('voice');
       player.play();
       return;
     }
     if (status.playing) player.pause();
-    else player.play();
+    else {
+      void takeAudio('voice');
+      player.play();
+    }
   }
 
   return (

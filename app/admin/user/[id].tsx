@@ -19,6 +19,8 @@ import {
 import { TextInput } from '@/components/ui/TextInput';
 
 import { AdminShell } from '@/components/admin/AdminShell';
+import { Pills } from '@/components/admin/quran/kit';
+import { StudentQuran } from '@/components/admin/quran/StudentQuran';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Card, Divider, IconButton, ProgressBar, Txt } from '@/components/ui';
 import { PhoneInput } from '@/components/ui/PhoneInput';
@@ -178,7 +180,7 @@ function PhoneEditableField({
 
 export default function AdminUserDetailScreen() {
   useAdminOnly();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const userId = String(id);
   const router = useRouter();
   const { data, isLoading } = useAdminUserDetail(userId);
@@ -220,7 +222,14 @@ export default function AdminUserDetailScreen() {
         </View>
       )}
 
-      {isLoading || !profile ? (
+      <View style={{ marginBottom: 12 }}>
+        <Pills items={[['account', 'الحساب'], ['quran', 'القرآن الكريم']] as const} value={tab === 'quran' ? 'quran' : 'account'}
+          onPick={(t) => router.setParams({ tab: t === 'quran' ? 'quran' : undefined } as never)} />
+      </View>
+
+      {tab === 'quran' ? (
+        <StudentQuran id={userId} />
+      ) : isLoading || !profile ? (
         <Txt size={13} color={colors.textMuted} align="center" style={{ paddingVertical: 24 }}>
           جارٍ التحميل…
         </Txt>

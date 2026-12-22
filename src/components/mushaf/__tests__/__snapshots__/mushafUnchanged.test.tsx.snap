@@ -1,0 +1,34 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`flex pages are drawn as before 1`] = `
+{
+  "1": "fc367ccdfad3c9b7185bea98",
+  "187": "56936df7cd40cdf1d4f65eab",
+  "2": "cf6d91ec5a2a431c5864fc0e",
+  "262": "9b01b4c9306e8ce0d8662510",
+  "50": "1770d90d29b50fa4f5a82a92",
+  "604": "46a963d2426c846476cf8d39",
+}
+`;
+
+exports[`print pages are drawn as before 1`] = `
+{
+  "1": "6bc05a2d2bcda9610cc5e975",
+  "187": "6347da52ab0032cf3f9de7c9",
+  "2": "a63b965402cfe27f488b502e",
+  "262": "8701fd99f2a04be4344a2478",
+  "50": "74d800050a53a1ed7f49e6de",
+  "604": "6bbe5fa910dd78e8e05eed76",
+}
+`;
+
+exports[`simple pages are drawn as before 1`] = `
+{
+  "1": "b74b386f4d2e6a2f48450fc9",
+  "187": "ffe047625aa36cd943d81357",
+  "2": "3557e3cc3a86094b8020a4be",
+  "262": "e2e2aaf9b6bcaaf65673c907",
+  "50": "7bd5c9370cb96483446fcec8",
+  "604": "de8c57e158c098d9cc0cbf69",
+}
+`;

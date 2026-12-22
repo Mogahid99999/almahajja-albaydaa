@@ -10,6 +10,7 @@ const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/lib/outboxQueue', () => ({ enqueueWirdDay: jest.fn(async () => {}), localDay: () => '2026-10-26' }));
 jest.mock('@/lib/outbox', () => ({ flushOutbox: jest.fn(async () => {}) }));
+jest.mock('@/quran/usage', () => ({ markQuran: jest.fn(), noteAudio: jest.fn(), QU: {} })); // its 3 s flush timer outlives the test
 jest.mock('@/mushaf/open', () => ({
   openMushafReader: (router: { push: (p: string) => void }) => router.push('/mushaf/read'),
 }));

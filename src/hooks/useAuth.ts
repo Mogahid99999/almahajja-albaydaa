@@ -175,6 +175,8 @@ export function useRegister() {
     networkMode: 'always',
     onSuccess: (user) => {
       qc.setQueryData(queryKeys.currentUser, user);
+      // What this guest memorized is this account's now, never to be offered to another.
+      void import('@/hifz/sync').then((m) => m.forgetGuest()).catch(() => undefined);
       // Phase 3.6 safety net: `register()` links onto the SAME auth.uid() (no new
       // user id, no row migration needed — `user_lecture_progress` already belongs
       // to this uid before and after), so there is nothing to "carry over" here.
@@ -295,7 +297,10 @@ export function useDeleteAccount() {
       // The push-token ROW itself doesn't need an explicit delete here — the
       // delete-account Edge Function's cascade already removes it server-side.
       await stopDeviceSideEffects();
+      const gone = qc.getQueryData<CurrentUser | null>(queryKeys.currentUser)?.id;
       const restored = await deleteAccount();
+      // Loaded only here: the memorization module is not part of signing in.
+      if (gone) await import('@/hifz/sync').then((m) => m.forgetAccount(gone)).catch(() => undefined);
       const guest =
         restored ??
         (Platform.OS === 'web' ? null : await ensureSession().catch(() => null));

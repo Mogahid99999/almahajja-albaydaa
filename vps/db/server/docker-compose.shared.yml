@@ -1,0 +1,44 @@
+# Override used ONLY when the DB stack shares the live VPS (setup-shared.sh adds
+# COMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml to stack/.env, so every
+# script that runs `docker compose -p almdb ...` picks it up).
+# Purpose: cap what the DB stack can take so the live broadcast keeps its room, rotate
+# container logs (we do not touch the host's Docker daemon), and add the small front
+# that the Cloudflare tunnel talks to (it hides /pg and /analytics).
+x-log: &log
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "3" } }
+services:
+  db:
+    <<: *log
+    mem_limit: 1536m
+    cpu_shares: 2048          # the DB wins when CPU is contended
+  auth:
+    <<: *log
+    mem_limit: 256m
+  rest:
+    <<: *log
+    mem_limit: 384m
+  api-gw:
+    <<: *log
+    mem_limit: 256m
+  functions:
+    <<: *log
+    mem_limit: 768m
+  meta:
+    <<: *log
+    mem_limit: 192m
+  mail-templates:
+    <<: *log
+    mem_limit: 64m
+  front:
+    <<: *log
+    image: nginx:1.27-alpine
+    container_name: almdb-front
+    restart: unless-stopped
+    mem_limit: 64m
+    depends_on: [api-gw]
+    volumes:
+      - ./front.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [default, almahajja_net]
+networks:
+  almahajja_net:
+    external: true

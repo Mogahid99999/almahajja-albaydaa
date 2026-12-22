@@ -69,6 +69,12 @@ export function sheetGeometry(width: number, height: number): SheetGeometry {
   return { ...g, k };
 }
 
+/** The height a sheet as wide as `width` needs. */
+export const sheetHeight = (width: number): number => {
+  const g = geometry(width < 360);
+  return Math.ceil(((width - 2 * SIDE) / g.sheetW) * g.sheetH + 2 * VPAD);
+};
+
 const UNITS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع'];
 
 /** «الجزء الأول» … «الجزء الثلاثون». */

@@ -1,0 +1,7 @@
+{
+  "name": "live-audio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Android: restarts WebRTC's playout AudioTrack on the phone, so a live audio-profile switch needs no network re-subscribe (no audio cut when the mic opens).",
+  "main": "index.ts"
+}

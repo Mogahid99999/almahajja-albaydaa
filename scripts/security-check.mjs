@@ -295,6 +295,128 @@ async function run() {
     isDenied(await rpc(anonTok, 'send_buddy_request', { p_to_user_id: '00000000-0000-0000-0000-000000000001' })),
   );
 
+  // Study-companion requests are written by the RPCs only (0186). The guest gets
+  // a gender first, or the call above would be refused for that reason alone.
+  const [aId] = fixtures.userIds;
+  await fetch(`${URL}/rest/v1/profiles?id=in.(${fixtures.anonId},${aId},${bId})`, {
+    method: 'PATCH',
+    headers: svcHeaders,
+    body: JSON.stringify({ gender: 'male' }),
+  });
+  const guestInvite = await rpc(anonTok, 'send_buddy_request', { p_to_user_id: aId });
+  record(
+    'guest with a gender: send_buddy_request rejected as a guest',
+    isDenied(guestInvite) && String(guestInvite.body?.message).includes('يلزم إنشاء حساب'),
+  );
+  record(
+    'guest: respond_buddy_request rejected as a guest',
+    String(
+      (await rpc(anonTok, 'respond_buddy_request', {
+        p_request_id: '00000000-0000-0000-0000-000000000000',
+        p_accept: true,
+      })).body?.message,
+    ).includes('يلزم إنشاء حساب'),
+  );
+  record(
+    'student: direct insert into buddy_requests rejected',
+    isDenied(await insertRow(tokA, 'buddy_requests', { from_user_id: aId, to_user_id: bId, status: 'accepted' })),
+  );
+  const invite = await rpc(tokA, 'send_buddy_request', { p_to_user_id: bId });
+  const selfAccept = await fetch(`${URL}/rest/v1/buddy_requests?from_user_id=eq.${aId}`, {
+    method: 'PATCH',
+    headers: { apikey: ANON_KEY, Authorization: `Bearer ${tokA}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'accepted' }),
+  });
+  const own = await select(tokA, 'buddy_requests', `select=status&from_user_id=eq.${aId}`);
+  record(
+    'student: cannot accept their own invitation',
+    invite.ok && !selfAccept.ok && own.body?.[0]?.status === 'pending',
+  );
+
+  // 0188: what a student memorized is reached by hifz_sync alone, by its owner alone.
+  const exchange = { p: { uid: aId, rev: 0, now: Date.now(), events: [], docs: [] } };
+  record('guest: hifz_sync rejected', isDenied(await rpc(anonTok, 'hifz_sync', exchange)));
+  record("student: another account's hifz_sync rejected", isDenied(await rpc(tokB, 'hifz_sync', exchange)));
+  const closed = [];
+  for (const t of ['hifz_users', 'hifz_events', 'hifz_docs']) closed.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+  record('student: hifz tables neither read nor written directly', closed.every(Boolean));
+
+  // 0190: the same for companions and the comparison; nothing is answered to a guest or about another by name of a function.
+  // Skipped where 0190 is not applied yet.
+  const social = { p: { day: Math.floor(Date.now() / 864e5), st: 0, wd: [], acts: [] } };
+  const asGuest = await rpc(anonTok, 'hifz_social', social);
+  if (asGuest.status !== 404) {
+    record('guest: hifz_social and the companion search rejected', isDenied(asGuest) && isDenied(await rpc(anonTok, 'quran_companion_search', { p_q: 'محمد' })));
+    const shut = [];
+    for (const t of ['quran_companions', 'quran_companion_slots', 'quran_companion_prefs', 'quran_companion_blocks', 'quran_companion_items', 'quran_shared_goals', 'hifz_wards', 'hifz_compare_members', 'hifz_compare_weeks'])
+      shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: companion and comparison tables neither read nor written directly', shut.every(Boolean));
+    record(
+      "student: the inner functions (another's week, another's act) rejected",
+      isDenied(await rpc(tokA, 'hifz_week_of', { p_user: bId, p_from: 20000 })) && isDenied(await rpc(tokA, 'hifz_social_act', { p_me: bId, p_day: 20000, a: {} })),
+    );
+  }
+
+  // 0192: the live recitations. Their tables are closed; the receipt, the schedule and the call are the server's
+  // alone; a student is refused the admin's function. Skipped where 0192 is not applied yet.
+  const pairGuest = await rpc(anonTok, 'quran_pair', { p: { op: 'ask' } });
+  if (pairGuest.status !== 404) {
+    const shut = [];
+    for (const t of ['quran_pairs', 'quran_pair_log']) shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: live recitation tables neither read nor written directly', shut.every(Boolean));
+    record(
+      'guest: quran_pair rejected; student: the server-only pair functions and the admin one rejected',
+      isDenied(pairGuest) &&
+        isDenied(await rpc(tokA, 'quran_pair_finish', { p: {} })) &&
+        isDenied(await rpc(tokA, 'quran_pair_soon', {})) &&
+        isDenied(await rpc(tokA, 'quran_pair_called', { p_to: bId, p_id: bId })) &&
+        isDenied(await rpc(tokA, 'quran_pair_admin', { p: { op: 'get', x: {} } })),
+    );
+  }
+
+  // 0193: «القرآن الكريم» in the admin dashboard. The activity tables are closed; a student and a guest
+  // may only add their own day (quran_touch); every analytics or content function refuses them.
+  const touchGuest = await rpc(anonTok, 'quran_touch', { p: { d: [] } });
+  if (touchGuest.status !== 404) {
+    const shut = [];
+    for (const t of ['quran_days', 'quran_audio_days', 'quran_touch_last', 'quran_content', 'quran_reciters', 'quran_admin_log', 'quran_suras'])
+      shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: Quran analytics and content tables neither read nor written directly', shut.every(Boolean));
+    const admin = [
+      ['admin_quran_summary', {}], ['admin_quran_overview', { p: {} }], ['admin_quran_students', { p: {} }], ['admin_quran_records', { p: {} }],
+      ['admin_quran_usage', { p: {} }], ['admin_quran_exams', { p: {} }], ['admin_quran_social', { p: {} }], ['admin_quran_reciters', { p: {} }],
+      ['admin_quran_reciter_set', { p: { id: 'x1', enabled: false } }], ['admin_quran_content', {}], ['admin_quran_content_set', { p: { kind: 'exam', key: 'x', off: true } }],
+      ['admin_quran_ops', { p: {} }], ['admin_quran_student', { p_user: bId }], ['quran_kept', { p_u: 1 }], ['quran_act', { d0: 0, d1: 1, who: 'all', pf: 0 }],
+    ];
+    const refused = [];
+    for (const [fn, args] of admin) refused.push(isDenied(await rpc(tokA, fn, args)));
+    record(
+      'guest + student: quran_touch accepted; every admin Quran function and helper rejected',
+      touchGuest.status < 300 && (await rpc(tokA, 'quran_touch', { p: { d: [] } })).status < 300 && refused.every(Boolean),
+    );
+  }
+
+  // 0194: admin popups. Both tables closed; a guest and a student may read their next popup and
+  // answer it, but cannot list, create or delete popups, nor call the button validator.
+  const nextGuest = await rpc(anonTok, 'popup_next', { p_platform: 'android' });
+  if (nextGuest.status !== 404) {
+    const shut = [];
+    for (const t of ['app_popups', 'app_popup_seen'])
+      shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: popup tables neither read nor written directly', shut.every(Boolean));
+    const refused = [];
+    for (const [fn, args] of [
+      ['admin_popups', {}], ['admin_popup_save', { p: { title: 'x' } }],
+      ['admin_popup_delete', { p_id: '00000000-0000-0000-0000-000000000000' }], ['popup_buttons_ok', { b: [] }],
+    ]) refused.push(isDenied(await rpc(tokA, fn, args)));
+    record(
+      'guest + student: popup_next/popup_done accepted; admin popup functions rejected',
+      nextGuest.status < 300 &&
+        (await rpc(tokA, 'popup_done', { p_id: '00000000-0000-0000-0000-000000000000', p_action: 0 })).status < 300 &&
+        refused.every(Boolean),
+    );
+  }
+
   await teardown();
 }
 

@@ -21,13 +21,14 @@
  *   metric 'mastery'      → a ≥90% pass (threshold 1 = boolean)(metrics.hasMastery)
  *   metric 'benefits'     → visible فوائد written              (metrics.benefitsCount)
  *   metric 'benefit_days' → distinct days a benefit was written(metrics.benefitDays)
+ *   metric 'quran_*'      → the memorization record, on the phone (src/hifz/model/journey.ts)
  *   metric 'buddy_*'      → buddy stats (Phase 3 — stay locked until buddy_goals)
  *
  * `key` is STABLE and permanent (earned rows join on it) — never renumber a key.
  * The first-lesson badge keeps its historical key `completed_1` so existing
  * «بداية الطريق» awards survive this redesign.
  */
-import type { Badge, BadgeCategory, BadgeMetric, BadgeTier } from '@/api/types';
+import type { Badge, BadgeCategory, BadgeMetric, BadgeTier, QuranMetric } from '@/api/types';
 
 export type BadgeDef = {
   key: string;
@@ -48,6 +49,8 @@ export const BADGE_TABS: { category: BadgeCategory | 'all'; label: string }[] = 
   { category: 'mastery', label: 'الإتقان' },
   { category: 'notes', label: 'التدوين' },
   { category: 'buddy', label: 'الرفقة' },
+  // Shown only while the memorization module is on (useBadges).
+  { category: 'quran', label: 'القرآن' },
 ];
 
 const tierName: Record<BadgeTier, string> = {
@@ -207,7 +210,24 @@ export const BADGES: BadgeDef[] = [
     [1, 4, 12, 24, 48],
     (n) => (n === 1 ? 'أتممت أول هدف مشترك' : `أتممت ${arDigits(n)} أهداف مشتركة`),
   ),
+
+  // القرآن — what the student recorded; never a certificate of memorization or recitation.
+  quran('quran_first', 'أول جلسة حفظ', 'سجّلت أول جلسة حفظ', 'quran_first'),
+  quran('quran_juz_1', 'جزء من القرآن', 'سجّلت حفظ جزء كامل', 'quran_juz'),
+  quran('quran_juz_5', 'خمسة أجزاء', 'سجّلت حفظ ٥ أجزاء', 'quran_juz', 5),
+  quran('quran_juz_10', 'عشرة أجزاء', 'سجّلت حفظ ١٠ أجزاء', 'quran_juz', 10),
+  quran('quran_juz_20', 'عشرون جزءًا', 'سجّلت حفظ ٢٠ جزءًا', 'quran_juz', 20),
+  quran('quran_juz_30', 'القرآن كاملًا', 'سجّلت حفظ القرآن كاملًا', 'quran_juz', 30),
+  quran('quran_cycle', 'دورة مراجعة', 'أتممت دورة مراجعة كاملة', 'quran_cycle'),
+  quran('quran_week', 'أسبوع مع خطتك', 'حافظت على أيام خطتك أسبوعًا', 'quran_week'),
+  quran('quran_month', 'شهر مع خطتك', 'حافظت على خطتك شهرًا', 'quran_month'),
+  quran('quran_exam', 'اختبار شامل', 'أتممت أول اختبار في القرآن كاملًا', 'quran_exam'),
+  quran('quran_similar', 'تمييز المتشابهات', 'تحسّنت إجاباتك في المتشابهات', 'quran_similar'),
+  quran('quran_shared', 'تعاون على القرآن', 'أتممت هدفًا مشتركًا مع رفيق القرآن', 'quran_shared'),
 ];
+function quran(key: string, titleAr: string, descAr: string, metric: QuranMetric, threshold = 1): BadgeDef {
+  return { key, titleAr, descAr, metric, threshold, category: 'quran', tier: null };
+}
 
 /** Western→Arabic-Indic digits for description strings (no import cycle). */
 function arDigits(n: number): string {
@@ -251,6 +271,7 @@ export function badgeCelebration(badge: Badge): CelebrationEvent {
   const def = badgeByKey(badge.key);
   const big =
     badge.key === 'completed_1' ||
+    badge.key === 'quran_juz_30' ||
     def?.tier === 'exceptional' ||
     def?.tier === 'diamond';
   return {

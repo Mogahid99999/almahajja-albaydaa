@@ -78,6 +78,15 @@ adb reverse tcp:8090 tcp:8090
 EXPO_PUBLIC_MUSHAF_PACK_URL=http://localhost:8090  npx expo start --dev-client
 ```
 
+## The coloured (tajweed) pack
+
+A second, separate pack with the same file layout, under `<base>/tajweed/` (no
+setting of its own). Build with `build-tajweed-pack.mjs <workDir>`, publish in the
+same order, then make the files readable (`chmod -R u=rwX,go=rX`: a tar made on
+Windows arrives unreadable for nginx) and run `verify-pack.mjs <base>/tajweed`.
+Its `current.json` is served as immutable by the present nginx rules; the app asks
+with `no-cache`, so it still sees a new version.
+
 ## Source attribution
 
 Shown at the end of the mushaf index (app/(student)/mushaf/index.tsx): the

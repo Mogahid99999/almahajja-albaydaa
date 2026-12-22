@@ -108,6 +108,7 @@ import {
 import { useNow } from '@/components/live/LiveHomeCard';
 import { BuddyInviteSheet } from '@/components/live/sheets/BuddyInviteSheet';
 import { CommentsSheet, type CommentsWriteState } from '@/components/live/sheets/CommentsSheet';
+import { PinnedCommentCard } from '@/components/live/PinnedComment';
 import { EndSheet } from '@/components/live/sheets/EndSheet';
 import { GuestSpeakSheet } from '@/components/live/sheets/GuestSpeakSheet';
 import { IdentitySheet } from '@/components/live/sheets/IdentitySheet';
@@ -122,6 +123,7 @@ import { colors, radius } from '@/constants/theme';
 import { useCurrentUser } from '@/hooks/useAuth';
 import { useLiveSession, useLiveStaffParticipants } from '@/hooks/useLive';
 import { useLiveComments } from '@/hooks/useLiveComments';
+import { askFor } from '@/lib/audioOwner';
 import { arDuration, arNum } from '@/lib/format';
 import { useLiveStore, type LiveConn, type LivePerson } from '@/stores/liveStore';
 
@@ -206,8 +208,11 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
 
   // ── Entry flow ─────────────────────────────────────────────────────────────
   const doJoin = useCallback(
-    (s: LiveSessionPublic, choice?: 'named' | 'hidden') => {
+    async (s: LiveSessionPublic, choice?: 'named' | 'hidden') => {
       setStep('joining');
+      // A shared recitation is going on: it is left only if the student says so.
+      const ask = askFor('live');
+      if (ask && !(await ask)) return collapse();
       join(s, choice ? { identityChoice: choice } : undefined).then(
         () => setStep('idle'),
         (e: unknown) => {
@@ -217,7 +222,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
         },
       );
     },
-    [join],
+    [join, collapse],
   );
 
   const begin = useCallback(
@@ -228,7 +233,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
         setStep('identity');
         return;
       }
-      doJoin(s);
+      void doJoin(s);
     },
     [doJoin, user?.isGuest],
   );
@@ -329,11 +334,12 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
   const micIds = useMemo(() => (isMod ? openMics(people) : []), [isMod, people]);
 
   // «التعليقات والأسئلة» (0147): read on (re)connect, then kept live by the
-  // room's data messages. The host, moderators and staff see how many are new.
+  // room's data messages. Everyone sees how many are new (owner 2026-11-23).
   // LOAD V25: a listener reads the list only once they first open the sheet —
   // a live start used to make every joiner read the 500 newest comments (and
-  // again on every reconnect) though most never open them. Staff and
-  // moderators still read on join: their «n new» badge needs the list.
+  // again on every reconnect) though most never open them; until then the
+  // badge counts the comments that arrived in the room. Staff and moderators
+  // still read on join.
   const commentsStaff = isMod || isStaff;
   const [commentsOpened, setCommentsOpened] = useState(false);
   useEffect(() => {
@@ -341,6 +347,8 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
   }, [commentsOpen]);
   const comments = useLiveComments(joinedHere ? id : null, {
     enabled: joinedHere && !!me && active && (commentsStaff || commentsOpened),
+    // 0183: everyone in the room reads the small state — the pinned comment shows here.
+    stateEnabled: joinedHere && !!me && active,
     open: commentsOpen,
   });
   const canModerateCmts = joinedHere && canModerateComments(myRole, user);
@@ -565,6 +573,13 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
             </View>
           </View>
 
+          {/* 0183: the comment a moderator pinned for everyone — opens the comments. */}
+          {comments.pinned && joinedHere && !ended ? (
+            <View style={{ paddingHorizontal: 16, marginTop: 10 }}>
+              <PinnedCommentCard c={comments.pinned} variant="room" onPress={() => setCommentsOpen(true)} />
+            </View>
+          ) : null}
+
           {roomConn === 'hostdrop' ? <LiveHoldNote /> : null}
 
           <View
@@ -590,7 +605,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
             <LiveStageMessage
               conn={roomConn === 'idle' ? 'connecting' : roomConn}
               failedSub={failedSub}
-              onRetry={session ? () => doJoin(session, preferredIdentity ?? undefined) : undefined}
+              onRetry={session ? () => void doJoin(session, preferredIdentity ?? undefined) : undefined}
             />
             {joinedHere && stage ? <ReactionsOverlay width={stage.w} height={stage.h} senderName={reactionName} /> : null}
             {joinedHere ? (
@@ -646,7 +661,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
                     onPress={() => (user?.isGuest ? setGuestReactOpen(true) : setReactOpen((o) => !o))}
                   />
                   <CommentsPill
-                    badge={commentsStaff ? comments.unseen : 0}
+                    badge={comments.unseen}
                     onPress={() => setCommentsOpen(true)}
                   />
                 </View>
@@ -712,6 +727,9 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
           me={me ? { gender: me.gender, hidden: me.hidden } : null}
           myName={user?.displayName ?? null}
           canModerate={canModerateCmts}
+          closed={comments.closed}
+          pinned={comments.pinned}
+          mic={speak?.kind === 'mic' ? { on: speak.on, busy: speak.busy, disabled: speak.disabled, onToggle: speak.onToggle } : null}
           onGuestGate={() =>
             swapSheet(
               () => setCommentsOpen(false),
@@ -790,7 +808,7 @@ function LiveRoom({ collapse }: { collapse: () => void }) {
         onConfirm={(choice) => {
           setStep('idle');
           if (identityMode === 'change') setPreferredIdentity(choice);
-          else if (session) doJoin(session, choice);
+          else if (session) void doJoin(session, choice);
         }}
         onClose={() => {
           setStep('idle');

@@ -15,6 +15,7 @@ import Feather from '@expo/vector-icons/Feather';
 
 import type { GoalMetric } from '@/api/types';
 import { nearestBadge } from '@/constants/badges';
+import { QuranJourney } from '@/hifz/ui/QuranJourney';
 import { colors } from '@/constants/theme';
 import { arNum } from '@/lib/format';
 import { useCurrentUser } from '@/hooks/useAuth';
@@ -211,6 +212,8 @@ export default function JourneyScreen() {
               </Txt>
             </Card>
           </Pressable>
+
+          <QuranJourney badges={badges} />
 
           {/* ── ورد القرآن اليومي — one of the day's activities ─────────────────── */}
           <View style={{ marginBottom: 16 }}>

@@ -9,7 +9,16 @@
  * newest kept); the staff badge counts neither my own nor already-seen ones.
  */
 import type { LiveComment } from '@/api/liveComments';
-import { MAX_LIVE_COMMENTS, applyCommentsMessage, capComments, countUnseen } from '@/lib/liveCommentsCache';
+import {
+  EMPTY_COMMENTS_STATE,
+  MAX_LIVE_COMMENTS,
+  applyCommentsMessage,
+  applyArrival,
+  applyStateMessage,
+  capComments,
+  countUnseen,
+  countUnseenIds,
+} from '@/lib/liveCommentsCache';
 
 function c(id: string, at: string, over: Partial<LiveComment> = {}): LiveComment {
   return { id, kind: 'comment', text: 'جزاكم الله خيراً', name: 'أحمد', gender: 'm', answered: false, at, ...over };
@@ -78,4 +87,90 @@ test('the staff badge counts unseen comments that are not mine', () => {
   expect(countUnseen(list, new Set())).toBe(2);
   expect(countUnseen(list, new Set(['a']))).toBe(1);
   expect(countUnseen(list, new Set(['a', 'c']))).toBe(0);
+});
+
+// 0182 (owner 2026-11-19)
+test('edit replaces the text in place, keeps mine and the time, marks «معدّل»; an unknown id is ignored', () => {
+  const list = [c('a', T1, { mine: true }), c('b', T2)];
+  const next = applyCommentsMessage(list, { t: 'edit', c: c('a', T1, { text: 'نص جديد', edited: true }) });
+  expect(next[0]).toMatchObject({ id: 'a', text: 'نص جديد', edited: true, mine: true, at: T1 });
+  expect(next[1]).toBe(list[1]);
+  expect(applyCommentsMessage(list, { t: 'edit', c: c('zz', T3, { edited: true }) })).toBe(list);
+});
+
+test('closed is not a list change', () => {
+  const list = [c('a', T1)];
+  expect(applyCommentsMessage(list, { t: 'closed', closed: true })).toBe(list);
+});
+
+describe('0183: the room state — closed + the pinned comment', () => {
+  const p = c('p1', T1, { text: 'رابط الكتاب' });
+
+  test('pin / clear; closed keeps the pin', () => {
+    const pinned = applyStateMessage(undefined, { t: 'pin', c: p });
+    expect(pinned).toEqual({ closed: false, pinned: p });
+    const closed = applyStateMessage(pinned, { t: 'closed', closed: true });
+    expect(closed).toEqual({ closed: true, pinned: p });
+    expect(applyStateMessage(closed, { t: 'pin', c: null })).toEqual({ closed: true, pinned: null });
+  });
+
+  test('deleting the pinned comment unpins it; another delete changes nothing (same object)', () => {
+    const s = { closed: false, pinned: p };
+    expect(applyStateMessage(s, { t: 'del', id: 'p1' })).toEqual({ closed: false, pinned: null });
+    expect(applyStateMessage(s, { t: 'del', id: 'other' })).toBe(s);
+  });
+
+  test('editing the pinned comment updates its text («معدّل»); others leave it', () => {
+    const s = { closed: false, pinned: p };
+    expect(applyStateMessage(s, { t: 'edit', c: { ...p, text: 'الرابط الجديد', edited: true } }).pinned).toEqual({
+      ...p,
+      text: 'الرابط الجديد',
+      edited: true,
+    });
+    expect(applyStateMessage(s, { t: 'edit', c: c('x', T2, { edited: true }) })).toBe(s);
+  });
+
+  test('no-ops return the same state; list messages never touch it', () => {
+    expect(applyStateMessage(EMPTY_COMMENTS_STATE, { t: 'pin', c: null })).toBe(EMPTY_COMMENTS_STATE);
+    expect(applyStateMessage(EMPTY_COMMENTS_STATE, { t: 'closed', closed: false })).toBe(EMPTY_COMMENTS_STATE);
+    expect(applyStateMessage(EMPTY_COMMENTS_STATE, { t: 'add', c: p })).toBe(EMPTY_COMMENTS_STATE);
+  });
+
+  test('the list ignores pin messages', () => {
+    const list = [p];
+    expect(applyCommentsMessage(list, { t: 'pin', c: p })).toBe(list);
+  });
+});
+
+describe('owner 2026-11-23: the «n new» count for everyone, from the room messages', () => {
+  const none: ReadonlySet<string> = new Set();
+
+  test('an arriving comment counts once; my own never; a delete takes it back', () => {
+    let ids = applyArrival(none, { t: 'add', c: c('a', T1) });
+    ids = applyArrival(ids, { t: 'add', c: c('a', T1) });
+    ids = applyArrival(ids, { t: 'add', c: c('b', T2) });
+    expect(applyArrival(ids, { t: 'add', c: c('m', T3, { mine: true }) })).toBe(ids);
+    expect(countUnseenIds(ids, none)).toBe(2);
+    expect(countUnseenIds(applyArrival(ids, { t: 'del', id: 'a' }), none)).toBe(1);
+  });
+
+  test('seen ids are not counted; other messages change nothing (same set)', () => {
+    const ids = applyArrival(none, { t: 'add', c: c('a', T1) });
+    expect(countUnseenIds(ids, new Set(['a']))).toBe(0);
+    expect(applyArrival(ids, { t: 'del', id: 'zz' })).toBe(ids);
+    expect(applyArrival(ids, { t: 'ans', id: 'a', answered: true })).toBe(ids);
+    expect(applyArrival(ids, { t: 'pin', c: null })).toBe(ids);
+  });
+});
+
+describe('0184 replies', () => {
+  test('deleting a comment removes its replies too', () => {
+    const list = [c('a', T1), c('r1', T2, { parent: 'a' }), c('b', T3)];
+    expect(applyCommentsMessage(list, { t: 'del', id: 'a' }).map((x) => x.id)).toEqual(['b']);
+  });
+
+  test('deleting a reply leaves its comment', () => {
+    const list = [c('a', T1), c('r1', T2, { parent: 'a' })];
+    expect(applyCommentsMessage(list, { t: 'del', id: 'r1' }).map((x) => x.id)).toEqual(['a']);
+  });
 });
