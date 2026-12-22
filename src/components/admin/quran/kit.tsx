@@ -157,7 +157,7 @@ export function Kpi({ label, value, text, prev, hint, onPress, big }: { label: s
     </Card>
   );
   return onPress ? (
-    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={`${label}: التفاصيل`} style={({ hovered }: { hovered?: boolean }) => [s.kpiWrap, hovered && { opacity: 0.85 }]}>
+    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={`${label}: التفاصيل`} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [s.kpiWrap, hovered && { opacity: 0.85 }]}>
       {body}
     </Pressable>
   ) : (
@@ -343,7 +343,7 @@ export function DataTable({ cols, rows, onRow, widths }: { cols: string[]; rows:
           {cols.map((c, i) => <Txt key={c} size={11.5} weight="semibold" color={colors.textMuted} style={{ width: W(i), flexGrow: i === 0 ? 1 : 0 }}>{c}</Txt>)}
         </View>
         {rows.map((r, k) => (
-          <Pressable key={k} onPress={onRow ? () => onRow(k) : undefined} disabled={!onRow} style={({ hovered }: { hovered?: boolean }) => [s.tr, hovered && onRow && { backgroundColor: colors.bgSandRaised }]}>
+          <Pressable key={k} onPress={onRow ? () => onRow(k) : undefined} disabled={!onRow} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [s.tr, hovered && onRow && { backgroundColor: colors.bgSandRaised }]}>
             {r.map((c, i) => (
               <View key={i} style={{ width: W(i), flexGrow: i === 0 ? 1 : 0 }}>
                 {typeof c === 'string' ? <Txt size={12.5} color={i === 0 ? colors.textInk : colors.textSlate} numberOfLines={2}>{c}</Txt> : c}
