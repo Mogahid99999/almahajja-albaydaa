@@ -36,6 +36,14 @@ const MARK_COLOR: Record<WordMark, string> = {
 const VOWEL_AR: Record<string, string> = { a: '\u064E', i: '\u0650', u: '\u064F', aa: '\u064Eا', ii: '\u0650ي', uu: '\u064Fو' };
 const heardArabic = (names: string[]) => names.map((n) => VOWEL_AR[n] ?? n).join('');
 
+// Ready passages for trying the engine (owner 2026-12-23: «ضع جزء من البقرة ايضا»).
+const PRESETS: { label: string; at: [number, number, number] }[] = [
+  { label: 'الفاتحة', at: [1, 1, 7] },
+  { label: 'البقرة ١–٥', at: [2, 1, 5] },
+  { label: 'آية الكرسي', at: [2, 255, 255] },
+  { label: 'خواتيم البقرة', at: [2, 285, 286] },
+];
+
 // The key shown to the student above the text.
 const LEGEND: { color: string; label: string }[] = [
   { color: MARK_COLOR.ok, label: 'قرأتها صحيحة' },
@@ -122,11 +130,14 @@ export default function TasmeeLab() {
     }
   };
 
-  const loadPassage = async () => {
+  const loadPassage = async (pick?: [number, number, number]) => {
     if (!ql) return;
-    const s = Number(surah);
-    const a1 = Number(from);
-    const a2 = Number(to);
+    const [s, a1, a2] = pick ?? [Number(surah), Number(from), Number(to)];
+    if (pick) {
+      setSurah(String(s));
+      setFrom(String(a1));
+      setTo(String(a2));
+    }
     try {
       const text = await loadQuranText();
       const out: LabWord[] = [];
@@ -268,7 +279,13 @@ export default function TasmeeLab() {
         <Field label="سورة" value={surah} onChange={setSurah} />
         <Field label="من آية" value={from} onChange={setFrom} />
         <Field label="إلى آية" value={to} onChange={setTo} />
-        <Btn label="حمّل" onPress={loadPassage} disabled={!info} />
+        <Btn label="حمّل" onPress={() => loadPassage()} disabled={!info} />
+      </View>
+
+      <View style={st.row}>
+        {PRESETS.map((p) => (
+          <Btn key={p.label} label={p.label} onPress={() => loadPassage(p.at)} disabled={!info || running} />
+        ))}
       </View>
 
       <View style={st.row}>
