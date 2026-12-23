@@ -58,6 +58,14 @@ describe('follow', () => {
     expect(r.marks).toEqual(['ok', 'ok', 'ok', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'ok', 'ok']);
   });
 
+  it('a repeated word is matched to its earlier place, the gap after it (basmala / ayah 3)', () => {
+    // A B C D | E F | C D | G : the student says A B C D G (leaves out E F C D).
+    const w4 = (x: number) => [x, x + 100, x + 200, x + 300];
+    const ws = one(w4(1), w4(2), w4(3), w4(4), w4(5), w4(6), w4(3), w4(4), w4(7), w4(8));
+    const said = [1, 2, 3, 4, 7, 8].flatMap(w4);
+    expect(follow(ws, said).marks).toEqual(['ok', 'ok', 'ok', 'ok', 'skipped', 'skipped', 'skipped', 'skipped', 'ok', 'ok']);
+  });
+
   it('maxWord limits how far ahead the passage is aligned', () => {
     const r = follow(words, [1, 2, 3, 4, 5, 6, 7, 8, 9], { maxWord: 1 });
     expect(r.current).toBeLessThanOrEqual(1);

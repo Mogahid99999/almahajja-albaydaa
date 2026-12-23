@@ -255,7 +255,9 @@ export default function TasmeeLab() {
       <View style={st.mushaf}>
         {words.map((w, k) => {
           const m = marks[k] ?? 'pending';
-          const hidden = hide && m === 'pending';
+          // The word the student is on stays hidden too: it is shown only once he has said it
+          // (owner 2026-12-23: showing it gave away the first word of the next ayah).
+          const hidden = hide && (m === 'pending' || m === 'current');
           const newAyah = k > 0 && words[k - 1].ayah !== w.ayah;
           return (
             <Text key={k} style={[st.word, { color: hidden ? colors.surfaceTrack : m === 'pending' ? colors.primaryTeal : MARK_COLOR[m] }, hidden && st.hiddenWord, m === 'current' && st.current]}>
@@ -299,10 +301,11 @@ const st = StyleSheet.create({
   btn: { backgroundColor: colors.primaryTeal, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   btnText: { fontFamily: fonts.bodySemibold, color: '#fff', fontSize: 14 },
   input: { width: 64, height: 40, borderRadius: 10, backgroundColor: '#fff', textAlign: 'center', fontSize: 16 },
-  mushaf: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, backgroundColor: colors.surfaceCard, borderRadius: 16, padding: 14 },
+  mushaf: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, backgroundColor: colors.surfaceCard, borderRadius: 16, padding: 14 },
   word: { fontFamily: fonts.displayRegular, fontSize: 26, lineHeight: 52 },
   hiddenWord: { backgroundColor: colors.surfaceTrack, borderRadius: 6 },
-  current: { textDecorationLine: 'underline' },
+  // Where the student is: a gold frame around the still-hidden word, no text.
+  current: { borderWidth: 2, borderColor: '#c9a227', borderRadius: 6 },
   heard: { fontSize: 16, color: '#444', textAlign: 'left' },
   mono: { fontFamily: 'monospace', fontSize: 11, color: '#333' },
 });

@@ -162,7 +162,9 @@ export function follow(
       }
       // The boundary after word w.
       const nb = bound(w + 1);
-      if (bestEnd >= score[row + sk]) {
+      // On a tie the skip wins: when a word repeats (ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ in the basmala and
+      // in ayah 3), the words said are matched to the EARLIER place and the gap goes after them.
+      if (bestEnd > score[row + sk]) {
         score[row + nb] = bestEnd;
         op[row + nb] = OP_FROM_END;
         src[row + nb] = bestEndNode;
