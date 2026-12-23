@@ -20,14 +20,23 @@ import { quranLabTasmee as ql, type QlChunk, type QlModelInfo, type QlRefWord, t
 
 type LabWord = { text: string; ayah: number; ref: QlRefWord; forms: number[][] };
 
+// Colour scheme approved by the owner 2026-12-23: red = a memorization mistake (wrong or
+// skipped word), orange = a likely vowel/letter mistake, blue (later) = a tajweed note.
 const MARK_COLOR: Record<WordMark, string> = {
   pending: 'transparent',
   current: '#c9a227',
   ok: '#2c6157',
   slip: '#c77d16',
   wrong: '#b23a2e',
-  skipped: '#7a3fa0',
+  skipped: '#b23a2e',
 };
+
+// The key shown to the student above the text.
+const LEGEND: { color: string; label: string }[] = [
+  { color: MARK_COLOR.ok, label: 'قرأتها صحيحة' },
+  { color: MARK_COLOR.wrong, label: 'خطأ في الحفظ: كلمة مختلفة أو متروكة' },
+  { color: MARK_COLOR.slip, label: 'يُرجَّح خطأ في حركة أو حرف' },
+];
 
 export default function TasmeeLab() {
   const [info, setInfo] = useState<QlModelInfo | null>(null);
@@ -267,6 +276,16 @@ export default function TasmeeLab() {
         صحيح {counts.ok ?? 0} · تنبيه {counts.slip ?? 0} · خطأ {counts.wrong ?? 0} · متروك {counts.skipped ?? 0}
       </Text>
 
+      <View style={st.legend}>
+        {LEGEND.map((l) => (
+          <View key={l.label} style={st.legendItem}>
+            <View style={[st.dot, { backgroundColor: l.color }]} />
+            <Text style={st.small}>{l.label}</Text>
+          </View>
+        ))}
+        <Text style={st.small}>اضغط على الكلمة الملوّنة لترى السبب.</Text>
+      </View>
+
       <View style={st.mushaf}>
         {words.map((w, k) => {
           const m = marks[k] ?? 'pending';
@@ -329,6 +348,9 @@ const st = StyleSheet.create({
   hiddenWord: { backgroundColor: colors.surfaceTrack, borderRadius: 6 },
   // Where the student is: a gold frame around the still-hidden word, no text.
   current: { borderWidth: 2, borderColor: '#c9a227', borderRadius: 6 },
+  legend: { gap: 4 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 12, height: 12, borderRadius: 6 },
   explain: { borderWidth: 1, borderColor: '#c77d16', borderRadius: 10, padding: 12, gap: 6, backgroundColor: '#fff8ee' },
   explainWord: { fontFamily: fonts.displayRegular, fontSize: 24 },
   explainText: { fontSize: 16, color: '#333' },
