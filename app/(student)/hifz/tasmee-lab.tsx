@@ -13,7 +13,8 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { colors, fonts } from '@/constants/theme';
 import { loadQuranText } from '@/mushaf/text';
 import { SURAS } from '@/mushaf/quran';
-import { follow, type WordMark } from '@/tasmee/follow';
+import { follow, type Edit, type WordMark } from '@/tasmee/follow';
+import { AI_NOTE, explainWord } from '@/tasmee/explain';
 
 import { quranLabTasmee as ql, type QlChunk, type QlModelInfo, type QlRefWord, type QlToken } from '../../../modules/quranlab-tasmee';
 
@@ -38,6 +39,8 @@ export default function TasmeeLab() {
   const [to, setTo] = useState('7');
   const [words, setWords] = useState<LabWord[]>([]);
   const [marks, setMarks] = useState<WordMark[]>([]);
+  const [edits, setEdits] = useState<Edit[][]>([]);
+  const [picked, setPicked] = useState<number | null>(null);
   const [hide, setHide] = useState(true);
   const [heardText, setHeardText] = useState('');
   const [running, setRunning] = useState(false);
@@ -82,6 +85,7 @@ export default function TasmeeLab() {
       const r = follow(ws, heard, { maxWord: lastPos.current + 80 });
       lastPos.current = r.current;
       setMarks(ws.map((_, k) => r.marks[k] ?? 'pending'));
+      setEdits(r.edits);
     }
     setHeardText(all.map((t) => t.name).join(''));
     const l = c.wallMs - c.endMs;
@@ -150,6 +154,8 @@ export default function TasmeeLab() {
     latSum.current = 0;
     setLat({ last: 0, avg: 0, max: 0, n: 0, backend: '' });
     setMarks(wordsRef.current.map((_, k) => (k === 0 ? 'current' : 'pending')));
+    setEdits([]);
+    setPicked(null);
     setHeardText('');
     setAfter('');
     try {
@@ -171,6 +177,9 @@ export default function TasmeeLab() {
       const skipIds = new Set([inf?.blank ?? -1, inf?.wordBar ?? -1]);
       const heard = tokens.current.filter((t) => !skipIds.has(t.id)).map((t) => t.id);
       const r = follow(wordsRef.current, heard);
+      // The whole take, judged once more without the window: the final marks.
+      setMarks(wordsRef.current.map((_, k) => r.marks[k] ?? 'pending'));
+      setEdits(r.edits);
       const nm = (ids: number[]) => ids.map((i) => inf?.tokens[i] ?? i).join(' ');
       const payload = JSON.stringify({
             heard: nm(heard),
@@ -209,6 +218,8 @@ export default function TasmeeLab() {
       setDiag(`خطأ: ${(e as Error).message}`);
     }
   };
+
+  const tokName = useCallback((id: number) => info?.tokens[id] ?? '', [info]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -264,13 +275,21 @@ export default function TasmeeLab() {
           const hidden = hide && (m === 'pending' || m === 'current');
           const newAyah = k > 0 && words[k - 1].ayah !== w.ayah;
           return (
-            <Text key={k} style={[st.word, { color: hidden ? colors.surfaceTrack : m === 'pending' ? colors.primaryTeal : MARK_COLOR[m] }, hidden && st.hiddenWord, m === 'current' && st.current]}>
+            <Text key={k} onPress={explainWord(m, edits[k] ?? [], tokName) ? () => setPicked(k) : undefined} style={[st.word, { color: hidden ? colors.surfaceTrack : m === 'pending' ? colors.primaryTeal : MARK_COLOR[m] }, hidden && st.hiddenWord, m === 'current' && st.current]}>
               {newAyah ? '۝ ' : ''}
               {w.text}
             </Text>
           );
         })}
       </View>
+
+      {picked !== null && words[picked] && (
+        <Pressable onPress={() => setPicked(null)} style={st.explain}>
+          <Text style={st.explainWord}>{words[picked].text}</Text>
+          <Text style={st.explainText}>{explainWord(marks[picked] ?? 'pending', edits[picked] ?? [], tokName)}</Text>
+          <Text style={st.small}>{AI_NOTE}</Text>
+        </Pressable>
+      )}
 
       <Text style={st.small}>ما سمعه النموذج:</Text>
       <Text style={st.heard}>{heardText}</Text>
@@ -310,6 +329,9 @@ const st = StyleSheet.create({
   hiddenWord: { backgroundColor: colors.surfaceTrack, borderRadius: 6 },
   // Where the student is: a gold frame around the still-hidden word, no text.
   current: { borderWidth: 2, borderColor: '#c9a227', borderRadius: 6 },
+  explain: { borderWidth: 1, borderColor: '#c77d16', borderRadius: 10, padding: 12, gap: 6, backgroundColor: '#fff8ee' },
+  explainWord: { fontFamily: fonts.displayRegular, fontSize: 24 },
+  explainText: { fontSize: 16, color: '#333' },
   heard: { fontSize: 16, color: '#444', textAlign: 'left' },
   mono: { fontFamily: 'monospace', fontSize: 11, color: '#333' },
 });

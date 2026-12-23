@@ -24,6 +24,12 @@ export type WordMark = 'pending' | 'current' | 'ok' | 'slip' | 'wrong' | 'skippe
 /** forms[0] is the canonical reading; the others are the word's other legal forms. */
 export type FollowWord = { forms: number[][] };
 
+/** One difference inside a word, in unit ids: what was expected and what was heard. */
+export type Edit =
+  | { kind: 'sub'; exp: number; got: number; at: number }
+  | { kind: 'del'; exp: number; at: number }
+  | { kind: 'ins'; got: number; at: number };
+
 export type FollowResult = {
   /** Index of the word being recited (words.length when the passage is done). */
   current: number;
@@ -34,6 +40,8 @@ export type FollowResult = {
   form: number[];
   /** Units heard between words that belong to no word (repetitions, noise, added speech). */
   extra: number;
+  /** Per word: its differences in reading order (`at` = index in the matched form). */
+  edits: Edit[][];
 };
 
 const MATCH = 1;
@@ -220,6 +228,7 @@ export function follow(
   const heardIn = words.map(() => 0);
   const skipped = words.map(() => false);
   const missingFirst = words.map(() => false);
+  const edits: Edit[][] = words.map(() => []);
   let extra = 0;
   let node = best;
   let j = m;
@@ -231,14 +240,22 @@ export function follow(
       const p = where(node)!;
       form[p.w] = p.v;
       diffs[p.w][0] = formLen[p.w][p.v];
+      const f = words[p.w].forms[p.v];
       if (o === OP_DIAG) {
         heardIn[p.w]++;
-        if (words[p.w].forms[p.v][p.u - 1] !== heard[j - 1]) diffs[p.w][1]++;
+        if (f[p.u - 1] !== heard[j - 1]) {
+          diffs[p.w][1]++;
+          edits[p.w].unshift({ kind: 'sub', exp: f[p.u - 1], got: heard[j - 1], at: p.u - 1 });
+        }
       } else if (o === OP_UP && (p.u === 0 || p.u === formLen[p.w][p.v])) {
         extra++;
+      } else if (o === OP_UP) {
+        diffs[p.w][1]++;
+        edits[p.w].unshift({ kind: 'ins', got: heard[j - 1], at: p.u });
       } else {
         diffs[p.w][1]++;
-        if (o === OP_LEFT && p.u === 1) missingFirst[p.w] = true;
+        edits[p.w].unshift({ kind: 'del', exp: f[p.u - 1], at: p.u - 1 });
+        if (p.u === 1) missingFirst[p.w] = true;
       }
       if (o !== OP_LEFT) j--;
     } else if (o === OP_SKIP_OPEN || o === OP_SKIP_EXT) {
@@ -252,7 +269,10 @@ export function follow(
   for (let w = 1; w < words.length; w++) {
     if (!missingFirst[w] || form[w] < 0 || form[w - 1] < 0) continue;
     const before = words[w - 1].forms[form[w - 1]];
-    if (before[before.length - 1] === words[w].forms[form[w]][0]) diffs[w][1]--;
+    if (before[before.length - 1] === words[w].forms[form[w]][0]) {
+      diffs[w][1]--;
+      edits[w] = edits[w].filter((e) => !(e.kind === 'del' && e.at === 0));
+    }
   }
 
   const marks: WordMark[] = words.map((_, w) => {
@@ -264,5 +284,5 @@ export function follow(
     if (d === 1 || (len >= 6 && d / len <= 0.2)) return 'slip';
     return 'wrong';
   });
-  return { current, marks, diffs, form, extra };
+  return { current, marks, diffs, form, extra, edits };
 }
