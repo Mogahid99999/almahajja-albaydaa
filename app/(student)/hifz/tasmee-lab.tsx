@@ -40,6 +40,8 @@ const heardArabic = (names: string[]) => names.map((n) => VOWEL_AR[n] ?? n).join
 const PRESETS: { label: string; at: [number, number, number] }[] = [
   { label: 'الفاتحة', at: [1, 1, 7] },
   { label: 'البقرة ١–٥', at: [2, 1, 5] },
+  // Mushaf pages 2–6 (layout.json P: page 7 starts at 2:38).
+  { label: 'البقرة ٥ صفحات', at: [2, 1, 37] },
   { label: 'آية الكرسي', at: [2, 255, 255] },
   { label: 'خواتيم البقرة', at: [2, 285, 286] },
 ];
