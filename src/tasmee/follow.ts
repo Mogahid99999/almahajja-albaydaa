@@ -1,137 +1,246 @@
 /**
  * Following a recitation word by word (تسميع), engine-agnostic.
  *
- * The engine hears a sequence of sound units (ids); the reference says which units
- * each word of the passage should give. We align the two with a semi-global
- * alignment: what was heard must be explained entirely, but only a PREFIX of the
- * passage (the student is somewhere in it), and anything said before the passage
- * starts (استعاذة, a false start) is free.
+ * The engine hears a sequence of sound units (ids). The reference says which units
+ * each word of the passage gives, in EVERY legal form: read on (وصل), stopped on
+ * (وقف: «ٱلرَّحِيمْ»), started on (ابتداء: «أَلْحَمْدُ»)… A word may be matched by
+ * any of its forms, so a correct stop or start is never a mistake.
  *
- *   score: match +1, substitution −1, a unit heard but not expected −1, a unit
- *   expected but not heard −1. The position is the passage prefix with the best score.
+ * Alignment (best total score; what was heard must all be explained, the passage only
+ * up to where the student is):
+ *   inside a word   match +1 · substitution −1 · unit heard but not expected −1 ·
+ *                   unit expected but not heard −1
+ *   skipping words  −SKIP_OPEN for the first, −SKIP_WORD for each further one, so
+ *                   leaving out an ayah and going on costs little: the student is
+ *                   followed to where he is, and what he left is marked `skipped`.
+ *   before the passage (استعاذة, a false start) is free.
  *
- * Words entirely behind the position get a mark:
- *   ok       every unit heard as expected
- *   slip     one small difference (a vowel or a letter): «راجع هذه الكلمة»
- *   wrong    several differences: another word was said
- *   skipped  none of its units was heard
- * The word at the position is `current`; the ones after it stay `pending` (hidden).
- *
- * Banded: only the passage up to `band` units past the last position is aligned, so
- * a chunk costs O(heard × band) however long the passage.
+ * Marks for words behind the position: ok · slip (one small difference: «راجع») ·
+ * wrong (several) · skipped. The word at the position is `current`; later ones `pending`.
  */
 
 export type WordMark = 'pending' | 'current' | 'ok' | 'slip' | 'wrong' | 'skipped';
 
-export type FollowWord = { units: number[] };
+/** forms[0] is the canonical reading; the others are the word's other legal forms. */
+export type FollowWord = { forms: number[][] };
 
 export type FollowResult = {
-  /** Units of the passage consumed. */
-  pos: number;
   /** Index of the word being recited (words.length when the passage is done). */
   current: number;
   marks: WordMark[];
-  /** Per word: [expected units, differences]. */
+  /** Per word: [units of the form matched, differences]. */
   diffs: [number, number][];
+  /** Per word: the form matched (−1 when not reached or skipped). */
+  form: number[];
 };
 
 const MATCH = 1;
 const MISS = -1;
+const SKIP_OPEN = -4;
+const SKIP_WORD = -0.5;
+const NEG = -1e9;
+
+// Ops stored per (row, node)
+const OP_NONE = 0;
+const OP_DIAG = 1; // heard[j-1] against unit u-1
+const OP_UP = 2; // heard[j-1] not expected
+const OP_LEFT = 3; // unit u-1 not heard
+const OP_ENTER = 4; // word start, from the boundary before it
+const OP_FROM_END = 5; // boundary, from the end of a form of the word before
+const OP_FROM_SKIP = 6; // boundary, from skipping the word before
+const OP_START = 7; // the free start
+const OP_SKIP_OPEN = 8; // skip node, from the boundary before the skipped word
+const OP_SKIP_EXT = 9; // skip node, from the skip node before
 
 export function follow(
   words: readonly FollowWord[],
   heard: readonly number[],
-  opts: { lastPos?: number; band?: number } = {},
+  opts: { maxWord?: number } = {},
 ): FollowResult {
-  const ref: number[] = [];
-  const wordOf: number[] = [];
-  words.forEach((w, wi) => {
-    for (const u of w.units) {
-      ref.push(u);
-      wordOf.push(wi);
+  const N = Math.min(words.length, opts.maxWord ?? words.length);
+  // Node layout: boundary b (0..N), skip s (1..N: "word s-1 skipped"), then form cells.
+  const bound = (w: number) => w;
+  const skip = (w: number) => N + w; // valid for w ≥ 1
+  let next = 2 * N + 1;
+  const cellBase: number[][] = [];
+  const formLen: number[][] = [];
+  for (let w = 0; w < N; w++) {
+    cellBase.push([]);
+    formLen.push([]);
+    for (const f of words[w].forms) {
+      cellBase[w].push(next);
+      formLen[w].push(f.length);
+      next += f.length + 1;
     }
-  });
-  const n = Math.min(ref.length, (opts.lastPos ?? 0) + (opts.band ?? 400));
+  }
+  const K = next;
+  // Per cell node: its word, form and unit (−1 for boundary and skip nodes).
+  const nodeW = new Int32Array(K).fill(-1);
+  const nodeV = new Int32Array(K).fill(-1);
+  const nodeU = new Int32Array(K).fill(-1);
+  for (let w = 0; w < N; w++)
+    for (let v = 0; v < cellBase[w].length; v++)
+      for (let u = 0; u <= formLen[w][v]; u++) {
+        nodeW[cellBase[w][v] + u] = w;
+        nodeV[cellBase[w][v] + u] = v;
+        nodeU[cellBase[w][v] + u] = u;
+      }
   const m = heard.length;
+  const score = new Float64Array((m + 1) * K).fill(NEG);
+  const op = new Uint8Array((m + 1) * K);
+  const src = new Int32Array((m + 1) * K).fill(-1);
 
-  // S[i][j]: best score explaining heard[0..j) with ref[0..i). Rows of n+1, one per j.
-  const W = n + 1;
-  const S = new Float64Array((m + 1) * W);
-  const B = new Uint8Array((m + 1) * W); // 0 start, 1 diag, 2 up (heard extra), 3 left (ref missing)
-  for (let i = 1; i <= n; i++) {
-    S[i] = S[i - 1] + MISS;
-    B[i] = 3;
-  }
-  for (let j = 1; j <= m; j++) {
-    const row = j * W;
-    const prev = (j - 1) * W;
-    S[row] = 0; // anything before the passage is free
-    B[row] = 0;
-    const h = heard[j - 1];
-    for (let i = 1; i <= n; i++) {
-      const diag = S[prev + i - 1] + (ref[i - 1] === h ? MATCH : MISS);
-      const up = S[prev + i] + MISS;
-      const left = S[row + i - 1] + MISS;
-      let best = diag;
-      let b = 1;
-      if (up > best) {
-        best = up;
-        b = 2;
+  for (let j = 0; j <= m; j++) {
+    const row = j * K;
+    const prev = (j - 1) * K;
+    const h = j > 0 ? heard[j - 1] : -1;
+    // The free start: before the passage, anything heard costs nothing.
+    score[row + bound(0)] = 0;
+    op[row + bound(0)] = OP_START;
+    for (let w = 0; w < N; w++) {
+      const b = score[row + bound(w)];
+      let bestEnd = NEG;
+      let bestEndNode = -1;
+      words[w].forms.forEach((form, v) => {
+        const base = cellBase[w][v];
+        const L = formLen[w][v];
+        for (let u = 0; u <= L; u++) {
+          const c = base + u;
+          let s = NEG;
+          let o = OP_NONE;
+          let from = -1;
+          if (u === 0) {
+            s = b;
+            o = OP_ENTER;
+            from = bound(w);
+          } else {
+            const left = score[row + c - 1] + MISS;
+            if (left > s) {
+              s = left;
+              o = OP_LEFT;
+              from = c - 1;
+            }
+          }
+          if (j > 0) {
+            if (u > 0) {
+              const d = score[prev + c - 1] + (form[u - 1] === h ? MATCH : MISS);
+              if (d > s) {
+                s = d;
+                o = OP_DIAG;
+                from = c - 1;
+              }
+            }
+            const up = score[prev + c] + MISS;
+            if (up > s) {
+              s = up;
+              o = OP_UP;
+              from = c;
+            }
+          }
+          score[row + c] = s;
+          op[row + c] = o;
+          src[row + c] = from;
+        }
+        const e = score[row + base + L];
+        if (e > bestEnd) {
+          bestEnd = e;
+          bestEndNode = base + L;
+        }
+      });
+      // Skipping word w.
+      const sOpen = b + SKIP_OPEN;
+      const sExt = w > 0 ? score[row + skip(w)] + SKIP_WORD : NEG;
+      const sk = skip(w + 1);
+      if (sExt > sOpen) {
+        score[row + sk] = sExt;
+        op[row + sk] = OP_SKIP_EXT;
+        src[row + sk] = skip(w);
+      } else {
+        score[row + sk] = sOpen;
+        op[row + sk] = OP_SKIP_OPEN;
+        src[row + sk] = bound(w);
       }
-      if (left > best) {
-        best = left;
-        b = 3;
+      // The boundary after word w.
+      const nb = bound(w + 1);
+      if (bestEnd >= score[row + sk]) {
+        score[row + nb] = bestEnd;
+        op[row + nb] = OP_FROM_END;
+        src[row + nb] = bestEndNode;
+      } else {
+        score[row + nb] = score[row + sk];
+        op[row + nb] = OP_FROM_SKIP;
+        src[row + nb] = sk;
       }
-      S[row + i] = best;
-      B[row + i] = b;
     }
   }
 
-  // Best passage prefix for everything heard (ties → the further position).
-  let pos = 0;
-  let bestScore = S[m * W];
-  for (let i = 1; i <= n; i++) {
-    if (S[m * W + i] >= bestScore) {
-      bestScore = S[m * W + i];
-      pos = i;
+  // Where the student is: the best node after everything heard (ties → further on).
+  const last = m * K;
+  let best = bound(0);
+  let bestS = score[last + best];
+  let bestRank = 0;
+  const rankOf = (node: number): number => {
+    if (node <= N) return node * 1000;
+    if (node <= 2 * N) return -1; // a skip node is never where the student stands
+    return nodeW[node] * 1000 + 1 + nodeU[node];
+  };
+  for (let node = 0; node < K; node++) {
+    const s = score[last + node];
+    if (s < bestS) continue;
+    const r = rankOf(node);
+    if (r < 0) continue;
+    if (s > bestS || r > bestRank) {
+      best = node;
+      bestS = s;
+      bestRank = r;
     }
   }
 
-  // Walk back: count differences per word.
-  const diffs: [number, number][] = words.map((w) => [w.units.length, 0]);
-  const heardIn = new Array<number>(words.length).fill(0);
-  let i = pos;
+  // Locate a node: boundary/skip/cell → word, form, unit.
+  const where = (node: number): { w: number; v: number; u: number } | null =>
+    nodeW[node] < 0 ? null : { w: nodeW[node], v: nodeV[node], u: nodeU[node] };
+
+  let current: number;
+  if (best <= N) current = best;
+  else {
+    const p = where(best)!;
+    current = p.u === formLen[p.w][p.v] ? p.w + 1 : p.w;
+  }
+
+  // Walk back.
+  const diffs: [number, number][] = words.map((w) => [w.forms[0]?.length ?? 0, 0]);
+  const form = words.map(() => -1);
+  const heardIn = words.map(() => 0);
+  const skipped = words.map(() => false);
+  let node = best;
   let j = m;
-  while (j > 0 || i > 0) {
-    const b = j === 0 ? 3 : i === 0 ? 0 : B[j * W + i];
-    if (b === 0) break; // the free start
-    if (b === 1) {
-      const w = wordOf[i - 1];
-      if (ref[i - 1] !== heard[j - 1]) diffs[w][1]++;
-      heardIn[w]++;
-      i--;
-      j--;
-    } else if (b === 2) {
-      // Heard but not expected: belongs to the word it sits in (or the one before the next).
-      const w = i > 0 ? wordOf[i - 1] : 0;
-      diffs[w][1]++;
-      j--;
-    } else {
-      diffs[wordOf[i - 1]][1]++;
-      i--;
+  for (let guard = 0; guard < (m + 2) * K; guard++) {
+    const o = op[j * K + node];
+    const from = src[j * K + node];
+    if (o === OP_START || o === OP_NONE) break;
+    if (o === OP_DIAG || o === OP_UP || o === OP_LEFT) {
+      const p = where(node)!;
+      form[p.w] = p.v;
+      diffs[p.w][0] = formLen[p.w][p.v];
+      if (o === OP_DIAG) {
+        heardIn[p.w]++;
+        if (words[p.w].forms[p.v][p.u - 1] !== heard[j - 1]) diffs[p.w][1]++;
+      } else diffs[p.w][1]++;
+      if (o !== OP_LEFT) j--;
+    } else if (o === OP_SKIP_OPEN || o === OP_SKIP_EXT) {
+      skipped[node - N - 1] = true;
     }
+    node = from;
   }
 
-  // The word at the position is the one being recited (or the next to recite).
-  const current = pos >= ref.length ? words.length : wordOf[pos];
-  const marks: WordMark[] = words.map((_, wi) => {
-    if (wi > current) return 'pending';
-    if (wi === current) return 'current';
-    const [len, d] = diffs[wi];
-    if (heardIn[wi] === 0 && len > 0) return 'skipped';
+  const marks: WordMark[] = words.map((_, w) => {
+    if (w > current) return 'pending';
+    if (w === current) return 'current';
+    if (skipped[w] || heardIn[w] === 0) return 'skipped';
+    const [len, d] = diffs[w];
     if (d === 0) return 'ok';
     if (d === 1 || (len >= 6 && d / len <= 0.2)) return 'slip';
     return 'wrong';
   });
-  return { pos, current, marks, diffs };
+  return { current, marks, diffs, form };
 }

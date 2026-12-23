@@ -17,7 +17,7 @@ import { follow, type WordMark } from '@/tasmee/follow';
 
 import { quranLabTasmee as ql, type QlChunk, type QlModelInfo, type QlRefWord, type QlToken } from '../../../modules/quranlab-tasmee';
 
-type LabWord = { text: string; ayah: number; ref: QlRefWord; units: number[] };
+type LabWord = { text: string; ayah: number; ref: QlRefWord; forms: number[][] };
 
 const MARK_COLOR: Record<WordMark, string> = {
   pending: 'transparent',
@@ -78,9 +78,10 @@ export default function TasmeeLab() {
     const heard = all.filter((t) => !skip.has(t.id)).map((t) => t.id);
     const ws = wordsRef.current;
     if (ws.length) {
-      const r = follow(ws, heard, { lastPos: lastPos.current, band: 400 });
-      lastPos.current = r.pos;
-      setMarks(r.marks);
+      // Align only up to 80 words past where the student was: a chunk stays cheap on long passages.
+      const r = follow(ws, heard, { maxWord: lastPos.current + 80 });
+      lastPos.current = r.current;
+      setMarks(ws.map((_, k) => r.marks[k] ?? 'pending'));
     }
     setHeardText(all.map((t) => t.name).join(''));
     const l = c.wallMs - c.endMs;
@@ -116,7 +117,18 @@ export default function TasmeeLab() {
         if (line.length !== ref.length) notes.push(`آية ${a}: النص ${line.length} كلمة، المرجع ${ref.length}`);
         ref.forEach((w, k) => {
           const skip = new Set([infoRef.current?.blank ?? -1, infoRef.current?.wordBar ?? -1]);
-          out.push({ text: line[k] ?? `[${k + 1}]`, ayah: a, ref: w, units: w.units.filter((u) => !skip.has(u)) });
+          const clean = (u: number[]) => u.filter((x) => !skip.has(x));
+          const forms: number[][] = [clean(w.units)];
+          const seen = new Set([forms[0].join(',')]);
+          for (const f of w.forms) {
+            const units = clean(f.units);
+            const key = units.join(',');
+            if (!seen.has(key)) {
+              seen.add(key);
+              forms.push(units);
+            }
+          }
+          out.push({ text: line[k] ?? `[${k + 1}]`, ayah: a, ref: w, forms });
         });
       }
       setWords(out);
@@ -154,6 +166,25 @@ export default function TasmeeLab() {
     try {
       const heads = await ql.finish();
       setRunning(false);
+      // Lab log (adb logcat -s ReactNativeJS): what was heard and how each word was judged.
+      const inf = infoRef.current;
+      const skipIds = new Set([inf?.blank ?? -1, inf?.wordBar ?? -1]);
+      const heard = tokens.current.filter((t) => !skipIds.has(t.id)).map((t) => t.id);
+      const r = follow(wordsRef.current, heard);
+      const nm = (ids: number[]) => ids.map((i) => inf?.tokens[i] ?? i).join(' ');
+      console.log(
+        'TASMEE_LAB ' +
+          JSON.stringify({
+            heard: nm(heard),
+            words: wordsRef.current.map((w, k) => ({
+              t: w.text,
+              mark: r.marks[k],
+              diff: r.diffs[k],
+              form: r.form[k] >= 0 ? nm(w.forms[r.form[k]]) : null,
+              canon: nm(w.forms[0]),
+            })),
+          }),
+      );
       if (heads) {
         setAfter(
           Object.entries(heads)

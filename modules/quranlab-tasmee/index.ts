@@ -76,6 +76,8 @@ export type QlRefWord = {
   tafkheem: number[];
   madd: QlRefMadd[];
   stoppableAfter: boolean;
+  /** Every legal form of the word: وصل / وقف / ابتداء (rawm, ishmam), cross-ayah wasl. */
+  forms: { start: 'IBTIDA' | 'WASL'; end: 'WAQF' | 'WASL'; mode: string; crossAyah: boolean; wajh: string | null; units: number[] }[];
 };
 
 type Sub = { remove(): void };

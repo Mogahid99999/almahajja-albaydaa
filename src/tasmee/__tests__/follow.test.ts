@@ -1,18 +1,19 @@
-import { follow } from '../follow';
+import { follow, type FollowWord } from '../follow';
+
+const one = (...units: number[][]): FollowWord[] => units.map((u) => ({ forms: [u] }));
 
 // Three words: [1,2,3] [4,5] [6,7,8,9]
-const words = [{ units: [1, 2, 3] }, { units: [4, 5] }, { units: [6, 7, 8, 9] }];
+const words = one([1, 2, 3], [4, 5], [6, 7, 8, 9]);
 
 describe('follow', () => {
   it('nothing heard: the first word is current, the rest hidden', () => {
     const r = follow(words, []);
-    expect(r.pos).toBe(0);
+    expect(r.current).toBe(0);
     expect(r.marks).toEqual(['current', 'pending', 'pending']);
   });
 
   it('follows a correct recitation into the middle of the passage', () => {
     const r = follow(words, [1, 2, 3, 4, 5, 6]);
-    expect(r.pos).toBe(6);
     expect(r.current).toBe(2);
     expect(r.marks).toEqual(['ok', 'ok', 'current']);
   });
@@ -24,27 +25,41 @@ describe('follow', () => {
   });
 
   it('one changed unit is a slip, not a wrong word', () => {
-    const r = follow(words, [1, 2, 30, 4, 5, 6, 7, 8, 9]);
-    expect(r.marks).toEqual(['slip', 'ok', 'ok']);
+    expect(follow(words, [1, 2, 30, 4, 5, 6, 7, 8, 9]).marks).toEqual(['slip', 'ok', 'ok']);
   });
 
   it('a word said differently is wrong', () => {
-    const r = follow(words, [1, 2, 3, 40, 50, 6, 7, 8, 9]);
-    expect(r.marks).toEqual(['ok', 'wrong', 'ok']);
+    expect(follow(words, [1, 2, 3, 40, 50, 6, 7, 8, 9]).marks).toEqual(['ok', 'wrong', 'ok']);
   });
 
   it('a word left out is skipped', () => {
-    const r = follow(words, [1, 2, 3, 6, 7, 8, 9]);
-    expect(r.marks).toEqual(['ok', 'skipped', 'ok']);
+    expect(follow(words, [1, 2, 3, 6, 7, 8, 9]).marks).toEqual(['ok', 'skipped', 'ok']);
   });
 
   it('what is said before the passage (استعاذة) costs nothing', () => {
-    const r = follow(words, [20, 21, 22, 23, 24, 1, 2, 3, 4, 5]);
-    expect(r.marks).toEqual(['ok', 'ok', 'current']);
+    expect(follow(words, [20, 21, 22, 23, 24, 1, 2, 3, 4, 5]).marks).toEqual(['ok', 'ok', 'current']);
   });
 
-  it('the band limits how far ahead the passage is aligned', () => {
-    const r = follow(words, [1, 2, 3, 4, 5, 6, 7, 8, 9], { lastPos: 0, band: 3 });
-    expect(r.pos).toBeLessThanOrEqual(3);
+  it('a stop or a start form is as good as the canonical reading', () => {
+    // Word 0 read on = [1,2,3]; stopped on = [1,2] (final vowel dropped).
+    // Word 1 read on = [4,5]; started on = [9,4,5] (hamzat al-wasl pronounced).
+    const ws: FollowWord[] = [{ forms: [[1, 2, 3], [1, 2]] }, { forms: [[4, 5], [9, 4, 5]] }, { forms: [[6, 7]] }];
+    const r = follow(ws, [1, 2, 9, 4, 5, 6, 7]);
+    expect(r.marks).toEqual(['ok', 'ok', 'ok']);
+    expect(r.form).toEqual([1, 1, 0]);
+  });
+
+  it('skipping whole ayat: the student is followed to where he went on (the owner’s Fatiha case)', () => {
+    // Ten words of 4 units each; the student reads words 0–2, leaves out 3–7, reads 8–9.
+    const ten = one(...Array.from({ length: 10 }, (_, w) => [w * 10 + 1, w * 10 + 2, w * 10 + 3, w * 10 + 4]));
+    const said = [0, 1, 2, 8, 9].flatMap((w) => ten[w].forms[0]);
+    const r = follow(ten, said);
+    expect(r.current).toBe(10);
+    expect(r.marks).toEqual(['ok', 'ok', 'ok', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'ok', 'ok']);
+  });
+
+  it('maxWord limits how far ahead the passage is aligned', () => {
+    const r = follow(words, [1, 2, 3, 4, 5, 6, 7, 8, 9], { maxWord: 1 });
+    expect(r.current).toBeLessThanOrEqual(1);
   });
 });

@@ -113,6 +113,17 @@ class QuranLabTasmeeModule : Module() {
                 )
               },
               "stoppableAfter" to w.stoppableAfter,
+              // Every legal form (وصل / وقف / ابتداء, rawm, ishmam, cross-ayah wasl).
+              "forms" to w.forms.map { f ->
+                mapOf(
+                  "start" to f.start.name,
+                  "end" to f.end.name,
+                  "mode" to f.mode.name,
+                  "crossAyah" to f.crossAyah,
+                  "wajh" to f.wajh,
+                  "units" to f.units.toList(),
+                )
+              },
             )
           }
           promise.resolve(words)
