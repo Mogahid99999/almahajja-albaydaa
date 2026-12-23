@@ -1,0 +1,35 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.quranlabtasmee'
+version = '0.1.0'
+
+// The Quran Lab key is read at build time from the project's .env (never committed).
+// Lab builds (applicationId …hifzlab, debug-keystore signed) use QURANLAB_KEY_DEV;
+// store builds will use QURANLAB_KEY (production, bound to com.riwaqalilm.app).
+def quranLabKey = { ->
+  def wanted = (findProperty('quranLabKeyName') ?: 'QURANLAB_KEY_DEV').toString()
+  def env = new File(rootDir, '../.env')
+  if (!env.exists()) return ''
+  def line = env.readLines('UTF-8').find { it.trim().startsWith(wanted + '=') }
+  return line == null ? '' : line.substring(line.indexOf('=') + 1).trim().replaceAll(/^["']|["']$/, '')
+}()
+
+android {
+  namespace "expo.modules.quranlabtasmee"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+    buildConfigField "String", "QURANLAB_KEY", "\"${quranLabKey}\""
+  }
+  buildFeatures {
+    buildConfig true
+  }
+}
+
+dependencies {
+  implementation 'ai.quranlab:tajweedformer:4.1.2'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+}
