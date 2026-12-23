@@ -31,6 +31,11 @@ const MARK_COLOR: Record<WordMark, string> = {
   skipped: '#b23a2e',
 };
 
+// The engine names vowels a/i/u/aa/ii/uu: show them as Arabic marks, so the heard line
+// reads as Arabic (the Latin names mixed into an RTL line looked like «aaaa», owner 2026-12-23).
+const VOWEL_AR: Record<string, string> = { a: '\u064E', i: '\u0650', u: '\u064F', aa: '\u064Eا', ii: '\u0650ي', uu: '\u064Fو' };
+const heardArabic = (names: string[]) => names.map((n) => VOWEL_AR[n] ?? n).join('');
+
 // The key shown to the student above the text.
 const LEGEND: { color: string; label: string }[] = [
   { color: MARK_COLOR.ok, label: 'قرأتها صحيحة' },
@@ -96,7 +101,7 @@ export default function TasmeeLab() {
       setMarks(ws.map((_, k) => r.marks[k] ?? 'pending'));
       setEdits(r.edits);
     }
-    setHeardText(all.map((t) => t.name).join(''));
+    setHeardText(heardArabic(all.filter((t) => !skip.has(t.id)).map((t) => t.name)));
     const l = c.wallMs - c.endMs;
     latSum.current += l;
     setLat((p) => ({ last: l, n: p.n + 1, avg: latSum.current / (p.n + 1), max: Math.max(p.max, l), backend: c.backend }));
@@ -109,6 +114,8 @@ export default function TasmeeLab() {
     try {
       const i = await ql.prepare();
       setInfo(i);
+      infoRef.current = i;
+      await loadPassage();
       setStatus(`جاهز خلال ${((Date.now() - t0) / 1000).toFixed(1)} ث — النموذج ${i.version} (${i.backend})`);
     } catch (e) {
       setStatus(`خطأ: ${(e as Error).message}`);
@@ -144,6 +151,7 @@ export default function TasmeeLab() {
           out.push({ text: line[k] ?? `[${k + 1}]`, ayah: a, ref: w, forms });
         });
       }
+      wordsRef.current = out; // start() may use them before the next render
       setWords(out);
       setMarks(out.map((_, k) => (k === 0 ? 'current' : 'pending')));
       setStatus(notes.length ? `حُمّلت ${out.length} كلمة. تنبيه: ${notes.join('، ')}` : `حُمّلت ${out.length} كلمة`);
@@ -158,6 +166,7 @@ export default function TasmeeLab() {
       const p = await requestRecordingPermissionsAsync();
       if (!p.granted) return setStatus('لا إذن للمايك');
     }
+    if (!wordsRef.current.length) await loadPassage();
     tokens.current = [];
     lastPos.current = 0;
     latSum.current = 0;
