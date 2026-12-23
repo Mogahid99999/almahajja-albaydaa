@@ -32,12 +32,17 @@ export type FollowResult = {
   diffs: [number, number][];
   /** Per word: the form matched (−1 when not reached or skipped). */
   form: number[];
+  /** Units heard between words that belong to no word (repetitions, noise, added speech). */
+  extra: number;
 };
 
 const MATCH = 1;
 const MISS = -1;
-const SKIP_OPEN = -4;
-const SKIP_WORD = -0.5;
+/** Speech between two words (a repeated word, a breath, «وص…», a false start): cheaper than
+ *  inside a word, and never counted against either word; it is reported as `extra`. */
+const BETWEEN = -0.5;
+const SKIP_OPEN = -3;
+const SKIP_WORD = -0.25;
 const NEG = -1e9;
 
 // Ops stored per (row, node)
@@ -130,7 +135,7 @@ export function follow(
                 from = c - 1;
               }
             }
-            const up = score[prev + c] + MISS;
+            const up = score[prev + c] + (u === 0 || u === L ? BETWEEN : MISS);
             if (up > s) {
               s = up;
               o = OP_UP;
@@ -214,6 +219,8 @@ export function follow(
   const form = words.map(() => -1);
   const heardIn = words.map(() => 0);
   const skipped = words.map(() => false);
+  const missingFirst = words.map(() => false);
+  let extra = 0;
   let node = best;
   let j = m;
   for (let guard = 0; guard < (m + 2) * K; guard++) {
@@ -227,12 +234,25 @@ export function follow(
       if (o === OP_DIAG) {
         heardIn[p.w]++;
         if (words[p.w].forms[p.v][p.u - 1] !== heard[j - 1]) diffs[p.w][1]++;
-      } else diffs[p.w][1]++;
+      } else if (o === OP_UP && (p.u === 0 || p.u === formLen[p.w][p.v])) {
+        extra++;
+      } else {
+        diffs[p.w][1]++;
+        if (o === OP_LEFT && p.u === 1) missingFirst[p.w] = true;
+      }
       if (o !== OP_LEFT) j--;
     } else if (o === OP_SKIP_OPEN || o === OP_SKIP_EXT) {
       skipped[node - N - 1] = true;
     }
     node = from;
+  }
+
+  // Two equal sounds meeting at a word junction («ٱلرَّحِيمْ | مَٰلِكِ») are heard as one:
+  // a missing FIRST unit equal to the last unit of the word before is not a mistake.
+  for (let w = 1; w < words.length; w++) {
+    if (!missingFirst[w] || form[w] < 0 || form[w - 1] < 0) continue;
+    const before = words[w - 1].forms[form[w - 1]];
+    if (before[before.length - 1] === words[w].forms[form[w]][0]) diffs[w][1]--;
   }
 
   const marks: WordMark[] = words.map((_, w) => {
@@ -244,5 +264,5 @@ export function follow(
     if (d === 1 || (len >= 6 && d / len <= 0.2)) return 'slip';
     return 'wrong';
   });
-  return { current, marks, diffs, form };
+  return { current, marks, diffs, form, extra };
 }

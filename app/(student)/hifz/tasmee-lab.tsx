@@ -172,9 +172,7 @@ export default function TasmeeLab() {
       const heard = tokens.current.filter((t) => !skipIds.has(t.id)).map((t) => t.id);
       const r = follow(wordsRef.current, heard);
       const nm = (ids: number[]) => ids.map((i) => inf?.tokens[i] ?? i).join(' ');
-      console.log(
-        'TASMEE_LAB ' +
-          JSON.stringify({
+      const payload = JSON.stringify({
             heard: nm(heard),
             words: wordsRef.current.map((w, k) => ({
               t: w.text,
@@ -182,9 +180,15 @@ export default function TasmeeLab() {
               diff: r.diffs[k],
               form: r.form[k] >= 0 ? nm(w.forms[r.form[k]]) : null,
               canon: nm(w.forms[0]),
+              // every legal form, so a take can be replayed exactly on the computer
+              forms: w.forms.map(nm),
             })),
-          }),
-      );
+            extra: r.extra,
+          });
+      // logcat cuts a line at ~4 KB: send it in numbered pieces.
+      const take = Date.now();
+      const parts = Math.ceil(payload.length / 3000);
+      for (let k = 0; k < parts; k++) console.log(`TASMEE_LAB ${take} ${k + 1}/${parts} ${payload.slice(k * 3000, (k + 1) * 3000)}`);
       if (heads) {
         setAfter(
           Object.entries(heads)

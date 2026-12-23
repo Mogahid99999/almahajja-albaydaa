@@ -66,6 +66,29 @@ describe('follow', () => {
     expect(follow(ws, said).marks).toEqual(['ok', 'ok', 'ok', 'ok', 'skipped', 'skipped', 'skipped', 'skipped', 'ok', 'ok']);
   });
 
+  it('a repeated word or noise between words is extra, not a mistake in a word (owner take 1)', () => {
+    // «… لِلَّهِ لِلَّهِ رَبِّ»: the student says word 1 twice.
+    const r = follow(words, [1, 2, 3, 4, 5, 4, 5, 6, 7, 8, 9]);
+    expect(r.marks).toEqual(['ok', 'ok', 'ok']);
+    expect(r.extra).toBe(2);
+  });
+
+  it('two equal sounds at a junction heard as one are not a mistake («ٱلرَّحِيمْ مَٰلِكِ»)', () => {
+    const ws = one([5, 6, 7], [7, 8, 9], [1, 2, 3]);
+    expect(follow(ws, [5, 6, 7, 8, 9, 1, 2, 3]).marks).toEqual(['ok', 'ok', 'ok']);
+  });
+
+  it('jumps to the last ayah when only it is recited after a gap (owner take 3)', () => {
+    // Words of 5 units; reads 0–3, leaves out 4–12, reads 13–14 (ولا الضالين).
+    const w5 = (x: number) => [x, x + 100, x + 200, x + 300, x + 400];
+    const ws = one(...Array.from({ length: 15 }, (_, k) => w5(k + 1)));
+    const said = [0, 1, 2, 3, 13, 14].flatMap((k) => w5(k + 1));
+    const r = follow(ws, said);
+    expect(r.marks.slice(0, 4)).toEqual(['ok', 'ok', 'ok', 'ok']);
+    expect(r.marks.slice(4, 13).every((m) => m === 'skipped')).toBe(true);
+    expect(r.marks.slice(13)).toEqual(['ok', 'ok']);
+  });
+
   it('maxWord limits how far ahead the passage is aligned', () => {
     const r = follow(words, [1, 2, 3, 4, 5, 6, 7, 8, 9], { maxWord: 1 });
     expect(r.current).toBeLessThanOrEqual(1);
