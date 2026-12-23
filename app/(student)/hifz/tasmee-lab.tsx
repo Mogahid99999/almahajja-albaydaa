@@ -111,7 +111,12 @@ export default function TasmeeLab() {
       setMarks(ws.map((_, k) => r.marks[k] ?? 'pending'));
       setEdits(r.edits);
     }
-    setHeardText(heardArabic(all.filter((t) => !skip.has(t.id)).map((t) => t.name)));
+    // The model marks where a word ends (wordBar): show it as a space, drop the blanks.
+    setHeardText(
+      heardArabic(all.filter((t) => t.id !== inf?.blank).map((t) => (t.id === inf?.wordBar ? ' ' : t.name)))
+        .replace(/ +/g, ' ')
+        .trim(),
+    );
     const l = c.wallMs - c.endMs;
     latSum.current += l;
     setLat((p) => ({ last: l, n: p.n + 1, avg: latSum.current / (p.n + 1), max: Math.max(p.max, l), backend: c.backend }));
