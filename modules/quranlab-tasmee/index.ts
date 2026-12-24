@@ -4,8 +4,9 @@
  * Reached BY NAME (requireOptionalNativeModule), so an OTA running on a binary
  * without this module simply gets null and the app falls back to the plain تسميع.
  *
- * Owner decision 2026-12-23: only signed-in MALE students may use it, because the
- * SDK shows Quran Lab's own «share your recitations» sheet to whoever uses it.
+ * Everyone may use it (2026-12-24). Quran Lab allowed the app to turn their own «share your
+ * recitations» sheet off for women and guests: `sharingOff()`, called by src/tasmee/engine.ts
+ * before the model is opened. Men keep the sheet as the SDK shows it; telemetry is never touched.
  */
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
@@ -70,7 +71,6 @@ export type QlEvent =
   | { type: 'resumed' }
   | { type: 'backendChanged'; backend: string; fromChunk: number }
   | { type: 'ended'; reason: string; error: string | null }
-  | { type: 'batch'; done: number; total: number; name: string }
   | { type: 'other' };
 
 export type QlModelInfo = {
@@ -118,6 +118,11 @@ type Sub = { remove(): void };
 
 export type QuranLabTasmeeNative = {
   isSupported(): boolean;
+  /**
+   * Turns Quran Lab's sharing (and so its sheet) off on this install. false = the SDK does not
+   * offer sharing yet, so there is nothing to turn off. There is no way to turn it on from here.
+   */
+  sharingOff(): Promise<boolean>;
   prepare(): Promise<QlModelInfo>;
   diagnose(): Promise<string | null>;
   reference(surah: number, ayah: number): Promise<QlRefWord[]>;
@@ -128,10 +133,6 @@ export type QuranLabTasmeeNative = {
   /** Quran Lab's documented readout on the last finished take. */
   judge(segments: QlSegment[], preset: string): Promise<QlJudgement>;
   cancel(): void;
-  /** LAB ONLY: runs the mp3 files under <external files>/tasmee-in through the model. */
-  runFiles(outName: string, limit: number): Promise<string>;
-  /** LAB ONLY: keeps the last take (record JSON + heads) under <external files>/tasmee-takes. */
-  saveTake(name: string, record: string): Promise<string>;
   addListener(event: 'onProgress', fn: (e: { done: number; total: number }) => void): Sub;
   addListener(event: 'onChunk', fn: (e: QlChunk) => void): Sub;
   addListener(event: 'onEvent', fn: (e: QlEvent) => void): Sub;

@@ -5,10 +5,13 @@ import { Platform, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { APP_FOLDER, RECORDINGS_FOLDER } from '@/lib/publicFolder';
+import { hasResult, readResult } from '@/tasmee/keep';
+import { summarize, type Summary } from '@/tasmee/results';
 
 import { ar, minSec, passage, when } from '../model/words';
 import { say, useHifz } from '../store';
 import { Btn, C, Card, Ic, Link, Mut, P, Two } from '../ui/kit';
+import { ResultsSheet } from '../ui/listen/ResultsSheet';
 import { findInFolder, isLive, moveAllToFolder, removeRecording, saveTake, takesOf, tell, type Recording } from '.';
 import { chooseFolder, exists, folderReady, isPublic } from './files';
 import { RecPlayer } from './Player';
@@ -22,11 +25,17 @@ export function RecBox({ r, onGone }: { r: Recording; onGone?: () => void }) {
     onGone?.();
     say('حُذف التسجيل، وبقيت الجلسة في سجلك', 'تراجع', back);
   }));
+  // A take the app listened to keeps its notes beside it, on the phone only.
+  const [notes, setNotes] = useState<Summary | null>(null);
+  const [kept] = useState(() => hasResult(r.id));
+  const openNotes = () => tell(readResult(r.id).then((x) => (x ? setNotes(summarize(x.take)) : say('لم تُحفظ ملاحظات هذا التسجيل'))));
   return (
     <View style={{ gap: 8 }}>
       <RecPlayer key={r.uri} r={r} />
       {here ? null : <Btn soft t="ابحث عنه مرة أخرى" onPress={() => tell(findInFolder().then((n) => say(n ? 'وُجد، وأُعيد ربطه' : 'لم نجده في المجلد')))} />}
+      <ResultsSheet open={!!notes} s={notes} onClose={() => setNotes(null)} onDone={() => setNotes(null)} />
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+        {kept ? <Link t="ملاحظات التسميع" onPress={openNotes} /> : null}
         {here && !isPublic(r.uri) ? <Link t="احفظ نسخة" onPress={() => share(r)} /> : null}
         <Link bad t="احذف التسجيل" onPress={gone} />
       </View>

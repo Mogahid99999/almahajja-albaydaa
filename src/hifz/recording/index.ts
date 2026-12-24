@@ -3,6 +3,8 @@
  * database and a file; neither is ever synced. A take is written down the moment
  * it begins, so one cut off by the app closing is found again.
  */
+import { dropResult } from '@/tasmee/keep';
+
 import { newId } from '../engine/events';
 import { dayOf } from '../model/words';
 import { say, useHifz, withDb } from '../store';
@@ -133,6 +135,7 @@ export async function tidyRecordings(): Promise<void> {
     if (isLive(r.id)) continue;
     if (r.state === 'gone') {
       files.remove(r.uri);
+      dropResult(r.id);
       await drop(r.id);
     } else if (r.state === 'take') {
       const bytes = files.sizeOf(r.uri);
