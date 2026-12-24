@@ -93,4 +93,30 @@ describe('follow', () => {
     const r = follow(words, [1, 2, 3, 4, 5, 6, 7, 8, 9], { maxWord: 1 });
     expect(r.current).toBeLessThanOrEqual(1);
   });
+  it('a passage read twice: each word is judged on its last reading', () => {
+    // The owner's voice tests: the ayah was read once correctly, then again with the mistake.
+    const twice = follow(words, [1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(twice.marks).toEqual(['ok', 'ok', 'ok']);
+    expect(twice.current).toBe(3);
+    expect(twice.extra).toBe(9);
+    expect(twice.span[0][0]).toBe(9);
+
+    const mistakeSecond = follow(words, [1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2, 30, 4, 5, 6, 7, 8, 9]);
+    expect(mistakeSecond.marks).toEqual(['slip', 'ok', 'ok']);
+    const correctedSecond = follow(words, [1, 2, 30, 4, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(correctedSecond.marks).toEqual(['ok', 'ok', 'ok']);
+  });
+
+  it('going back a few words and reading on is not a mistake; nothing after is hidden', () => {
+    const r = follow(words, [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(r.marks).toEqual(['ok', 'ok', 'ok']);
+    expect(r.extra).toBe(5);
+  });
+
+  it('red needs foreign letters: wrong vowels alone are a slip, not a wrong word', () => {
+    // «خَسر» for «خُسر», «رحلةُ» for «رحلةَ»: the word is the right one, a vowel differs.
+    const ws = one([2, 33, 3, 4, 32], [5, 31, 6, 31]);
+    expect(follow(ws, [2, 31, 3, 4, 31, 5, 31, 6, 31]).marks).toEqual(['slip', 'ok']);
+    expect(follow(ws, [7, 33, 8, 9, 32, 5, 31, 6, 31]).marks).toEqual(['wrong', 'ok']);
+  });
 });

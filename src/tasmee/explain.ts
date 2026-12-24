@@ -8,6 +8,7 @@
  * be wrong, and Quran Lab's terms ask that its output not be presented as one.
  */
 import type { Edit, WordMark } from './follow';
+import type { TajweedNote } from './judge';
 
 const SHORT: Record<string, string> = { a: 'الفتحة', i: 'الكسرة', u: 'الضمة' };
 const LONG: Record<string, string> = { aa: 'مدّ الألف', ii: 'مدّ الياء', uu: 'مدّ الواو' };
@@ -19,6 +20,7 @@ const isVowel = (n: string) => isShort(n) || isLong(n);
 function sound(n: string): string {
   if (isShort(n)) return SHORT[n];
   if (isLong(n)) return LONG[n];
+  if (n === 'ں') return 'غنّة الإخفاء';
   if (/^[\u0600-\u06FF]$/.test(n)) return `«${n === 'ء' ? 'الهمزة' : n}»`;
   return 'صوتًا آخر';
 }
@@ -54,6 +56,37 @@ export function explainWord(mark: WordMark, edits: readonly Edit[], name: (id: n
   if (!phrases.length) return 'يُرجَّح أن في هذه الكلمة اختلافًا عن المحفوظ، راجعها.';
   return `يُرجَّح أنك ${phrases.join('، و')}.`;
 }
+
+const MADD_NAME: Record<string, string> = {
+  FIXED2: 'المد الطبيعي',
+  MUTTASIL: 'المد المتصل',
+  FREE: 'المد',
+  LAZIM: 'المد اللازم',
+};
+
+const counts = (xs: readonly number[]) => {
+  const u = [...new Set(xs)].sort((a, b) => a - b);
+  if (!u.length) return '';
+  if (u.length > 1 && u[u.length - 1] - u[0] === u.length - 1) return `من ${u[0]} إلى ${u[u.length - 1]} حركات`;
+  return u.length === 1 ? (u[0] === 2 ? 'حركتان' : `${u[0]} حركات`) : `${u.join(' أو ')} حركات`;
+};
+
+/** One tajweed note → one sentence. */
+export function explainTajweed(t: TajweedNote, name: (id: number) => string): string {
+  if (t.kind === 'madd') {
+    const what = MADD_NAME[t.cls] ?? 'المد';
+    const tag = t.cls === 'MUTTASIL' ? ' (فحص تجريبي)' : '';
+    const said = t.count === 2 ? 'نحو حركتين' : `نحو ${t.count} حركات`;
+    const verb = t.accepted.length && t.count < Math.min(...t.accepted) ? 'قصّرت' : 'أطلت';
+    return `يُرجَّح أنك ${verb} ${what}: قرأته ${said}، ومقداره هنا ${counts(t.accepted)}.${tag}`;
+  }
+  const tag = t.experimental ? ' (فحص تجريبي)' : '';
+  return `يُرجَّح أن القلقلة لم تظهر في حرف «${name(t.letter)}».${tag}`;
+}
+
+/** What the automatic check covers, shown with the results (owner 2026-12-23: «سنوضح للطالب كل شيئ»). */
+export const COVERAGE_NOTE =
+  'يتحقّق التطبيق من الحفظ ومخارج الحروف والحركات ومقدار المد، والقلقلة تجريبيًا؛ أما الغنّة والإخفاء والإدغام والتفخيم والترقيق فتؤخذ عن الشيخ.';
 
 /** Shown under every explanation. */
 export const AI_NOTE = 'تنبيه آلي وقد يخطئ؛ والمرجع المصحف والشيخ.';

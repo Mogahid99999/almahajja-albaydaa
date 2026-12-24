@@ -30,6 +30,39 @@ export type QlChunk = {
   heads: Record<string, QlHead>;
 };
 
+/** One ayah as recited: its path units, where it was said, and its madd sites. */
+export type QlSegment = {
+  units: number[];
+  startMs: number;
+  endMs: number;
+  madd: { pos: number; cls: string; accepted: number[] }[];
+};
+
+/** Per unit: the best single-edit alternative and whether a validated site class flags it. */
+export type QlSite = {
+  pos: number;
+  cls: string;
+  exp: number;
+  got: number;
+  kind: 'sub' | 'del' | 'ins';
+  fused: number;
+  site: boolean;
+  /** The alternative of a validated class that passes its threshold by the widest margin. */
+  flag?: { cls: string; got: number; kind: 'sub' | 'del' | 'ins'; fused: number; margin: number } | null;
+};
+
+export type QlJudgement = {
+  segments: {
+    sites: QlSite[];
+    tajweed: {
+      madd?: { pos: number; cls: string; ratio: number; count: number; flagged: boolean }[];
+      qalqalah?: { pos: number; p: number; flagged: boolean }[];
+      qalqalahStatus?: string;
+    };
+  }[];
+  wordTaus: Record<string, number>;
+};
+
 export type QlEvent =
   | { type: 'speechStarted'; atMs: number }
   | { type: 'speechEnded'; atMs: number; silenceMs: number }
@@ -37,6 +70,7 @@ export type QlEvent =
   | { type: 'resumed' }
   | { type: 'backendChanged'; backend: string; fromChunk: number }
   | { type: 'ended'; reason: string; error: string | null }
+  | { type: 'batch'; done: number; total: number; name: string }
   | { type: 'other' };
 
 export type QlModelInfo = {
@@ -89,8 +123,15 @@ export type QuranLabTasmeeNative = {
   reference(surah: number, ayah: number): Promise<QlRefWord[]>;
   calibration(): Promise<string | null>;
   start(source: 'mic' | 'sample', context: string | null): Promise<{ chunkMs: number }>;
-  finish(): Promise<Record<string, QlHead> | null>;
+  /** Ends the take; returns the heads' shapes (the values stay native, for judge()). */
+  finish(): Promise<Record<string, { frameMs: number; frames: number; classes: number }> | null>;
+  /** Quran Lab's documented readout on the last finished take. */
+  judge(segments: QlSegment[], preset: string): Promise<QlJudgement>;
   cancel(): void;
+  /** LAB ONLY: runs the mp3 files under <external files>/tasmee-in through the model. */
+  runFiles(outName: string, limit: number): Promise<string>;
+  /** LAB ONLY: keeps the last take (record JSON + heads) under <external files>/tasmee-takes. */
+  saveTake(name: string, record: string): Promise<string>;
   addListener(event: 'onProgress', fn: (e: { done: number; total: number }) => void): Sub;
   addListener(event: 'onChunk', fn: (e: QlChunk) => void): Sub;
   addListener(event: 'onEvent', fn: (e: QlEvent) => void): Sub;
