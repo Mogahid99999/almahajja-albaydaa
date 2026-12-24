@@ -10,6 +10,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-24-tasmee-ai-session-design.md` (read it first; this plan argues from it). Approved prototype: `App/_work/tasmee-ux/index.html` (open with `?demo=listen|result|review`).
 
+> **Executed 2026-12-24.** Where the build differs from this plan, the spec's §7 «As built» is right: the sharing
+> switch is `sharingOff()` only (never on), following uses a moving window (`Follower`), the screen tests live in
+> `tests/screens/hifz-smart-tasmee.test.tsx`, and «مواضع عشوائية» (Task 9, first half) was not built.
+
 ## Global Constraints
 
 - All student-facing copy is Arabic; tests assert on the Arabic text (project rule), never on testIDs.

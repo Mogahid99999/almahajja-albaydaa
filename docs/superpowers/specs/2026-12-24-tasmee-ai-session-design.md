@@ -103,7 +103,8 @@ End of take: **colours help, the student decides** (vs model suggests a rating).
 - New-memorization session: «سمّع» → listening → results → back to the session with today's hint
   «إن أتقنته فاضغط «حفظته»، أو أعد التسميع.»
 - Feature off (remote flag off, unsupported device, model not downloaded): today's behaviour exactly.
-- «مواضع عشوائية»: one listening take and one result per spot (follow aligns one continuous passage). *My call.*
+- «مواضع عشوائية»: NOT built. It is its own screen (`src/hifz/ui/screens/Random.tsx`, a self-rated quiz), not the
+  session screen, so listening does not reach it; it stays as it is today until the owner asks for it.
 
 ### 5.6 Calls settled after the builder check (2026-12-24, mine unless noted)
 - Listening hides the whole text (as test mode does today); the hide-level tool does not apply while listening.
@@ -129,19 +130,39 @@ End of take: **colours help, the student decides** (vs model suggests a rating).
   reliably, close-letter swaps (ص/س، ح/هـ) usually missed (model limit).
 - Lab screen `app/(student)/hifz/tasmee-lab.tsx` and the temporary tests `zz-*.test.ts` are not product code.
 
-## 7. Left to the builder
+## 7. As built (2026-12-24)
 
-- Mapping between the session's word glyphs (MushafPage mask keys) and follow's words per ayah.
-- How the live follow window behaves on long passages (only measured on short ones; `maxWord` uses the furthest
-  word reached).
-- Where the take audio is stored and how «اسمعها بصوتك» seeks into it.
-- Vibration not disturbing the microphone (verify on device).
-- Model download / readiness UX and the feature check (remote flag + Android + model present), and reading the
-  student's gender (profile) / guest state to turn the sharing sheet off for women and guests before the first
-  QuranLab client is created.
-- Removing the lab screen and temporary tests before release.
+- Words: `src/tasmee/engine.ts` `loadPassage(a, b)` maps each ayah's page words to the model's reference words
+  (`ayahWords`): standalone marks («۞») ride with the word before them, the letters of the muqatta'at are several
+  reference words on one page word.
+- Long passages: `src/tasmee/live.ts` `Follower` follows inside a moving window (80 words behind, 40 ahead) and
+  settles what is behind it; tests prove it equals the plain follow on a 300-word passage.
+- A slip is believed (and the phone vibrates once, 70 ms) only after two results in a row say so.
+- Sharing sheet: native `sharingOff()` = `TajweedSharing.setOn(false)` (consent «final», the SDK never asks again).
+  Called for women and guests before the model is opened, and again after it when the SDK said «not offered yet».
+  Never `setOn(true)`. For men nothing is called.
+- Feature check: `src/hooks/useTasmeeAi.ts` — Android, the module supports the device, and `app_config.tasmee_ai`
+  is not `'false'` (missing row or an error = on).
+- The take's sound: recorded by the session's own recorder beside the engine, quietly; if it cannot record, the take
+  goes on and «اسمعها بصوتك» / «تسجيلك» are not shown. The notes are kept on the phone beside the recording
+  (`src/tasmee/keep.ts`, Documents/tasmee-results) only when a recording was kept, and go when it goes.
+- The microphone permission is asked only when not yet granted; the system's question is not taken as leaving the app.
+- Lab screen, temporary tests and lab-only native functions are removed.
 
-## 8. Open, owner-side
+Checked on the phone (R5CX10P3BPL, release build, al-Fatiha, no voice): listening starts by itself with «يسمعك الآن»
+and the timer; the recorder and the engine run together (20 s recording saved); 19 s of silence gave no slip;
+«اكشف كلمة» → results sheet → review strip → «لماذا؟» → Done with the notes line and the recording card.
+
+Not checked yet (needs a voice, the owner's): words appearing while reciting, the vibration on a real slip and whether
+it disturbs the microphone, the page turning by itself over several pages, where «اسمعها بصوتك» lands, the readout
+time on three pages, and that a woman's or guest's account never sees Quran Lab's sheet (and a man's does).
+Not built: the view advancing by itself in «نص أكبر» / «آية آية» is the page's own scroll to the awaited ayah only.
+
+## 8. Before release (each needs the owner's approval)
 
 - Keep the written QuranLab reply on file (owner holds it); this document follows the owner's summary of it.
-- iOS, store build prerequisites (production key SHA-256, privacy policy, data-safety form).
+- `app_config` row `tasmee_ai` (`'false'` turns the feature off remotely): staging, then production.
+- A store build (native code; not an OTA update), with the production key SHA-256 registered at Quran Lab.
+- Privacy policy: the recitation is heard on the phone, the recording and the notes stay on it; Quran Lab's usage
+  totals; the optional sharing question shown to men only. Data-safety form to match.
+- iOS: not built.
