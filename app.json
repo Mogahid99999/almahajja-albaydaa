@@ -135,6 +135,7 @@
       ],
       "./plugins/withReleaseSigning.js",
       "./plugins/withLiveKitProguard.js",
+      "./plugins/withAndroidStart.js",
       "./plugins/withOptionalFeatures.js",
       "./plugins/withHifzBackupRules.js",
       "./plugins/withQuranLabTasmee.js",
