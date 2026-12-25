@@ -104,6 +104,14 @@ export async function shareFail(a: number, b: number, why: string): Promise<void
   put(row(3, { a, b, ayat: 0, words: 0, stops: 0 }, { said: why.slice(0, 300) }));
   await flushShare();
 }
+/**
+ * The app failed (crash.ts). Written at once, since the app may be about to end; it is sent with the
+ * others, at the next opening if need be.
+ */
+export function shareCrash(a: number, b: number, x: Record<string, unknown>): void {
+  if (!useShare.getState().loaded || !may()) return;
+  put({ ...row(3, { a, b, ayat: 0, words: 0, stops: 0 }, x), why: 'crash' });
+}
 export type Complaint = { why: ComplaintWhy; /** The word, when it is about one. */ at?: { g: number; w: number; word: string; heard?: string }; text?: string };
 /** Can a complaint be taken now: there is a take to speak of, and the administration takes reports. */
 export const canComplain = (): boolean => remoteNow().collect && last !== null;
@@ -137,7 +145,7 @@ function put(r: ShareRow): void {
   try {
     let t = JSON.stringify(r);
     // Longer than the server takes: the sounds are left out, the rest is still of use.
-    if (t.length > MOST) t = JSON.stringify({ ...r, x: { ...r.x, t: undefined, of: undefined, cut: true } });
+    if (t.length > MOST) t = JSON.stringify({ ...r, x: { ...r.x, t: undefined, m: undefined, of: undefined, cut: true } });
     if (t.length > MOST) return;
     const d = dir();
     if (!d.exists) d.create({ intermediates: true, idempotent: true });

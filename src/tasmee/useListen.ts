@@ -12,6 +12,7 @@ import { AppState, Vibration } from 'react-native';
 import type { WordRef } from '@/hifz/wordMask';
 
 import { quranLabTasmee as ql, type QlChunk, type QlToken } from '../../modules/quranlab-tasmee';
+import { during } from './crash';
 import { beginReports, report, REPORT } from './report';
 import { engineReady, loadPassage, SITE_PRESET, whoNow, type PassageWord } from './engine';
 import type { Edit, FollowResult } from './follow';
@@ -145,6 +146,16 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
   /** The app's last moves to the front and away, for the report of a take given up. */
   const seen = useRef<[string, number][]>([]);
   useEffect(() => beginReports(), []);
+  /** If the app fails during a take, the take goes with the report: it is what shows the fault again. */
+  useEffect(() => {
+    const take = () => {
+      const c = x.current;
+      if (c.phase !== 'on' && c.phase !== 'judging') return null;
+      return { a, b, x: { v: 1, phase: c.phase, ms: c.last.endMs, hold: how.current.hold, next: c.live.next, stuck: c.live.stuck, furthest: c.live.furthest, floor: c.live.floor, opened: c.live.words.filter((w) => w === 'peeked').length, t: pack(c.tokens) } };
+    };
+    during.take = take;
+    return () => { if (during.take === take) during.take = null; };
+  }, [a, b]);
   const go = (p: ListenPhase) => {
     x.current.phase = p;
     setPhase(p);
@@ -348,14 +359,12 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
         if (plan.segments.length) {
           const j = await ql.judge(plan.segments, SITE_PRESET);
           v = mergeVerdict(c.words, r, plan, j, { experimental: false, heard: tok.map((t) => t.id), times: tok, more: set.current.r.lenient === 2 ? 1 : 0 });
-          // For the testers' report: what the engine measured, said to the student or not.
-          if (REPORT) {
-            const n2 = (x: number) => Math.round(x * 100) / 100;
-            measured = {
-              madd: j.segments.flatMap((sg, si) => (sg.tajweed.madd ?? []).map((m) => [plan.at[si][m.pos]?.[0] ?? -1, m.cls, m.count, n2(m.ratio), m.flagged ? 1 : 0])),
-              sites: j.segments.flatMap((sg, si) => sg.sites.flatMap((st) => (st.flag ? [[plan.at[si][st.pos]?.[0] ?? -1, plan.at[si][st.pos]?.[1] ?? -1, st.flag.cls, n2(st.flag.fused), n2(st.flag.margin), st.exp, st.flag.got]] : []))),
-            };
-          }
+          // For the reports: what the engine measured, said to the student or not.
+          const n2 = (x: number) => Math.round(x * 100) / 100;
+          measured = {
+            madd: j.segments.flatMap((sg, si) => (sg.tajweed.madd ?? []).map((m) => [plan.at[si][m.pos]?.[0] ?? -1, m.cls, m.count, n2(m.ratio), m.flagged ? 1 : 0])),
+            sites: j.segments.flatMap((sg, si) => sg.sites.flatMap((st) => (st.flag ? [[plan.at[si][st.pos]?.[0] ?? -1, plan.at[si][st.pos]?.[1] ?? -1, st.flag.cls, n2(st.flag.fused), n2(st.flag.margin), st.exp, st.flag.got]] : []))),
+          };
         }
       } catch (e) {
         // The readout failed: the memorization marks still stand.
@@ -410,6 +419,9 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
           hold: how.current.hold, voice: [says.current.open ? 1 : 0, says.current.fix ? 1 : 0, says.current.tries],
           stops: seenStops.map((s) => ({ g: c.words[s.k].g, w: c.words[s.k].w, word: c.words[s.k].text, ms: s.ms, tries: s.tries, how: s.how, heard: s.heard })),
           notes: v.marks.flatMap((m, k) => (m === 'wrong' || m === 'skipped' || m === 'slip' || v.tajweed[k]?.length ? [{ g: c.words[k].g, w: c.words[k].w, word: c.words[k].text, mark: m, edits: v.edits[k], madd: v.tajweed[k] }] : [])),
+          // The mark of each word he reached, and the engine's own measures behind them (word, class, value …).
+          marks: v.marks.slice(0, read).map((m) => m[0]).join(''),
+          m: measured,
           t: pack(tok),
         },
       }, mine.map((s) => ({ g: c.words[s.k].g, w: c.words[s.k].w, word: c.words[s.k].text, heard: s.heard })));

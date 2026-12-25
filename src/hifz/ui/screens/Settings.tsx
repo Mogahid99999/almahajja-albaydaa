@@ -103,7 +103,7 @@ function ShareSetting() {
   if (!wanted && answer !== 'yes') return null;
   return (
     <View style={st.group}>
-      <Tog on={answer === 'yes'} t="المساعدة في تحسين التسميع" d="يُرسل إلى إدارة التطبيق ما سمعه مكتوبًا ومواضع التوقف ونوع جوالك، دون صوتك أو اسمك." onToggle={() => void answerShare(answer !== 'yes')} />
+      <Tog on={answer === 'yes'} t="المساعدة في تحسين التسميع" d="يُرسل إلى إدارة التطبيق ما سمعه مكتوبًا وقياساته ومواضع التوقف وأعطال التطبيق ونوع جوالك، دون صوتك أو اسمك." onToggle={() => void answerShare(answer !== 'yes')} />
     </View>
   );
 }

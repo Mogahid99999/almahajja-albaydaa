@@ -31,7 +31,7 @@ const TAKE: readonly Kind[] = [
   ['crash', 'علّق التطبيق أو أُغلق', 'ماذا كنت تفعل؟ (اختياري)'],
   LAST,
 ];
-export const COMPLAINT_NOTE = 'يُرسل ما سمعه التطبيق في هذا التسميع مكتوبًا، ومواضع التوقف، ونوع جوالك وإصدار التطبيق. لا يُرسل صوتك ولا اسمك.';
+export const COMPLAINT_NOTE = 'يُرسل ما سمعه التطبيق في هذا التسميع مكتوبًا وقياساته، ومواضع التوقف، ونوع جوالك وإصدار التطبيق. لا يُرسل صوتك ولا اسمك.';
 
 export function ComplaintSheet({ about: now, onClose, onSend }: { about: About | null; onClose: () => void; onSend: (c: Complaint) => void }) {
   // While it slides away it still shows what it was about.

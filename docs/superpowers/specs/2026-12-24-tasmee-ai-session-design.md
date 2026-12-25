@@ -314,6 +314,7 @@ Measured with `scripts/tasmee/sim/` on six reciters and on the testers' own logg
   answer holds offline, and the feature is off until a first answer. A take under way is never cut by a change.
 - **Two separate things.** Usage (`tasmee_days`, everyone, numbers only) in «القرآن الكريم»; improvement reports
   (`tasmee_reports`, only who agreed, a random install number, no account, no name, no sound) in «تحسين التسميع الذكي».
+- **Failures and measures** (owner 2026-12-25): who agreed also sends failures of the app (`crash.ts`: kind 3, why `crash`, with the take under way; Android faults 4–7) and the engine's measures behind the verdict (`x.m`, `x.marks`). Shown in «الأعطال» of the dashboard. No migration.
 - **Consent** (`ShareSheet`): once; «أشارك» is the main button, «لا أشارك» underlined text below it (owner); the feature is the same either way, changeable in the settings. What
   is sent is written in the app, not in the dashboard. Who does not share may still send one complaint.
 - **Nothing is deleted** from the reports (owner), and withdrawing the window touches no data.

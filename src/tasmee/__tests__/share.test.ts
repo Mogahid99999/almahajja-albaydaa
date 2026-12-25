@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { sendTasmeeShare } from '@/api/tasmeeAi';
 
 import { OWN, resetRemote } from '../remote';
-import { answerShare, canComplain, closedShare, complain, flushShare, loadShare, pack, resetShare, shareFail, shareTake, spell, useShare } from '../share';
+import { answerShare, canComplain, closedShare, complain, flushShare, loadShare, pack, resetShare, shareCrash, shareFail, shareTake, spell, useShare } from '../share';
 
 jest.mock('@/api/tasmeeAi', () => ({ sendTasmeeShare: jest.fn(), getTasmeeRemote: jest.fn() }));
 const mockDisk = new Map<string, string>();
@@ -117,4 +117,19 @@ it('counts the times it was closed without an answer', async () => {
 it('writes sounds as letters with their vowels, and times as steps', () => {
   expect(spell(['م', 'aa', 'ل', 'i', 'ں'])).toBe('مَالِن');
   expect(pack([{ id: 5, firstMs: 100, lastMs: 140 }, { id: 6, firstMs: 180, lastMs: 200 }])).toEqual([5, 100, 40, 6, 80, 20]);
+});
+
+it('a failure of the app goes only from who agreed, and is kept on the phone until it can be sent', async () => {
+  await loadShare();
+  shareCrash(7, 292, { said: 'x' });
+  await answerShare(false);
+  shareCrash(7, 292, { said: 'x' });
+  expect(mockDisk.size).toBe(0);
+  await answerShare(true);
+  shareCrash(7, 292, { said: 'x', stack: 'at follow' });
+  expect(mockDisk.size).toBe(1);
+  expect(send).not.toHaveBeenCalled();
+  await flushShare();
+  expect(sent()[0]).toMatchObject({ kind: 3, why: 'crash', a: 7, b: 292, x: { said: 'x', stack: 'at follow' } });
+  expect(mockDisk.size).toBe(0);
 });

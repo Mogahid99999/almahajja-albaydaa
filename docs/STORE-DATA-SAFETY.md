@@ -29,7 +29,7 @@
 | Other in-app messages | نعم | لا | اختياري | App functionality | الأسئلة وتعليقات البث والملاحظات |
 | App interactions | نعم | نعم | إلزامي | App functionality, Analytics | التقدّم والحضور والتسميع. وأرقام مجهولة إلى Quran Lab |
 | Other user-generated content | نعم | لا | اختياري | App functionality, Analytics | ملاحظات الدروس، وتقارير تحسين التسميع لمن وافق |
-| Crash logs | نعم | نعم | إلزامي | Analytics | أرقام أعطال محرّك التسميع إلى Quran Lab |
+| Crash logs | نعم | نعم | إلزامي | Analytics | أرقام أعطال محرّك التسميع إلى Quran Lab، وتقارير الأعطال إلينا لمن وافق |
 | Diagnostics | نعم | نعم | إلزامي | Analytics | سرعة محرّك التسميع ونوع الجهاز |
 | Device or other IDs | نعم | نعم | إلزامي | App functionality | رمز الإشعارات، ورقم عشوائي لنسخة محرّك التسميع |
 

@@ -6,6 +6,7 @@
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { watchCrashes } from '@/tasmee/crash';
 import { phoneMay, refreshRemote, thisPhone, useRemote } from '@/tasmee/remote';
 import { flushShare } from '@/tasmee/share';
 import { flushTasmeeUsage } from '@/tasmee/usage';
@@ -22,6 +23,7 @@ export function useTasmeeAi(): { available: boolean } {
   const r = useRemote((s) => s.now);
   useEffect(() => {
     if (!here) return;
+    watchCrashes();
     look();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && look());
     return () => sub.remove();
