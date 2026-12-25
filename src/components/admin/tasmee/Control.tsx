@@ -21,7 +21,7 @@ import { toLatinDigits } from '@/mushaf/quran';
 import { useQuranText } from '@/mushaf/text';
 
 import { Btn } from './Btn';
-import { changed, LENIENT } from './words';
+import { changed, LENIENT, SYSTEMS } from './words';
 
 const SHARES = [['0', '٠٪'], ['5', '٥٪'], ['20', '٢٠٪'], ['50', '٥٠٪'], ['100', 'الجميع']] as const;
 const TEXTS: readonly (readonly [keyof TasmeeTexts, string, string])[] = [
@@ -35,7 +35,7 @@ export function Control() {
   const L = q.data;
   if (!L?.length) return <Loading q={q} />;
   // A saving by another admin begins the form again from what is in force.
-  return <Form key={L[0].id} L={L} />;
+  return <Form key={L[0].id} L={L.map((c) => ({ ...c, x: { ...c.x, off: c.x.off ?? [] } }))} />;
 }
 
 function Form({ L }: { L: TasmeeSaved[] }) {
@@ -50,7 +50,11 @@ function Form({ L }: { L: TasmeeSaved[] }) {
     <View>
       <Section title="التشغيل" hint="يصل التغيير إلى الجوال عند فتح التطبيق أو العودة إليه، خلال ربع ساعة تقريبًا إذا كان متصلًا">
         <Switch t="التسميع الذكي" d="إذا أُوقف عاد الطلاب إلى التسميع اليدوي، ولا يُحذف شيء" v={x.on} onChange={(on) => set({ on })} />
-        <Label t="يُعرض على" d="نسبة ثابتة من الحسابات. المشرفون يرونه دائمًا ما دام يعمل." />
+        {SYSTEMS.map(([k, name]) => (
+          <Switch key={k} t={`على ${name}`} d={x.on ? undefined : 'متوقف الآن مع الميزة كلها'} v={!x.off?.includes(k)}
+            onChange={(open) => set({ off: SYSTEMS.map(([o]) => o).filter((o) => (o === k ? !open : x.off?.includes(o))) })} />
+        ))}
+        <Label t="يُعرض على" d="نسبة ثابتة من الحسابات. المشرفون يرونه دائمًا ما دام يعمل على نوع جوالهم." />
         <Pills small items={SHARES} value={String(x.pct) as '0'} onPick={(k) => set({ pct: Number(k) })} />
         {cur.x.on ? <Btn bad t="أوقف الميزة الآن" onPress={() => setStop(true)} /> : null}
       </Section>

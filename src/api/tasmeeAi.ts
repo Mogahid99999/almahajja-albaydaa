@@ -34,11 +34,14 @@ export const sendTasmeeShare = (p: ShareRow) => call<boolean>('tasmee_report', {
 
 // ── The dashboard ───────────────────────────────────────────────────────────
 export type TasmeeTexts = Partial<Record<'title' | 'body' | 'thanks' | 'ready' | 'stop', string>>;
+export type TasmeeOs = 'android' | 'ios';
 export type TasmeeConfig = {
   on: boolean; pct: number; ask: boolean; collect: boolean; lenient: 0 | 1 | 2; letters: boolean; madd: boolean;
   /** Words the app never stops at: [ayah 0–6235, word on the page]. */
   skip: [number, number][];
   models: string[]; ram: number; app: string; texts: TasmeeTexts;
+  /** Systems it is closed on. Missing in what was saved before 0197: open on both. */
+  off?: TasmeeOs[];
 };
 export type TasmeeSaved = { id: number; at: string; who: string | null; x: TasmeeConfig };
 export type TasmeeUsage = {

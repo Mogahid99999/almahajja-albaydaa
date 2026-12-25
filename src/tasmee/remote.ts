@@ -6,6 +6,7 @@
  * feature is off.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { getTasmeeRemote, type TasmeeTexts } from '@/api/tasmeeAi';
@@ -13,8 +14,10 @@ import { getTasmeeRemote, type TasmeeTexts } from '@/api/tasmeeAi';
 export type Remote = {
   id: number; on: boolean; ask: boolean; collect: boolean; lenient: 0 | 1 | 2; letters: boolean; madd: boolean;
   skip: readonly (readonly [number, number])[]; models: readonly string[]; ram: number; app: string; texts: TasmeeTexts;
+  /** Systems it is closed on: 'android', 'ios'. */
+  off: readonly string[];
 };
-export const OWN: Remote = { id: 0, on: false, ask: false, collect: false, lenient: 0, letters: true, madd: true, skip: [], models: [], ram: 0, app: '', texts: {} };
+export const OWN: Remote = { id: 0, on: false, ask: false, collect: false, lenient: 0, letters: true, madd: true, skip: [], models: [], ram: 0, app: '', texts: {}, off: [] };
 
 const TEXTS = ['title', 'body', 'thanks', 'ready', 'stop'] as const;
 /** Pure: anything into settings the app can work with. */
@@ -35,6 +38,7 @@ export function readRemote(raw: unknown): Remote {
     ram: num('ram', 16000),
     app: typeof r.app === 'string' && /^\d+(\.\d+){0,2}$/.test(r.app) ? r.app : '',
     texts,
+    off: Array.isArray(r.off) ? r.off.filter((x) => x === 'android' || x === 'ios') : [],
   };
 }
 
@@ -43,9 +47,10 @@ const older = (a: string, b: string): boolean => {
   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
   return false;
 };
-export type Phone = { model: string | null; ram: number | null; app: string | null };
+export type Phone = { model: string | null; ram: number | null; app: string | null; sys: string };
 /** Pure: this phone is not one the feature was withdrawn from. What is not known of a phone is not held against it. */
 export function phoneMay(r: Remote, p: Phone): boolean {
+  if (r.off.includes(p.sys)) return false;
   const model = p.model?.trim().toLowerCase();
   if (model && r.models.some((m) => m.trim().toLowerCase() === model)) return false;
   if (r.ram && p.ram && p.ram < r.ram) return false;
@@ -57,9 +62,9 @@ export function thisPhone(): Phone {
   try {
     const D = require('expo-device') as typeof import('expo-device');
     const C = (require('expo-constants') as typeof import('expo-constants')).default;
-    phone = { model: D.modelName, ram: D.totalMemory ? Math.round(D.totalMemory / 1048576) : null, app: C.expoConfig?.version ?? null };
+    phone = { model: D.modelName, ram: D.totalMemory ? Math.round(D.totalMemory / 1048576) : null, app: C.expoConfig?.version ?? null, sys: Platform.OS };
   } catch {
-    phone = { model: null, ram: null, app: null };
+    phone = { model: null, ram: null, app: null, sys: Platform.OS };
   }
   return phone;
 }

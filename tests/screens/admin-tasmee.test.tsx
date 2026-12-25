@@ -32,7 +32,7 @@ jest.mock('@/hooks/useAdminTasmee', () => ({
 // eslint-disable-next-line import/first
 import TasmeeAdmin from '../../app/admin/tasmee/index';
 
-const X: TasmeeConfig = { on: true, pct: 100, ask: true, collect: true, lenient: 0, letters: true, madd: true, skip: [], models: [], ram: 0, app: '', texts: {} };
+const X: TasmeeConfig = { on: true, pct: 100, ask: true, collect: true, lenient: 0, letters: true, madd: true, skip: [], models: [], ram: 0, app: '', texts: {}, off: [] };
 const press = async (l: string | RegExp) => fireEvent.press(screen.getByLabelText(l));
 beforeEach(() => {
   mockSave.mockClear();
@@ -59,6 +59,19 @@ test('التحكم: a change is a draft until saved, and says what changed', asy
   expect(screen.getByText('النافذة: مسحوبة')).toBeTruthy();
   await press('احفظ وأرسل إلى الجوالات');
   expect(mockSave.mock.calls[0][0]).toEqual({ from: 9, x: { ...X, ask: false } });
+});
+
+test('closed on iPhone alone: a setting saved before it existed means open on both', async () => {
+  mockParams = { tab: 'control' };
+  const { off: _, ...old } = X;
+  mockConfigs = [{ id: 9, at: '2026-12-25T10:00:00Z', who: 'مشرف', x: old }];
+  await render(<TasmeeAdmin />);
+  await fireEvent(screen.getByLabelText('على آيفون'), 'valueChange', false);
+  expect(screen.getByText('آيفون: متوقف')).toBeTruthy();
+  await press('احفظ وأرسل إلى الجوالات');
+  expect(mockSave.mock.calls[0][0]).toEqual({ from: 9, x: { ...X, off: ['ios'] } });
+  await fireEvent(screen.getByLabelText('على آيفون'), 'valueChange', true);
+  expect(screen.getByText('محفوظ')).toBeTruthy();
 });
 
 test('«أوقف الميزة الآن» asks first, and sends only that', async () => {
