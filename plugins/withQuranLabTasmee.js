@@ -10,6 +10,9 @@ const { withInfoPlist, withXcodeProject } = require('@expo/config-plugins');
  * 2. The SDK is a Swift package with a dynamic framework and resources in it: only the app target
  *    can link, embed and copy them, so it is added there. The module's own pod compiles against
  *    the same package (QuranLabTasmee.podspec): keep the two versions the same.
+ * 3. Because both take the package, Xcode collects the SDK's signature twice, and the archive stops
+ *    copying the second over the first («an item with the same name already exists»; a simulator
+ *    build does not archive, so it never shows). The pod's copy goes; the app's own copy stays.
  */
 const URL = 'https://github.com/Quran-Lab/tajweedformer-apple';
 const VERSION = '4.1.1';
@@ -53,6 +56,22 @@ function addPackage(project) {
   return project;
 }
 
+const SIGNATURE_PHASE = 'Drop the second Quran Lab signature';
+const SIGNATURE_SCRIPT =
+  'D="$BUILD_DIR/$CONFIGURATION$EFFECTIVE_PLATFORM_NAME"; S=QuranLabCore.xcframework-ios.signature; ' +
+  'if [ -e "$D/$S" ]; then rm -f "$D/QuranLabTasmee/$S"; fi';
+
+function dropSecondSignature(project) {
+  const phases = project.hash.project.objects.PBXShellScriptBuildPhase ?? {};
+  if (Object.values(phases).some((p) => p && typeof p === 'object' && String(p.name).includes(SIGNATURE_PHASE))) return project;
+  const { buildPhase } = project.addBuildPhase([], 'PBXShellScriptBuildPhase', SIGNATURE_PHASE, project.getFirstTarget().uuid, {
+    shellPath: '/bin/sh',
+    shellScript: SIGNATURE_SCRIPT,
+  });
+  buildPhase.alwaysOutOfDate = 1;
+  return project;
+}
+
 function withQuranLabTasmee(config) {
   config = withInfoPlist(config, (c) => {
     const key = keyOf(process.env);
@@ -61,11 +80,12 @@ function withQuranLabTasmee(config) {
     return c;
   });
   return withXcodeProject(config, (c) => {
-    c.modResults = addPackage(c.modResults);
+    c.modResults = dropSecondSignature(addPackage(c.modResults));
     return c;
   });
 }
 
 module.exports = withQuranLabTasmee;
 module.exports.addPackage = addPackage;
+module.exports.dropSecondSignature = dropSecondSignature;
 module.exports.keyOf = keyOf;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-const { addPackage, keyOf } = require('../../plugins/withQuranLabTasmee');
+const { addPackage, dropSecondSignature, keyOf } = require('../../plugins/withQuranLabTasmee');
 
 it('stops a production build on the build machine that has no iPhone key', () => {
   expect(() => keyOf({ EAS_BUILD: 'true', EAS_BUILD_PROFILE: 'production' })).toThrow('QURANLAB_KEY_IOS');
@@ -44,4 +44,15 @@ it('the pod compiles against the version the app links', () => {
   const pod = readFileSync(join(root, 'modules/quranlab-tasmee/ios/QuranLabTasmee.podspec'), 'utf8');
   const plugin = readFileSync(join(root, 'plugins/withQuranLabTasmee.js'), 'utf8');
   expect(pod.match(/version: '([\d.]+)' \}/)![1]).toBe(plugin.match(/const VERSION = '([\d.]+)'/)![1]);
+});
+
+it('drops the pod\'s copy of the SDK signature at the end of the app target, once: two stop the archive', () => {
+  // A real project file, so the script goes through the same quoting as on the build machine.
+  const project = require('xcode').project(join(__dirname, 'fixtures/project.pbxproj.txt')).parseSync();
+  dropSecondSignature(project);
+  dropSecondSignature(project);
+  const written: string = project.writeSync();
+  expect(written.match(/shellScript = .*rm -f .*QuranLabTasmee\/\$S/g)).toHaveLength(1);
+  const target = project.getFirstTarget().firstTarget;
+  expect(target.buildPhases.at(-1).comment).toBe('Drop the second Quran Lab signature');
 });
