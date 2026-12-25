@@ -321,7 +321,7 @@ Measured with `scripts/tasmee/sim/` on six reciters and on the testers' own logg
   89/89/89 %, longer 96/96/96 %. Not measured: a word read with only a letter missing, which degrees 1 and 2 may let pass.
 - **Gradual updates**: `activate.mjs --percent N`. Live on the update server.
 
-### 7.7 iPhone (2026-12-25: written on Windows, NOT compiled, NOT run)
+### 7.7 iPhone (2026-12-25: builds for the Simulator, EAS build 2a9c15df; NOT run anywhere, no device/Release build yet)
 
 - `modules/quranlab-tasmee/ios`: the same names and shapes as the Android module, so `src/tasmee` is one code. SDK 4.1.1
   (Swift package). `Readout.swift` = `Readout.kt`: change both together.
