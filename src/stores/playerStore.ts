@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+import { quiet } from '@/lib/quietStore';
+
 /**
  * Global audio-player UI state, shared by the mini player, full player, Home
  * feature card, and section in-progress rows. The actual expo-audio instance
@@ -78,7 +80,7 @@ const initial: PlayerState = {
   isStalled: false,
 };
 
-export const usePlayerStore = create<PlayerState & PlayerActions>((set) => ({
+export const usePlayerStore = quiet(create<PlayerState & PlayerActions>((set) => ({
   ...initial,
   setTrack: (t) =>
     set({
@@ -105,4 +107,4 @@ export const usePlayerStore = create<PlayerState & PlayerActions>((set) => ({
   setLoadError: (loadError) => set({ loadError }),
   setStalled: (isStalled) => set({ isStalled }),
   reset: () => set(initial),
-}));
+})));

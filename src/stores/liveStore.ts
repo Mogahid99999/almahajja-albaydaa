@@ -61,6 +61,7 @@ import {
 } from "@/lib/liveClient";
 import type { LiveConn, LivePerson } from "@/lib/liveConnection";
 import { queryClient } from "@/lib/queryClient";
+import { quiet } from "@/lib/quietStore";
 import { acceptReaction, canSendReaction, type ReactionKey } from "@/lib/liveReactions";
 import {
   onLiveForegroundLeave,
@@ -573,7 +574,7 @@ async function startJoin(
   }
 }
 
-export const useLiveStore = create<LiveState>()(
+export const useLiveStore = quiet(create<LiveState>()(
   persist(
     (set, get) => ({
       ...runtimeReset(),
@@ -805,7 +806,7 @@ export const useLiveStore = create<LiveState>()(
       partialize: (s) => ({ preferredIdentity: s.preferredIdentity }),
     },
   ),
-);
+));
 
 // A lecture starting (tap, auto-advance, lock-screen / headset play) while in a
 // live leaves the live — one audio owner at a time.
