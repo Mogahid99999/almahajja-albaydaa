@@ -22,7 +22,7 @@ describe('explain', () => {
   });
 
   it('a letter not heard', () => {
-    expect(explainEdit({ kind: 'del', exp: id('ل'), at: 2 }, name)).toBe('لم يظهر حرف «ل»');
+    expect(explainEdit({ kind: 'del', exp: id('ل'), at: 2 }, name)).toBe('لم تُظهر حرف «ل»');
   });
 
   it('the sentence for a word, always «يُرجَّح», never a ruling', () => {

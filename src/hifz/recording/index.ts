@@ -101,6 +101,17 @@ async function toFolder(r: Recording): Promise<boolean> {
     moving.delete(r.id);
   }
 }
+/**
+ * A copy that stays when the app is deleted: into the student's folder on the phone, beside the
+ * downloaded lectures. The folder is asked for if it was never chosen. False: it could not be put there.
+ */
+export async function keepCopy(id: string): Promise<boolean> {
+  await files.chooseFolder();
+  const r = byId(id);
+  const ok = !!r && (r.state === 'folder' || (r.state === 'app' && (await toFolder(r))));
+  void moveAllToFolder();
+  return ok;
+}
 /** All that is still inside the app. */
 export async function moveAllToFolder(): Promise<void> {
   for (const r of all()) if (r.state === 'app') await toFolder(r);

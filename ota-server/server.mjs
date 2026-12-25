@@ -11,11 +11,11 @@
 //   updates/<runtime>/<platform>/<id>/signature.txt   expo-signature header value
 //   directives/<runtime>/<platform>/<name>.json|.sig  signed rollBackToEmbedded
 //   channels/<runtime>/<platform>.json                what is live:
-//     {"type":"update","id":"<uuid>"} | {"type":"rollback","directive":"<name>"} | {"type":"none"}
+//     {"type":"update","id":"<uuid>"} (with "pct":1–99 and "before":<what the other phones get>) | {"type":"rollback","directive":"<name>"} | {"type":"none"}
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 
 const PLATFORMS = new Set(['android', 'ios']);
@@ -80,6 +80,13 @@ function multipart(partName, body, signature) {
   };
 }
 
+/** Is this phone among the first `pct` of a hundred? The same phone always gets the same answer for one update; one that does not say who it is waits for everyone. */
+export function inShare(client, id, pct) {
+  if (pct >= 100) return true;
+  if (typeof client !== 'string' || !client || !(pct > 0)) return false;
+  return createHash('sha256').update(`${id}:${client.toLowerCase()}`).digest().readUInt32BE(0) % 100 < pct;
+}
+
 /** Decide the manifest-endpoint answer. Pure apart from reading DATA_DIR. */
 export async function manifestResponse(dataDir, headers) {
   const h = (k) => {
@@ -92,10 +99,13 @@ export async function manifestResponse(dataDir, headers) {
   if (!PLATFORMS.has(platform ?? '')) return { status: 400, log: 'platform' };
   if (!RUNTIME_RE.test(runtime ?? '')) return { status: 400, log: 'runtime' };
 
-  const channel = await readJson(path.join(dataDir, 'channels', runtime, `${platform}.json`));
+  let channel = await readJson(path.join(dataDir, 'channels', runtime, `${platform}.json`));
   const current = (h('expo-current-update-id') ?? '').toLowerCase();
   const embedded = (h('expo-embedded-update-id') ?? '').toLowerCase();
   const tag = `${platform} ${runtime}`;
+  // Offered to a share of the phones first: the others get what was live before it. A phone that
+  // already runs the new one keeps it (a smaller share later does not take it back).
+  if (channel?.type === 'update' && typeof channel.pct === 'number' && current !== channel.id && !inShare(h('eas-client-id'), channel.id, channel.pct)) channel = channel.before ?? null;
 
   if (channel?.type === 'update' && UUID_RE.test(channel.id ?? '')) {
     if (current === channel.id) return { status: 204, log: `${tag} up-to-date` };

@@ -51,6 +51,12 @@ export type FollowResult = {
   span: [number, number][];
   /** Indices in `heard` of the units that belong to no word (see `extra`). */
   extraAt: number[];
+  /**
+   * Per word: it was heard as itself — enough of its own consonants, and at most one that is not
+   * its own. A word of the same measure («فالمدبرات» for «فالتاليات») or the tail of another
+   * («…ـرا» for «ذكرا») is not. While reciting, only such a word counts as read.
+   */
+  solid: boolean[];
 };
 
 const MATCH = 1;
@@ -63,6 +69,9 @@ const SKIP_WORD = -0.25;
 /** Going back to an earlier word and reading again from there. */
 const RESTART = -2;
 const NEG = -1e9;
+/** A word heard as itself: consonants not its own at most, and the share of its own consonants heard at least. */
+const SOLID_FOREIGN = 1;
+const SOLID_SHARE = 0.6;
 
 // Ops stored per (row, node)
 const OP_NONE = 0;
@@ -80,10 +89,17 @@ const OP_RESTART = 10; // boundary, from a LATER boundary on the same row: the s
 /** Vowel ids of the engine's vocabulary (a i u aa ii uu); every other unit is a consonant. */
 const defaultIsVowel = (u: number) => u >= 31 && u <= 36;
 
+/**
+ * What one call leaves for the next on the same words: a row of the alignment depends only on the
+ * row before it, so while the take grows only the rows of its new sounds are worked out. Without it
+ * every result cost more than the last, and on slower phones the words came later and later.
+ */
+export type FollowMemo = { words?: readonly FollowWord[]; N?: number; heard?: number[]; rows?: number; score?: Float64Array; op?: Uint8Array; src?: Int32Array };
+
 export function follow(
   words: readonly FollowWord[],
   heard: readonly number[],
-  opts: { maxWord?: number; isVowel?: (u: number) => boolean } = {},
+  opts: { maxWord?: number; isVowel?: (u: number) => boolean; /** Kept by the caller between calls; `words` must then be the same array. */ memo?: FollowMemo } = {},
 ): FollowResult {
   const N = Math.min(words.length, opts.maxWord ?? words.length);
   const isVowel = opts.isVowel ?? defaultIsVowel;
@@ -115,13 +131,33 @@ export function follow(
         nodeU[cellBase[w][v] + u] = u;
       }
   const m = heard.length;
-  const score = new Float64Array((m + 1) * K).fill(NEG);
-  const op = new Uint8Array((m + 1) * K);
-  const src = new Int32Array((m + 1) * K).fill(-1);
+  const memo = opts.memo ?? {};
+  let done = 0; // rows that still stand
+  if (memo.words === words && memo.N === N && memo.heard) {
+    const old = memo.heard;
+    while (done < old.length && done < m && old[done] === heard[done]) done++;
+    done++; // row 0 is before any sound
+  }
+  if (!memo.rows || memo.rows < m + 1 || memo.words !== words || memo.N !== N) {
+    const rows = opts.memo ? Math.max(64, (m + 1) * 2) : m + 1;
+    const score2 = new Float64Array(rows * K).fill(NEG);
+    const op2 = new Uint8Array(rows * K);
+    const src2 = new Int32Array(rows * K).fill(-1);
+    if (done) {
+      score2.set(memo.score!.subarray(0, done * K));
+      op2.set(memo.op!.subarray(0, done * K));
+      src2.set(memo.src!.subarray(0, done * K));
+    }
+    Object.assign(memo, { words, N, rows, score: score2, op: op2, src: src2 });
+  }
+  memo.heard = heard.slice();
+  const score = memo.score!;
+  const op = memo.op!;
+  const src = memo.src!;
   const back = new Float64Array(N + 1).fill(NEG);
   const backSrc = new Int32Array(N + 1).fill(-1);
 
-  for (let j = 0; j <= m; j++) {
+  for (let j = done; j <= m; j++) {
     const row = j * K;
     const prev = (j - 1) * K;
     const h = j > 0 ? heard[j - 1] : -1;
@@ -415,9 +451,27 @@ export function follow(
     if (foreign > 0 && foreign * 2 >= Math.max(cons, 1)) return 'wrong';
     return 'slip';
   });
+  const solid = words.map((_, w) => {
+    const r = chosen[w];
+    if (!r || (marks[w] !== 'ok' && marks[w] !== 'slip')) return false;
+    if (r.diffs === 0) return true;
+    let cons = 0;
+    for (const u of words[w].forms[r.form]) if (!isVowel(u)) cons++;
+    let foreign = 0;
+    let lost = 0;
+    for (const e of r.edits) {
+      if ((e.kind === 'sub' || e.kind === 'ins') && !isVowel(e.got)) foreign++;
+      if ((e.kind === 'sub' || e.kind === 'del') && !isVowel(e.exp)) lost++;
+    }
+    // A short word often loses one of its two consonants in good recitation: «هُم بِمؤمنين» hides its
+    // mim, and the hamza of «إلى» is often not heard. One is enough, if nothing foreign is in it.
+    if (cons <= 2) return foreign === 0 ? cons - lost >= 1 : lost === 0;
+    return foreign <= SOLID_FOREIGN && cons - lost >= Math.ceil(cons * SOLID_SHARE);
+  });
   return {
     current,
     marks,
+    solid,
     diffs,
     form,
     extra: extraAt.length,

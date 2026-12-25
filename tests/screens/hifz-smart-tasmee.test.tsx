@@ -3,6 +3,7 @@
  * slip, and after «انتهيت» shows its notes. The real session, Done screen and database; the
  * engine's hook in the place of the phone's microphone and model.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, cleanup, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
@@ -12,6 +13,8 @@ const mockKept = new Map<string, string>();
 const mockAi = { available: true };
 type MockListen = import('@/tasmee/useListen').Listen;
 const mockL: { now: MockListen; bump: () => void; range: [number, number] } = { now: null as never, bump: () => {}, range: [0, 0] };
+const mockShare = jest.fn(async (_: Record<string, unknown>) => true);
+jest.mock('@/api/tasmeeAi', () => ({ sendTasmeeShare: (r: Record<string, unknown>) => mockShare(r), getTasmeeRemote: async () => null, sendTasmeeTouch: async () => {} }));
 jest.mock('@/hooks/useTasmeeAi', () => ({ useTasmeeAi: () => mockAi }));
 jest.mock('@/tasmee/useListen', () => ({
   ...jest.requireActual('@/tasmee/useListen'),
@@ -69,10 +72,12 @@ jest.mock('expo-file-system', () => {
     exists = true;
     constructor(...p: (string | Directory)[]) { this.uri = p.map((x) => (typeof x === 'string' ? x : x.uri)).join('/'); }
     create() {}
+    list(): File[] { return [...mockDisk.keys()].filter((k) => k.startsWith(`${this.uri}/`)).map((k) => new File(k)); }
   }
   class File {
     uri: string;
     constructor(...p: (string | Directory)[]) { this.uri = p.map((x) => (typeof x === 'string' ? x : x.uri)).join('/'); }
+    get name() { return this.uri.slice(this.uri.lastIndexOf('/') + 1); }
     get exists() { return mockDisk.has(this.uri); }
     get size() { return mockDisk.get(this.uri) ?? 0; }
     delete() { mockDisk.delete(this.uri); mockKept.delete(this.uri); }
@@ -103,10 +108,13 @@ import Pick from '@/hifz/ui/screens/Pick';
 import Session from '@/hifz/ui/screens/Session';
 import { suraStart } from '@/hifz/engine/quran';
 import { savedOf } from '@/hifz/recording';
-import { closeHifz, openHifz, stumbled, useHifz } from '@/hifz/store';
+import { closeHifz, openHifz, setPrefs, stumbled, useHifz } from '@/hifz/store';
 import { startLive, type LiveState } from '@/tasmee/live';
 import { OFF_MIC, type TakeResult, type TakeWord } from '@/tasmee/useListen';
-import { STOPPED } from '@/hifz/ui/listen/ListenDock';
+import { READY, SHARE, STOPPED } from '@/hifz/ui/listen/texts';
+import { COMPLAINT_NOTE } from '@/hifz/ui/listen/ComplaintSheet';
+import { OWN, resetRemote } from '@/tasmee/remote';
+import { answerShare, resetShare, shareTake, useShare } from '@/tasmee/share';
 /* eslint-enable import/first */
 
 jest.setTimeout(30_000);
@@ -151,7 +159,7 @@ beforeEach(async () => {
   mockL.now = {
     phase: 'idle', words: passage, live: live(), progress: null, now: () => 12, startedAt: Date.now(), result: null, offReason: null,
     start: jest.fn(async () => listenIs({ phase: 'on' })), finish: jest.fn(async () => listenIs({ phase: 'done', result: take() })),
-    cancel: jest.fn(() => listenIs({ phase: 'idle', result: null, offReason: null, live: live() })), peekWord: jest.fn(), peekAyah: jest.fn(),
+    cancel: jest.fn(() => listenIs({ phase: 'idle', result: null, offReason: null, live: live() })), peekWord: jest.fn(), peekAyah: jest.fn(), dispute: jest.fn(),
   };
   closeHifz();
   useHifz.setState({ toast: null });
@@ -162,12 +170,17 @@ afterEach(async () => {
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
-async function recite() {
+/** Into the تسميع of سورة الناس; `go`: and «ابدأ» pressed, so the app is listening. */
+async function recite(go = true) {
   await open(ROUTES);
-  await tap('تسميع');
+  // Where the app itself listens the action carries its name; elsewhere it stays «تسميع».
+  await tap(mockAi.available ? 'تسميع ذكي' : 'تسميع');
   await tap(/^سورة الناس/);
   await tap('ابدأ التسميع');
   expect(path()).toBe('session');
+  await now({});
+  if (!go || !mockAi.available) return;
+  await tap('ابدأ');
   await now({});
 }
 
@@ -179,7 +192,29 @@ test("shows today's record button when the feature is off", async () => {
   expect(mockL.now.start).not.toHaveBeenCalled();
 });
 
-test('listening begins by itself and replaces the record button', async () => {
+test('waits for «ابدأ» before it opens the microphone, with the text hidden', async () => {
+  await recite(false);
+  expect(mockL.now.start).not.toHaveBeenCalled();
+  expect(mockMic.on).toBe(false);
+  expect(seen()).toContain(READY);
+  expect(READY).toBe('اضغط «ابدأ» حين تستعد، فيسمعك التطبيق ويتابع معك.');
+  expect(seen()).not.toContain('يسمعك الآن');
+  expect(labels()).toEqual(expect.arrayContaining(['إلغاء', 'ابدأ']));
+  expect(labels()).not.toContain('سجّل صوتي');
+  // The owner had «سمّع دون استماع» taken out: with listening, the تسميع is the app listening.
+  expect(labels()).not.toContain('سمّع دون استماع');
+  expect(mockL.now.start).not.toHaveBeenCalled();
+});
+
+test('begins by itself when the student chose «مباشرة» in the settings', async () => {
+  setPrefs({ listenGo: 'auto' });
+  await recite(false);
+  expect(mockL.now.start).toHaveBeenCalledTimes(1);
+  expect(seen()).toContain('يسمعك الآن');
+  expect(labels()).not.toContain('ابدأ');
+});
+
+test('after «ابدأ» the app listens, and listening replaces the record button', async () => {
   await recite();
   expect(mockL.now.start).toHaveBeenCalledTimes(1);
   expect(mockL.range).toEqual([N, N + 5]);
@@ -191,20 +226,23 @@ test('listening begins by itself and replaces the record button', async () => {
   expect(seen()).not.toContain('جارٍ التسجيل');
 });
 
-test('the model being made ready says so, and today\'s way is one press away', async () => {
+test('the model being made ready says so, and can be given up', async () => {
   (mockL.now.start as jest.Mock).mockImplementation(async () => listenIs({ phase: 'preparing', progress: 0.4 }));
   await recite();
   expect(seen()).toContain('جارٍ تجهيز الاستماع…');
   expect(seen()).toContain('٤٠٪');
-  await tap('سمّع دون استماع');
-  expect(labels()).toContain('سجّل صوتي');
-  expect(labels()).toContain('دع التطبيق يسمعك ويتابع معك');
+  expect(labels()).not.toContain('سمّع دون استماع');
+  await tap('إلغاء');
+  expect(seen()).not.toContain('جارٍ تجهيز الاستماع…');
 });
 
 test('asks the student to remember the word on a slip', async () => {
   await recite();
   const words = live().words.map((_, k) => (k < 3 ? 'shown' as const : k === 3 ? 'slip' as const : 'hidden' as const));
   await now({ live: live({ words, stuck: 3, next: 3, slips: new Set([3]) }) });
+  // By default nothing after the word appears until he reads it.
+  expect(seen()).toContain('توقّف: تذكّر الكلمة واقرأ من عندها، أو اكشفها.');
+  await act(async () => { setPrefs({ listenHold: false }); });
   expect(seen()).toContain(STOPPED);
   expect(STOPPED).toBe('توقّف قليلًا: تذكّر الكلمة ثم أعد قراءتها، أو اكشفها.');
 });
@@ -258,7 +296,9 @@ test('after «انتهيت»: the notes in plain words, then each on its page', 
   expect(seen()).toContain('يُرجَّح خطأ في النطق (١)');
   expect(seen()).toContain('تركتها');
   expect(seen()).toContain('كشفتها');
-  expect(seen()).toContain('تنبيه آلي وقد يخطئ؛ والمرجع المصحف والشيخ.');
+  // Each note under its ayah, named once.
+  expect(seen()).toContain('سورة الناس، الآية ٢');
+  expect(seen()).toContain('تنبيه آلي وقد يخطئ؛ فراجع المصحف، واعرض قراءتك على شيخ.');
   await tap('راجعها في الصفحات');
   expect(seen()).toContain('الملاحظة ١ من ٣');
   await tap('الملاحظة التالية');
@@ -273,9 +313,10 @@ test('explains a word with the AI note, and offers the student his own voice', a
   await now({});
   await tap('راجعها في الصفحات');
   await tap('الملاحظة التالية');
-  await tap('لماذا؟');
+  await tap(/^يُرجَّح خطأ في النطق،/);
   expect(seen()).toMatch(/يُرجَّح أنك/);
-  expect(seen()).toContain('تنبيه آلي وقد يخطئ؛ والمرجع المصحف والشيخ.');
+  expect(seen()).toContain('فاعرض قراءتك على شيخ');
+  expect(seen()).toContain('تنبيه آلي وقد يخطئ؛ فراجع المصحف، واعرض قراءتك على شيخ.');
   expect(labels()).toContain('اسمعها بصوتك');
 });
 
@@ -286,7 +327,7 @@ test('hides «اسمعها بصوتك» without a take recording', async () => {
   await tap('انتهيت');
   await now({});
   await tap('راجعها في الصفحات');
-  await tap('لماذا؟');
+  await tap(/^أخطاء في الحفظ،/);
   expect(seen()).toContain('تركتها');
   expect(labels()).not.toContain('اسمعها بصوتك');
   expect(labels()).not.toContain('تسجيلك');
@@ -297,6 +338,9 @@ test('«أعد التسميع» drops the take and listens again', async () => {
   await tap('انتهيت');
   await now({});
   await tap('أعد التسميع');
+  await now({});
+  expect(seen()).toContain(READY);
+  await tap('ابدأ');
   await now({});
   expect(mockL.now.start).toHaveBeenCalledTimes(2);
   expect(seen()).toContain('يسمعك الآن');
@@ -346,4 +390,106 @@ test('a clean take: well done, and «تم» records it', async () => {
   await tap('تم');
   expect(h().events).toHaveLength(1);
   expect(seen()).toContain('ملاحظات التسميع: لم يظهر خطأ');
+});
+
+describe('«ساعدنا في التحسين» والبلاغ', () => {
+  const remote = (x = {}) => resetRemote({ ...OWN, id: 3, on: true, ask: true, collect: true, ...x });
+  const row = () => mockShare.mock.calls.map(([r]) => r);
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    resetShare();
+    mockShare.mockClear();
+    remote();
+  });
+  afterEach(async () => { await cleanup(); resetRemote(); resetShare(); });
+
+  test('is asked once before the first take, says what goes and what does not, and either answer goes on the same', async () => {
+    setPrefs({ listenGo: 'auto' });
+    await recite(false);
+    expect(seen()).toContain(SHARE.title);
+    expect(seen()).toContain(SHARE.sent);
+    expect(seen()).toContain('صوتك، ولا اسمك، ولا حسابك.');
+    // The take does not begin behind the question.
+    expect(mockL.now.start).not.toHaveBeenCalled();
+    await tap('لا أشارك');
+    expect(useShare.getState().answer).toBe('no');
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    await now({});
+    expect(seen()).not.toContain(SHARE.title);
+    expect(mockL.now.start).toHaveBeenCalledTimes(1);
+    expect(seen()).toContain('يسمعك الآن');
+  });
+
+  test('«أشارك» is kept, and the question does not come again', async () => {
+    await recite(false);
+    await tap('أشارك');
+    expect(useShare.getState().answer).toBe('yes');
+    await cleanup();
+    closeHifz();
+    await openHifz('u1');
+    await recite(false);
+    expect(seen()).not.toContain(SHARE.title);
+  });
+
+  test('withdrawn from the dashboard it is not asked, and its words can be changed there', async () => {
+    remote({ ask: false });
+    await recite(false);
+    expect(seen()).not.toContain(SHARE.title);
+    await act(async () => remote({ texts: { title: 'عنوان جديد' } }));
+    await settle();
+    expect(seen()).toContain('عنوان جديد');
+    // What is sent is said by the app itself, whatever the dashboard writes.
+    expect(seen()).toContain(SHARE.sent);
+  });
+
+  test('«قرأتها صحيحة» at a stop lets the word through', async () => {
+    await answerShare(false);
+    await recite();
+    const words = live().words.map((_, k) => (k < 3 ? 'shown' as const : k === 3 ? 'slip' as const : 'hidden' as const));
+    await now({ live: live({ words, stuck: 3, next: 3, slips: new Set([3]) }) });
+    await tap('قرأتها صحيحة');
+    expect(mockL.now.dispute).toHaveBeenCalledTimes(1);
+  });
+
+  test('a complaint from who does not share: chosen, noted, sent once', async () => {
+    await answerShare(false);
+    await shareTake({ a: N, b: N + 5, ayat: 6, words: 20, stops: 1, x: { v: 1 } });
+    await recite();
+    await tap('انتهيت');
+    await now({});
+    await tap('أخطأ التطبيق؟ أخبرنا');
+    expect(seen()).toContain(COMPLAINT_NOTE);
+    // About the whole take there is no word to have read right; and nothing goes before he chooses.
+    expect(labels()).not.toContain('قرأتها صحيحة');
+    await expect(tap('أرسل البلاغ')).rejects.toThrow('not there to press');
+    expect(labels()).toEqual(expect.arrayContaining(['أوقفني وقراءتي صحيحة', 'أخطأت ولم ينتبه التطبيق', 'ملاحظة التشكيل أو المد غير صحيحة', 'لم يسمعني أو لم يتابع قراءتي', 'أظهر كلمات لم أقرأها بعد', 'صوت التطبيق فتح عليّ خطأً أو في غير وقته', 'علّق التطبيق أو أُغلق']));
+    // «مشكلة أخرى» says nothing without words.
+    await tap('مشكلة أخرى');
+    await expect(tap('أرسل البلاغ')).rejects.toThrow('not there to press');
+    await tap('تأخر ظهور الكلمات');
+    await tap('أرسل البلاغ');
+    await settle();
+    expect(row()).toHaveLength(1);
+    expect(row()[0]).toMatchObject({ kind: 2, why: 'slow', a: N });
+    expect(seen()).toContain('أتممت التسميع');
+  });
+
+  test('no complaint is offered when the administration takes no reports', async () => {
+    remote({ collect: false });
+    await shareTake({ a: N, b: N + 5, ayat: 6, words: 20, stops: 1, x: {} });
+    await recite();
+    await tap('انتهيت');
+    await now({});
+    expect(labels()).not.toContain('أخطأ التطبيق؟ أخبرنا');
+  });
+
+  test('the feature turned off from the dashboard during a take: the take goes on to its end', async () => {
+    await answerShare(false);
+    await recite();
+    mockAi.available = false;
+    await now({});
+    expect(seen()).toContain('يسمعك الآن');
+    expect(labels()).toContain('انتهيت');
+    mockAi.available = true;
+  });
 });

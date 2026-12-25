@@ -3,8 +3,9 @@ import { Pressable, View } from 'react-native';
 
 import { FullScreenButton, InlineVideo } from '@/components/media/InlineVideo';
 import { Txt } from '@/components/ui';
+import { useTasmeeAi } from '@/hooks/useTasmeeAi';
 
-import { DAY, DAY_INTRO, EXAMPLES, EXAMPLES_INTRO, GROUPS, VIDEO, WELCOME, type Example, type Part } from '../../guide';
+import { EXAMPLES, EXAMPLES_INTRO, GROUPS, VIDEO, WELCOME, type Example, type Part } from '../../guide';
 import { leave } from '../go';
 import { C, Card, Dot, H3, Head, Ic, Page, useFolds } from '../kit';
 
@@ -59,7 +60,6 @@ function PartBody({ x }: { x: Part }) {
         <Txt weight="display" size={15} color={C.accentBrassMuted} style={{ lineHeight: 24 }}>لماذا؟</Txt>
         <P>{x.why}</P>
       </View>
-      <P>{x.intro}</P>
       <Steps L={x.steps} />
       {x.tip ? <Hint icon="info" t={x.tip} /> : null}
     </>
@@ -109,6 +109,7 @@ export function GuideVideo({ url = VIDEO.url }: { url?: string }) {
 
 export default function Guide() {
   const folds = useFolds();
+  const { available } = useTasmeeAi();
   return (
     <Page bar head={<Head title="دليل الاستخدام" onBack={leave} />}>
       <GuideVideo />
@@ -119,16 +120,11 @@ export default function Guide() {
       {GROUPS.map((g) => (
         <View key={g.id} style={{ gap: 10 }}>
           <H3>{g.title}</H3>
-          {g.parts.map((x) => (
+          {g.parts.filter((x) => x.smart === undefined || x.smart === available).map((x) => (
             <Open key={x.id} icon={x.icon} title={x.title} brief={x.brief} {...folds.is(x.id)}><PartBody x={x} /></Open>
           ))}
         </View>
       ))}
-      <View style={{ gap: 10 }}>
-        <H3>يومك مع المنظومة</H3>
-        <Mut>{DAY_INTRO}</Mut>
-        <Open icon={DAY.icon} title={DAY.title} brief={DAY.who} {...folds.is(DAY.id)}><ExampleBody x={DAY} /></Open>
-      </View>
       <View style={{ gap: 10 }}>
         <H3>نماذج تطبيقية</H3>
         <Mut>{EXAMPLES_INTRO}</Mut>

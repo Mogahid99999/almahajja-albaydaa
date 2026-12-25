@@ -209,19 +209,3 @@ export async function setAppConfig(key: string, value: string): Promise<void> {
   const { error } = await supabase.rpc('set_app_config', { p_key: key, p_value: value });
   if (error) throw error;
 }
-
-/**
- * The remote switch of the smart تسميع (listening in the hifz session). It is a pull-back
- * switch for a store build that cannot be recalled: off only when the row says 'false';
- * a missing row, a failed read or anything else leaves the feature on.
- */
-export async function getTasmeeAiEnabled(): Promise<boolean> {
-  if (USE_MOCK) return true;
-  try {
-    const { data, error } = await supabase.from('app_config').select('key, value').in('key', ['tasmee_ai']);
-    if (error || !data) return true;
-    return data.find((r) => r.key === 'tasmee_ai')?.value !== 'false';
-  } catch {
-    return true;
-  }
-}

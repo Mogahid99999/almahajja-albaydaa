@@ -216,6 +216,11 @@ export async function listen(r: Reciter, a: number, b: number, from: number, how
   heardFor(r.id);
   await fill(run);
 }
+/** One ayah, once, whatever the repeating is set to; with it, those the reciter recited as one with it. */
+export async function listenOnce(r: Reciter, g: number, speed: number): Promise<void> {
+  const [a, b] = unitOf(g, await joinsOf(r));
+  return listen(r, a, b, a, { loop: 'none', n: 1, gap: 0, speed });
+}
 /** How long each reciter was listened to, for the dashboard: from a press of play to a pause or the end. */
 let since: { id: string; at: number } | null = null;
 function heardFor(id?: string): void {

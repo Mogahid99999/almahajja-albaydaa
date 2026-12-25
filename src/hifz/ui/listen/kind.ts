@@ -38,10 +38,10 @@ export function liveLooks(words: readonly PassageWord[], live: LiveState): Map<W
     let j = i;
     while (j + 1 < words.length && words[j + 1].g === words[i].g && words[j + 1].w === words[i].w) j++;
     const states = live.words.slice(i, j + 1);
-    const look: WordLook = states.includes('slip') ? 'shake' : states.includes('hidden') ? (live.next >= i && live.next <= j ? 'next' : 'hidden') : states.includes('peeked') ? 'peeked' : 'plain';
+    const look: WordLook = states.includes('slip') ? 'shake' : states.includes('hidden') ? (live.next >= i && live.next <= j ? 'next' : 'hidden') : states.includes('missed') ? 'red' : states.includes('peeked') ? 'peeked' : 'plain';
     put(look, [words[i].g, words[i].w]);
     // Marks of the page that are not recited appear with their word.
-    if (look === 'plain' || look === 'peeked') for (const r of words[i].also ?? []) put('plain', r);
+    if (look === 'plain' || look === 'peeked' || look === 'red') for (const r of words[i].also ?? []) put('plain', r);
     i = j + 1;
   }
   return by;

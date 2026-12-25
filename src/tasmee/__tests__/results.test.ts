@@ -1,7 +1,7 @@
 /** A finished take in the student's own words. */
 import { suraStart } from '@/hifz/engine/quran';
 
-import { hifzAyat, notesLine, summarize } from '../results';
+import { byAyah, hifzAyat, leadIn, notesLine, summarize } from '../results';
 import type { TakeResult, TakeWord } from '../useListen';
 
 jest.mock('../../../modules/quranlab-tasmee', () => ({ quranLabTasmee: null }));
@@ -56,7 +56,31 @@ it('names each kind of memorization mistake', () => {
 it('an ayah revealed whole is one note', () => {
   const s = summarize(take({}, { slips: [6, 7, 8, 9], peeked: [6, 7, 8, 9] }));
   expect(s.groups[0].items).toHaveLength(1);
-  expect(s.groups[0].items[0]).toMatchObject({ k: 6, ks: [6, 7, 8, 9], reason: 'كشفت ٤ كلمات من هنا' });
+  expect(s.groups[0].items[0]).toMatchObject({ k: 6, ks: [6, 7, 8, 9], reason: 'كشفت الآية كلها', word: 'كلمة3.1 كلمة3.2 كلمة3.3 كلمة3.4' });
+});
+
+it('words of one ayah left out one after another are one note; a long run shows its two ends', () => {
+  const out = Object.fromEntries([10, 11, 12, 13, 14].map((k) => [k, { mark: 'skipped' as const }]));
+  const s = summarize(take({ ...out, 3: { mark: 'skipped' }, 4: { mark: 'skipped' }, 5: { mark: 'skipped' } }));
+  expect(s.groups[0].title).toBe('أخطاء في الحفظ (٢)');
+  expect(s.groups[0].items.map((i) => [i.reason, i.word])).toEqual([
+    ['تركت الآية كلها', 'كلمة2.1 كلمة2.2 كلمة2.3'],
+    ['تركت ٥ كلمات', 'كلمة4.1 كلمة4.2 … كلمة4.5'],
+  ]);
+});
+
+it('notes of one ayah that do not follow one another stay apart, under their ayah', () => {
+  const s = summarize(take({ 10: { mark: 'skipped' }, 11: { mark: 'skipped' }, 14: { mark: 'wrong' }, 2: { mark: 'skipped' } }));
+  const ayat = byAyah(s.groups[0].items);
+  expect(ayat.map((x) => [x.place, x.items.map((i) => i.reason)])).toEqual([
+    ['سورة قريش، الآية ١', ['تركتها']],
+    ['سورة قريش، الآية ٤', ['تركت كلمتين', 'قرأت كلمة أخرى مكانها']],
+  ]);
+});
+
+it('a run does not cross from one ayah to the next', () => {
+  const s = summarize(take({ 5: { mark: 'skipped' }, 6: { mark: 'skipped' } }));
+  expect(s.groups[0].items.map((i) => i.ks)).toEqual([[5], [6]]);
 });
 
 it('counts pages with Arabic agreement', () => {
@@ -72,4 +96,17 @@ it('counts pages with Arabic agreement', () => {
 it('no English leaks into the summary', () => {
   const s = summarize(take({ 4: { mark: 'skipped' }, 7: { mark: 'slip', edits: [{ kind: 'del', exp: 5, at: 1 }] } }, { slips: [2], peeked: [] }));
   for (const str of [s.title, s.lead, notesLine(s), ...s.groups.map((g) => g.title), ...s.items.flatMap((i) => [i.reason, i.place])]) expect(str).toMatch(/^[^A-Za-z]*$/);
+});
+
+it('the reciter begins two words before the note, or at the ayah when the note is near its beginning', () => {
+  // Ayah 4 has 7 words of equal length: word 6 of it begins after 5 of 7, and the reciter begins two words earlier.
+  const late = summarize(take({ 15: { mark: 'skipped' } })).items[0];
+  expect(leadIn(take({ 15: { mark: 'skipped' } }), late)).toBeCloseTo(3 / 7 - 0.05, 5);
+  const early = summarize(take({ 11: { mark: 'skipped' } })).items[0];
+  expect(leadIn(take({ 11: { mark: 'skipped' } }), early)).toBe(0);
+});
+
+it('says what the app said aloud: opened after a silence, or corrected after a mistake', () => {
+  const s = summarize(take({ 4: { mark: 'ok' }, 9: { mark: 'wrong' } }, { slips: [4, 9], peeked: [4, 9], told: [4], voiced: [9] }));
+  expect(s.groups[0].items.map((i) => i.reason)).toEqual(['سكتَّ عندها ففُتح عليك', 'أخطأت فيها فصحّحها لك التطبيق']);
 });

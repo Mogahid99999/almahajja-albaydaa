@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Gender } from '@/api/types';
 import { Card, ConcentricMotif, Logo, Screen, SheetModal, Txt } from '@/components/ui';
+import { AuthTabs, GuestSkip } from '@/components/auth/AuthTabs';
 import { GenderPills } from '@/components/ui/GenderPills';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { DEFAULT_COUNTRY_CODE } from '@/constants/countries';
@@ -128,8 +129,9 @@ export default function RegisterScreen() {
     <Screen scroll contentStyle={{ flexGrow: 1 }} bottomPad={40} keyboardShouldPersistTaps="handled">
       {/* Brand — marginTop (not container paddingTop, which would displace the
           status-bar scrim) gives the logo breathing room from the top edge. */}
-      <View style={{ alignItems: 'center', marginTop: 20, marginBottom: 12 }}>
-        <Logo size={65} />
+      <GuestSkip />
+      <View style={{ alignItems: 'center', marginTop: 10, marginBottom: 14 }}>
+        <Logo size={64} />
         {/* alignSelf:'stretch' + center: a content-sized RTL Text clips its
             trailing word on Android («إنشاء حساب» → «إنشاء») — same fix as the
             player title block. */}
@@ -149,6 +151,7 @@ export default function RegisterScreen() {
 
       <Card style={{ padding: 16, overflow: 'hidden' }}>
         <ConcentricMotif size={180} color="rgba(31,74,66,0.05)" style={{ top: -40, left: -40 }} />
+        <AuthTabs now="register" />
 
         <Field label="الاسم">
           <TextInput
@@ -295,20 +298,6 @@ export default function RegisterScreen() {
           </Txt>
         </Pressable>
       </Card>
-
-      {/* Returning users */}
-      <Pressable
-        hitSlop={8}
-        onPress={() => router.replace('/sign-in')}
-        style={{ alignItems: 'center', marginTop: 12 }}
-      >
-        <Txt size={12.5} color={colors.textMuted}>
-          لديك حساب؟{' '}
-          <Txt size={12.5} weight="semibold" color={colors.accentBrassMuted}>
-            تسجيل الدخول
-          </Txt>
-        </Txt>
-      </Pressable>
     </Screen>
     </KeyboardAvoidingView>
 

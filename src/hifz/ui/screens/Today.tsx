@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
+import { useTasmeeAi } from '@/hooks/useTasmeeAi';
 
 import type { HifzEvent } from '../../engine/events';
 import { project, type PlanItem } from '../../engine/plan';
@@ -15,7 +16,7 @@ import { LeftTake } from '../../recording/ui';
 import { examName } from '../exam';
 import { askPick, itemMark, openSession, to } from '../go';
 import { Btn, C, Card, Dot, H3, Ic, IconBtn, Li, Link, Mut, P, Ring, Sheet, Two, type Icon } from '../kit';
-import { itemIcon, itemName, KIND, START } from '../names';
+import { itemIcon, itemName, KIND, SMART_TEST, START } from '../names';
 import { recordOutside, saveWird, setEase } from '../ward';
 import { useSocial } from '../../social';
 import { PairRow } from './Pair';
@@ -41,21 +42,30 @@ const DoneRow = ({ e, ward }: { e: HifzEvent; ward: boolean }) => (
   </View>
 );
 
-/** The four actions: each opens its own screen and changes nothing here. Two by two where one row would squeeze the words. */
+/**
+ * The four actions: each opens its own screen and changes nothing here. Two by two where one row
+ * would squeeze the words. All four are the same width (owner 2026-12-25); a name that is a little
+ * long for its tile («تسميع ذكي», where the app listens) is drawn a little smaller, on one line.
+ */
 const ACTIONS: [string, Icon, () => void][] = [
   ...(['new', 'review', 'test'] as const).map((k): [string, Icon, () => void] => [START[k].t, START[k].icon, () => askPick({ k })]),
   ['اختبارات', 'edit-3', () => to('exams')],
 ];
 function Actions() {
   const narrow = useWindowDimensions().width < 380;
+  const smart = useTasmeeAi().available;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: narrow ? 9 : 7 }}>
-      {ACTIONS.map(([t, icon, go]) => (
-        <Pressable key={t} onPress={go} accessibilityRole="button" accessibilityLabel={t} style={({ pressed }) => [s.action, narrow && { flexBasis: '45%' }, pressed && { backgroundColor: C.surfaceInset }]}>
-          <View style={s.actionIcon}><Ic name={icon} size={24} color={C.accentBrass} /></View>
-          <Txt size={narrow ? 16.5 : 16} weight="semibold" align="center" color={C.primaryTeal} style={{ alignSelf: 'stretch' }}>{t}</Txt>
-        </Pressable>
-      ))}
+      {ACTIONS.map(([name, icon, go]) => {
+        const listens = smart && name === START.test.t;
+        const t = listens ? SMART_TEST : name;
+        return (
+          <Pressable key={name} onPress={go} accessibilityRole="button" accessibilityLabel={t} style={({ pressed }) => [s.action, narrow && { flexBasis: '45%' }, pressed && { backgroundColor: C.surfaceInset }]}>
+            <View style={s.actionIcon}><Ic name={icon} size={24} color={C.accentBrass} /></View>
+            <Txt size={narrow ? 16.5 : 16} weight="semibold" align="center" color={C.primaryTeal} style={{ alignSelf: 'stretch' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{t}</Txt>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

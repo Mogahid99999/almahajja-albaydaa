@@ -5,7 +5,7 @@ import { Txt } from '@/components/ui';
 import { kindTitle, type Item } from '@/tasmee/results';
 
 import { ar } from '../../model/words';
-import { C, Ic, Link } from '../kit';
+import { C, Ic } from '../kit';
 import { inkOf, quranWord, softOf } from './kind';
 
 export function ReviewStrip({ L, at, onGo, onWhy }: { L: readonly Item[]; at: number; onGo: (i: number) => void; onWhy: () => void }) {
@@ -22,23 +22,26 @@ export function ReviewStrip({ L, at, onGo, onWhy }: { L: readonly Item[]; at: nu
   return (
     <View style={[s.box, { borderColor: inkOf(i.kind) }]}>
       {arrow(at - 1, 'chevron-right', 'الملاحظة السابقة')}
-      <View style={{ flex: 1, gap: 2 }}>
-        <Txt size={12.5} color={C.textMuted} align="center" accessibilityLiveRegion="polite">{`الملاحظة ${ar(at + 1)} من ${ar(L.length)}`}</Txt>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-          <View style={[s.word, { backgroundColor: softOf(i.kind) }]}><Text allowFontScaling={false} numberOfLines={1} style={[quranWord(20), { color: inkOf(i.kind) }]}>{i.word}</Text></View>
-          <View style={{ flexShrink: 1, alignItems: 'flex-start' }}>
-            <Txt size={13} weight="semibold" color={inkOf(i.kind)} numberOfLines={1}>{kindTitle(i.kind)}</Txt>
-            <Link t="لماذا؟" align="right" onPress={onWhy} />
-          </View>
+      <Pressable onPress={onWhy} accessibilityRole="button" accessibilityLabel={`${kindTitle(i.kind)}، ${i.word}، ${i.reason}`} accessibilityHint="لماذا؟" style={({ pressed }) => [s.mid, pressed && { opacity: 0.7 }]}>
+        <View style={s.line}>
+          <Txt size={12.5} weight="semibold" color={inkOf(i.kind)} numberOfLines={1} style={{ flexShrink: 1 }}>{kindTitle(i.kind)}</Txt>
+          <Txt size={12.5} color={C.textMuted} accessibilityLiveRegion="polite">{`الملاحظة ${ar(at + 1)} من ${ar(L.length)}`}</Txt>
         </View>
-      </View>
+        <View style={s.line}>
+          <View style={[s.word, { backgroundColor: softOf(i.kind) }]}><Text allowFontScaling={false} numberOfLines={1} style={[quranWord(19), { color: inkOf(i.kind) }]}>{i.word}</Text></View>
+          <Txt size={13.5} numberOfLines={1} style={{ flex: 1, textAlign: 'left' }}>{i.reason}</Txt>
+          <Ic name="info" size={17} color={C.textMuted} />
+        </View>
+      </Pressable>
       {arrow(at + 1, 'chevron-left', 'الملاحظة التالية')}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  box: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.field, borderWidth: 1.5, borderRadius: 16, marginHorizontal: 10, marginBottom: 6, paddingVertical: 4 },
-  arrow: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
-  word: { borderRadius: 10, paddingHorizontal: 4, maxWidth: 150 },
+  box: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.field, borderWidth: 1.5, borderRadius: 16, marginHorizontal: 10, marginBottom: 6, paddingVertical: 5 },
+  arrow: { width: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
+  mid: { flex: 1, gap: 3 },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  word: { borderRadius: 10, paddingHorizontal: 2, maxWidth: '55%' },
 });

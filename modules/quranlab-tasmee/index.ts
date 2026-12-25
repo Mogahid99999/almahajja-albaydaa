@@ -1,5 +1,5 @@
 /**
- * تسميع engine on the phone (Quran Lab TajweedFormer SDK). Android only for now.
+ * تسميع engine on the phone (Quran Lab TajweedFormer SDK), on Android and iPhone.
  *
  * Reached BY NAME (requireOptionalNativeModule), so an OTA running on a binary
  * without this module simply gets null and the app falls back to the plain تسميع.
@@ -125,6 +125,14 @@ export type QuranLabTasmeeNative = {
   sharingOff(): Promise<boolean>;
   prepare(): Promise<QlModelInfo>;
   diagnose(): Promise<string | null>;
+  /** The stop at a slip, at full strength and as a call for an answer. False = the phone cannot vibrate. */
+  buzz(ms: number): boolean;
+  /** What may keep the phone from vibrating. `ringer`: 0 silent, 1 vibrate, 2 normal. `saving`: battery saving is on. */
+  buzzState(): { motor: boolean; strength: boolean; ringer: number | null; saving: boolean | null };
+  /** How the system last ended the app, newest first (Android 11+; empty before it). `reason` is Android's ApplicationExitInfo reason. */
+  /** A folder of the app readable over the cable, or null. */
+  reportsDir?(): string | null;
+  lastExits(): { reason: number; status: number; importance: number; at: number; pssKb: number; rssKb: number; text: string | null }[];
   reference(surah: number, ayah: number): Promise<QlRefWord[]>;
   calibration(): Promise<string | null>;
   start(source: 'mic' | 'sample', context: string | null): Promise<{ chunkMs: number }>;

@@ -17,6 +17,8 @@ export const START: Record<Start, { t: string; icon: Icon; ask: string; go: stri
   review: { t: 'مراجعة', icon: 'rotate-ccw', ask: 'ماذا تراجع؟', go: 'ابدأ المراجعة' },
   test: { t: 'تسميع', icon: 'mic', ask: 'ماذا تسمّع؟', go: 'ابدأ التسميع' },
 };
+/** What «تسميع» is called where the app itself listens. */
+export const SMART_TEST = 'تسميع ذكي';
 export const cycleDoc = (docs: Map<string, Doc>, key: string): CycleDoc | null =>
   (docs.get(`cycle:${key.replace(/^c:/, '')}`)?.body as CycleDoc | null | undefined) ?? null;
 export function itemName(x: Pick<PlanItem, 'k' | 'key'>, docs: Map<string, Doc>, rv: Wird): string {

@@ -43,6 +43,9 @@ export const ONSET_GAP_MS = 500;
 /** How many leading units of such a word may be missing without a flag (letter + its vowel). */
 const ONSET_UNITS = 2;
 
+/** The model's vocabulary: consonants, «ں», then the vowels from here on. */
+const FIRST_VOWEL = 31;
+
 /** Token «ں» (ikhfa nasal) in the model's fixed vocabulary. */
 const IKHFA_NASAL = 30;
 
@@ -69,6 +72,80 @@ export const ORANGE_FLOOR = 2;
  * instead of 19 (owner's decision 2026-12-24).
  */
 export const LETTER_SWAP_FLOOR = 3.3;
+
+/**
+ * The two hearings must agree: the sounds heard while he recited are nearer to the word WITH the
+ * mistake than to the word itself. The readout alone told testers of mistakes in words that had
+ * been heard whole («ٱليتامى», «يحكم», «هم»: takes of 2026-12-25).
+ */
+function heardToo(form: readonly number[], heard: readonly number[], f: Flagged, i: number): boolean {
+  // The vowel that ends a word is often heard as it should be, not as it was said: there the readout is
+  // believed alone. Five of the owner's known mistakes («أنعمتُ», «ريبُ») are found only so.
+  if (i === form.length - 1 && form[i] >= FIRST_VOWEL) return true;
+  const said = form.slice();
+  if (f.kind === 'sub') said[i] = f.got;
+  else if (f.kind === 'del') said.splice(i, 1);
+  else said.splice(i, 0, f.got);
+  return distance(heard, said) < distance(heard, form);
+}
+
+/**
+ * A note on how the word was joined, not on how it was said. The live hearing took the word as stopped
+ * on («ٱلۡقَلَٰٓئِدْ») and the readout judges it joined to the next («ٱلۡقَلَٰٓئِدَ»). When the next sound came at once,
+ * in the model's next frame, there was no room for the vowel the note is about: fast reading, not a mistake. With
+ * room for it the note stays: all seven known mistakes of this kind had 80 ms or more («أنعمتُ», «ريبُ»).
+ * The same at the start: the hamza of «ٱلۡبَيۡتَ», which is not said when joined. From the owner's fast
+ * al-Maidah 5:2 (2026-12-25).
+ */
+const FRAME_MS = 40;
+function joining(w: JudgeWord, judged: number, live: number, i: number, nextMs: number): boolean {
+  const form = w.forms[judged];
+  const other = w.forms[live];
+  if (other && live !== judged && nextMs <= FRAME_MS) {
+    let same = 0;
+    while (same < form.length && form[same] === other[same]) same++;
+    if (i >= same) return true;
+  }
+  return i < 2 && w.forms.some((f) => f.length < form.length && f.every((u, n) => u === form[n + 2]));
+}
+
+/**
+ * How long a long vowel must be heard on and on, live, for «you drew it too long» to be said. The
+ * readout's length also takes in a pause after the vowel, and now and then is simply wrong: «الحرامَ»
+ * read with 200 ms to its next letter was given 6 counts (a tester, 2026-12-25). Measured: vowels
+ * really drawn were heard for 400–1400 ms, all others for 80 at most.
+ */
+const DRAWN_MS = 200;
+/** How long unit i of the word's form was heard, in ms: of several of the same vowel its own, or the longest when one was not heard. */
+function heldMs(form: readonly number[], i: number, heard: readonly number[], times: readonly HeardTime[], [from, to]: readonly [number, number]): number {
+  const same: number[] = [];
+  for (let t = Math.max(0, from); t <= to; t++) if (heard[t] === form[i] && times[t]) same.push(times[t].lastMs - times[t].firstMs);
+  const before = form.slice(0, i).filter((u) => u === form[i]).length;
+  return same.length === form.filter((u) => u === form[i]).length ? same[before] : Math.max(0, ...same);
+}
+
+/**
+ * A word stopped on may draw its last long vowel 2, 4 or 6 counts, and the readout does not measure it
+ * there. Beyond six is still too long: «ٱلۡكِتَٰبْ» drawn 4.6 and 6 s (the owner, 2026-12-25) was 58 and 60 of
+ * his short vowels; six reciters reached 29 at most, and 4 s.
+ */
+const OVER_SHORTS = 36;
+const OVER_MS = 3000;
+function overdrawn(words: readonly JudgeWord[], r: FollowResult, heard: readonly number[], times: readonly HeardTime[]): number[] {
+  const length = (i: number) => times[i + 1].firstMs - times[i].firstMs;
+  const shorts: number[] = [];
+  for (let i = 0; i + 1 < heard.length; i++) if (heard[i] >= FIRST_VOWEL && heard[i] < FIRST_VOWEL + 3 && length(i) < 600) shorts.push(length(i));
+  if (shorts.length < 3) return [];
+  const short = shorts.sort((a, b) => a - b)[shorts.length >> 1];
+  return words.flatMap((w, k) => {
+    const f = w.forms[r.form[k]];
+    const last = r.span[k][1];
+    if (!f || f.length < 2 || last < 1 || f[f.length - 1] >= FIRST_VOWEL || f[f.length - 2] < FIRST_VOWEL + 3) return [];
+    if (heard[last] !== f[f.length - 1] || heard[last - 1] !== f[f.length - 2]) return [];
+    const ms = length(last - 1);
+    return ms >= OVER_MS && ms >= short * OVER_SHORTS ? [k] : [];
+  });
+}
 
 function distance(a: readonly number[], b: readonly number[]): number {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -182,7 +259,7 @@ export function planSegments(words: readonly JudgeWord[], r: FollowResult, times
 }
 
 export type TajweedNote =
-  | { kind: 'madd'; cls: string; count: number; accepted: number[] }
+  | { kind: 'madd'; cls: string; count: number; accepted: number[]; /** Drawn beyond the longest madd there is. */ over?: boolean }
   | { kind: 'qalqalah'; letter: number; experimental: boolean };
 
 export type FinalMark = WordMark | 'tajweed';
@@ -194,8 +271,13 @@ export type Verdict = {
   tajweed: TajweedNote[][];
 };
 
-/** Madd classes whose readout is weak on correct recitation (Quran Lab: muttasil ≈10 % false flags). */
-export const EXPERIMENTAL_MADD = new Set(['MUTTASIL']);
+/**
+ * Madd classes held back as experimental. None now: muttasil was (Quran Lab: ≈10 % false flags on
+ * correct recitation), but a shortened muttasil then went unsaid, and testers took the madd check
+ * for broken. On our reciters it flagged 3 of 148 correct sites; it is shown as likely, like the
+ * rest (owner 2026-12-25), and the testers' reports tell how often it speaks.
+ */
+export const EXPERIMENTAL_MADD = new Set<string>();
 
 type Flagged = { kind: 'sub' | 'del' | 'ins'; exp: number; got: number };
 
@@ -205,7 +287,7 @@ function siteEdit(s: Flagged, at: number): Edit {
   return { kind: 'ins', got: s.got, at };
 }
 
-export function mergeVerdict(words: readonly JudgeWord[], r: FollowResult, plan: SegmentPlan, j: QlJudgement, opts: { experimental: boolean }): Verdict {
+export function mergeVerdict(words: readonly JudgeWord[], r: FollowResult, plan: SegmentPlan, j: QlJudgement, opts: { experimental: boolean; /** Every sound of the take, as follow() was given it: a note then needs both hearings (see heardToo). */ heard?: readonly number[]; /** When each of them was heard: a natural madd is then called too long only if it was (see DRAWN_MS). */ times?: readonly HeardTime[]; /** More evidence asked of an orange note than the floors below (the dashboard's leniency). */ more?: number }): Verdict {
   const marks: FinalMark[] = r.marks.map((m) => (m === 'slip' ? 'ok' : m));
   const edits: Edit[][] = r.edits.map((e, k) => (r.marks[k] === 'wrong' ? e : []));
   const lostOnset = (k: number, e: { kind: string; at: number }) => plan.onset[k] && e.kind === 'del' && e.at < ONSET_UNITS;
@@ -221,14 +303,25 @@ export function mergeVerdict(words: readonly JudgeWord[], r: FollowResult, plan:
     const at = plan.at[si];
     // Per word, the flagged site that passes its threshold by the widest margin (see ORANGE_FLOOR).
     const best = new Map<number, { f: Flagged; i: number; margin: number }>();
+    // At the start of speech the readout sometimes loses the word's first sounds in a row, not only the first two
+    // («الٓمٓ», the owner's take of 2026-12-25): none of them is a mistake.
+    const lost = new Map<number, number>();
+    for (const s of seg.sites) {
+      const [w, i] = at[s.pos];
+      if (plan.onset[w] && s.flag?.kind === 'del' && i === (lost.get(w) ?? 0)) lost.set(w, i + 1);
+    }
     for (const s of seg.sites) {
       const f = s.flag;
-      if (!f || f.fused < (f.cls === 'cons_sub' ? LETTER_SWAP_FLOOR : ORANGE_FLOOR)) continue;
+      if (!f || f.fused < (f.cls === 'cons_sub' ? LETTER_SWAP_FLOOR : ORANGE_FLOOR) + (opts.more ?? 0)) continue;
       const [w, i] = at[s.pos];
-      if (lostOnset(w, { kind: f.kind, at: i })) continue;
+      if (lostOnset(w, { kind: f.kind, at: i }) || (f.kind === 'del' && i < (lost.get(w) ?? 0))) continue;
       // The ikhfa nasal is ghunna/ikhfa, which Quran Lab has no readout for: never flagged.
       if (s.exp === IKHFA_NASAL || f.got === IKHFA_NASAL) continue;
       if (f.cls === 'cons_del' && !r.edits[w].some((e) => e.kind === 'del' && e.at === i && e.exp === s.exp)) continue;
+      const [from, to] = r.span[w];
+      const nextMs = opts.times?.[to] && opts.times[to + 1] ? opts.times[to + 1].firstMs - opts.times[to].firstMs : Infinity;
+      if (opts.heard && joining(words[w], plan.form[w], r.form[w], i, nextMs)) continue;
+      if (opts.heard && !heardToo(words[w].forms[plan.form[w]], opts.heard.slice(from, to + 1), { kind: f.kind, exp: s.exp, got: f.got }, i)) continue;
       const b = best.get(w);
       if (!b || f.margin > b.margin) best.set(w, { f: { kind: f.kind, exp: s.exp, got: f.got }, i, margin: f.margin });
     }
@@ -241,7 +334,8 @@ export function mergeVerdict(words: readonly JudgeWord[], r: FollowResult, plan:
       if (!m.flagged) continue;
       const experimental = EXPERIMENTAL_MADD.has(m.cls);
       if (experimental && !opts.experimental) continue;
-      const w = at[m.pos][0];
+      const [w, unit] = at[m.pos];
+      if (m.cls === 'FIXED2' && opts.heard && opts.times && heldMs(words[w].forms[plan.form[w]], unit, opts.heard, opts.times, r.span[w]) < DRAWN_MS) continue;
       const entry = plan.segments[si].madd.find((x) => x.pos === m.pos);
       tajweed[w].push({ kind: 'madd', cls: m.cls, count: m.count, accepted: entry?.accepted ?? [] });
     }
@@ -254,6 +348,9 @@ export function mergeVerdict(words: readonly JudgeWord[], r: FollowResult, plan:
       }
     }
   });
+  if (opts.heard && opts.times)
+    for (const k of overdrawn(words, r, opts.heard, opts.times))
+      if (!tajweed[k].some((t) => t.kind === 'madd')) tajweed[k].push({ kind: 'madd', cls: 'FREE', count: 8, accepted: [2, 4, 6], over: true });
   tajweed.forEach((t, w) => {
     if (t.length && marks[w] === 'ok') marks[w] = 'tajweed';
   });

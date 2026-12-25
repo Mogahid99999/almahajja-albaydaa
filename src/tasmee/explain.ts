@@ -7,8 +7,10 @@
  * long ones. Always worded as likely («يُرجَّح»), never as a ruling: the engine can
  * be wrong, and Quran Lab's terms ask that its output not be presented as one.
  */
+import { toArabicDigits as ar } from '@/lib/format';
+
 import type { Edit, WordMark } from './follow';
-import type { TajweedNote } from './judge';
+import { EXPERIMENTAL_MADD, type TajweedNote } from './judge';
 
 const SHORT: Record<string, string> = { a: 'الفتحة', i: 'الكسرة', u: 'الضمة' };
 const LONG: Record<string, string> = { aa: 'مدّ الألف', ii: 'مدّ الياء', uu: 'مدّ الواو' };
@@ -40,7 +42,7 @@ export function explainEdit(e: Edit, name: (id: number) => string): string {
     const exp = name(e.exp);
     if (isLong(exp)) return `أسقطت ${LONG[exp]}`;
     if (isShort(exp)) return `أسقطت ${SHORT[exp]}`;
-    return `لم يظهر حرف ${sound(exp)}`;
+    return `لم تُظهر حرف ${sound(exp)}`;
   }
   const got = name(e.got);
   if (isVowel(got)) return `زدت ${sound(got)}`;
@@ -67,16 +69,17 @@ const MADD_NAME: Record<string, string> = {
 const counts = (xs: readonly number[]) => {
   const u = [...new Set(xs)].sort((a, b) => a - b);
   if (!u.length) return '';
-  if (u.length > 1 && u[u.length - 1] - u[0] === u.length - 1) return `من ${u[0]} إلى ${u[u.length - 1]} حركات`;
-  return u.length === 1 ? (u[0] === 2 ? 'حركتان' : `${u[0]} حركات`) : `${u.join(' أو ')} حركات`;
+  if (u.length > 1 && u[u.length - 1] - u[0] === u.length - 1) return `من ${ar(u[0])} إلى ${ar(u[u.length - 1])} حركات`;
+  return u.length === 1 ? (u[0] === 2 ? 'حركتان' : `${ar(u[0])} حركات`) : `${u.map(ar).join(' أو ')} حركات`;
 };
 
 /** One tajweed note → one sentence. */
 export function explainTajweed(t: TajweedNote, name: (id: number) => string): string {
   if (t.kind === 'madd') {
+    if (t.over) return 'يُرجَّح أنك أطلت المد عند الوقف فوق ست حركات، وهي أقصى ما يُمد إليه هنا.';
     const what = MADD_NAME[t.cls] ?? 'المد';
-    const tag = t.cls === 'MUTTASIL' ? ' (فحص تجريبي)' : '';
-    const said = t.count === 2 ? 'نحو حركتين' : `نحو ${t.count} حركات`;
+    const tag = EXPERIMENTAL_MADD.has(t.cls) ? ' (فحص تجريبي)' : '';
+    const said = t.count === 2 ? 'نحو حركتين' : `نحو ${ar(t.count)} حركات`;
     const verb = t.accepted.length && t.count < Math.min(...t.accepted) ? 'قصّرت' : 'أطلت';
     return `يُرجَّح أنك ${verb} ${what}: قرأته ${said}، ومقداره هنا ${counts(t.accepted)}.${tag}`;
   }
@@ -86,7 +89,7 @@ export function explainTajweed(t: TajweedNote, name: (id: number) => string): st
 
 /** What the automatic check covers, shown with the results (owner 2026-12-23: «سنوضح للطالب كل شيئ»). */
 export const COVERAGE_NOTE =
-  'يتحقّق التطبيق من الحفظ ومخارج الحروف والحركات ومقدار المد، والقلقلة تجريبيًا؛ أما الغنّة والإخفاء والإدغام والتفخيم والترقيق فتؤخذ عن الشيخ.';
+  'يتحقّق التطبيق من الحفظ ومخارج الحروف والحركات ومقدار المد؛ أما الغنّة والإخفاء والإدغام والتفخيم والترقيق فتؤخذ عن شيخ.';
 
 /** Shown under every explanation. */
-export const AI_NOTE = 'تنبيه آلي وقد يخطئ؛ والمرجع المصحف والشيخ.';
+export const AI_NOTE = 'تنبيه آلي وقد يخطئ؛ فراجع المصحف، واعرض قراءتك على شيخ.';

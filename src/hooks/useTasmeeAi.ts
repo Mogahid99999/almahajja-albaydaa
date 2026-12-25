@@ -1,28 +1,30 @@
 /**
- * Whether the hifz session may listen (smart تسميع): the remote switch is not off, the phone
- * is an Android one, and this binary carries the engine. Otherwise the session is as before.
- *
- * Read from the query cache itself (it is kept between openings, so the last answer holds
- * offline), not through a query observer: the session screens are also drawn where there is
- * no query provider around them.
+ * Whether the hifz session may listen (smart تسميع): the dashboard has it on for this student
+ * and has not withdrawn it from this phone (src/tasmee/remote.ts), and this binary carries the
+ * engine (Android and iPhone; never the web). Otherwise the session is as before.
  */
-import { useEffect, useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 
-import { getTasmeeAiEnabled } from '@/api/appContent';
-import { queryKeys } from '@/constants/queryKeys';
-import { queryClient } from '@/lib/queryClient';
+import { phoneMay, refreshRemote, thisPhone, useRemote } from '@/tasmee/remote';
+import { flushShare } from '@/tasmee/share';
+import { flushTasmeeUsage } from '@/tasmee/usage';
 
 import { quranLabTasmee } from '../../modules/quranlab-tasmee';
 
-const subscribe = (notify: () => void) => queryClient.getQueryCache().subscribe(notify);
-const read = () => queryClient.getQueryData<boolean>(queryKeys.tasmeeAi);
-
+const look = () => {
+  void refreshRemote();
+  void flushTasmeeUsage();
+  void flushShare();
+};
 export function useTasmeeAi(): { available: boolean } {
-  const here = Platform.OS === 'android' && !!quranLabTasmee?.isSupported();
-  const flag = useSyncExternalStore(subscribe, read, read);
+  const here = Platform.OS !== 'web' && !!quranLabTasmee?.isSupported();
+  const r = useRemote((s) => s.now);
   useEffect(() => {
-    if (here) void queryClient.fetchQuery({ queryKey: queryKeys.tasmeeAi, queryFn: getTasmeeAiEnabled, staleTime: 3_600_000 }).catch(() => {});
+    if (!here) return;
+    look();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && look());
+    return () => sub.remove();
   }, [here]);
-  return { available: here && flag !== false };
+  return { available: here && r.on && phoneMay(r, thisPhone()) };
 }

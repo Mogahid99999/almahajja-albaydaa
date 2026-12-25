@@ -14,6 +14,7 @@ const times = Array.from({ length: 12 }, (_, i) => ({ firstMs: i * 100, lastMs: 
 const base = (over: Partial<FollowResult> = {}): FollowResult => ({
   current: 4,
   marks: ['ok', 'ok', 'ok', 'ok'],
+  solid: [true, true, true, true],
   diffs: [[3, 0], [2, 0], [2, 0], [3, 0]],
   form: [0, 0, 0, 0],
   extra: 0,
@@ -115,7 +116,7 @@ describe('judge: the two methods together', () => {
     expect(v.edits[1]).toEqual([{ kind: 'sub', exp: 4, got: 5, at: 0 }]);
   });
 
-  it('a long madd is a tajweed note; the weak muttasil check only when experimental is on', () => {
+  it('a long madd and a shortened muttasil are tajweed notes, said as likely', () => {
     const r = base();
     const p = planSegments(words, r, times);
     const j = {
@@ -126,12 +127,12 @@ describe('judge: the two methods together', () => {
       ],
     };
     const off = mergeVerdict(words, r, p, j, { experimental: false });
-    expect(off.marks).toEqual(['ok', 'tajweed', 'ok', 'ok']);
+    expect(off.marks).toEqual(['ok', 'tajweed', 'ok', 'tajweed']);
     const on = mergeVerdict(words, r, p, j, { experimental: true });
     expect(on.marks[3]).toBe('tajweed');
-    expect(explainTajweed(off.tajweed[1][0], name)).toBe('يُرجَّح أنك أطلت المد الطبيعي: قرأته نحو 4 حركات، ومقداره هنا حركتان.');
+    expect(explainTajweed(off.tajweed[1][0], name)).toBe('يُرجَّح أنك أطلت المد الطبيعي: قرأته نحو ٤ حركات، ومقداره هنا حركتان.');
     expect(explainTajweed(on.tajweed[3][0], name)).toBe(
-      'يُرجَّح أنك قصّرت المد المتصل: قرأته نحو حركتين، ومقداره هنا من 4 إلى 6 حركات. (فحص تجريبي)',
+      'يُرجَّح أنك قصّرت المد المتصل: قرأته نحو حركتين، ومقداره هنا من ٤ إلى ٦ حركات.',
     );
   });
   const site = (pos: number, exp: number, cls: string, kind: 'sub' | 'del', got: number, fused: number, margin: number, flagged = true) => ({
@@ -171,6 +172,81 @@ describe('judge: the two methods together', () => {
     expect(judged(base(), s).marks[1]).toBe('ok');
     const heardWithout = base({ marks: ['ok', 'slip', 'ok', 'ok'], edits: [[], [{ kind: 'del', exp: 4, at: 0 }], [], []] });
     expect(judged(heardWithout, s).marks[1]).toBe('slip');
+  });
+
+  // The testers' takes of 2026-12-25: a word read well was given a note the first hearing did not have.
+  describe('with what was heard live: a note needs both hearings', () => {
+    const both = (heard: number[], s: ReturnType<typeof site>) =>
+      mergeVerdict(words, base(), planSegments(words, base(), times), { wordTaus: {}, segments: [{ sites: [s], tajweed: {} }, { sites: [], tajweed: {} }] }, { experimental: false, heard }).marks[0];
+    const vowel = site(1, 31, 'vowel_sub', 'sub', 32, 9, 5);
+
+    it('heard right the first time: no note', () => {
+      expect(both([2, 31, 3, 4, 34, 5, 32, 6, 36, 7], vowel)).toBe('ok');
+    });
+
+    it('heard with the same mistake both times: the note stays', () => {
+      expect(both([2, 32, 3, 4, 34, 5, 32, 6, 36, 7], vowel)).toBe('slip');
+    });
+
+    it('the vowel that ends a word is believed from the second hearing alone', () => {
+      expect(
+        mergeVerdict(words, base(), planSegments(words, base(), times), { wordTaus: {}, segments: [{ sites: [site(4, 34, 'vowel_sub', 'sub', 32, 9, 5)], tajweed: {} }, { sites: [], tajweed: {} }] }, { experimental: false, heard: [2, 31, 3, 4, 34, 5, 32, 6, 36, 7] }).marks[1],
+      ).toBe('slip');
+    });
+  });
+
+  // «الحرام» (al-Maidah 5:2), Honor BRP-NX1, 2026-12-25: two counts read, «6 حركات» said.
+  it('a natural madd is «too long» only when it was heard long', () => {
+    const p = planSegments(words, base(), times);
+    const j = { wordTaus: {}, segments: [{ sites: [], tajweed: { madd: [{ pos: 4, cls: 'FIXED2', ratio: 27.8, count: 6, flagged: true }] } }, { sites: [], tajweed: {} }] };
+    const heard = [2, 31, 3, 4, 34, 5, 32, 6, 36, 7];
+    const marks = (held: number) => mergeVerdict(words, base(), p, j, { experimental: false, heard, times: times.map((t, i) => (i === 4 ? { firstMs: t.firstMs, lastMs: t.firstMs + held } : t)) }).marks[1];
+    expect(marks(40)).toBe('ok');
+    expect(marks(1400)).toBe('tajweed');
+  });
+
+  // «ٱلۡكِتَٰبْ» (al-Baqarah 2:2) drawn 4.6 s and stopped on: no note was given (the owner, 2026-12-25).
+  it('a stop drawn beyond six counts is a note; up to six is free', () => {
+    const w1: JudgeWord[] = [{ forms: [[2, 31, 3, 32, 4, 31, 5, 33, 6, 34, 7]], ayah: 1, madd: [] }];
+    const heard = w1[0].forms[0];
+    const r = base({ marks: ['ok'], solid: [true], diffs: [[11, 0]], form: [0], edits: [[]], span: [[0, 10]], current: 1 });
+    const run = (ms: number) => {
+      const t = heard.map((_, i) => { const at = i * 80 + (i === 10 ? ms - 80 : 0); return { firstMs: at, lastMs: at }; });
+      return mergeVerdict(w1, r, planSegments(w1, r, t), { wordTaus: {}, segments: [{ sites: [], tajweed: {} }] }, { experimental: false, heard, times: t });
+    };
+    expect(run(2200).marks[0]).toBe('ok');
+    expect(run(4600).marks[0]).toBe('tajweed');
+    expect(explainTajweed(run(4600).tajweed[0][0], name)).toContain('فوق ست حركات');
+  });
+
+  describe('how a word was joined (al-Maidah 5:2 read fast, 2026-12-25)', () => {
+    // «ٱلۡقَلَٰٓئِدَ» heard live without its last vowel; the readout judges the joined form.
+    const w2: JudgeWord[] = [
+      { forms: [[2, 31, 3, 31], [2, 31, 3]], wasl: [true, false], ayah: 1, madd: [] },
+      { forms: [[2, 31, 5, 32], [5, 32]], ayah: 1, madd: [] },
+    ];
+    const r = base({ marks: ['ok', 'ok'], solid: [true, true], diffs: [[3, 0], [4, 0]], form: [1, 0], edits: [[], []], span: [[0, 2], [3, 6]], current: 2 });
+    const heard = [2, 31, 3, 2, 31, 5, 32];
+    const run = (nextMs: number, s: ReturnType<typeof site>) => {
+      const t = heard.map((_, i) => ({ firstMs: i < 3 ? i * 80 : 160 + nextMs + (i - 3) * 80, lastMs: i < 3 ? i * 80 : 160 + nextMs + (i - 3) * 80 }));
+      return mergeVerdict(w2, r, planSegments(w2, r, t), { wordTaus: {}, segments: [{ sites: [s], tajweed: {} }] }, { experimental: false, heard, times: t }).marks;
+    };
+    const last = site(3, 31, 'vowel_sub', 'sub', 32, 5, 5);
+
+    it('the next sound came at once: nothing is said of the vowel between', () => {
+      expect(run(40, last)[0]).toBe('ok');
+    });
+
+    it('there was room for the vowel: the note stays («أنعمتُ»)', () => {
+      expect(run(80, last)[0]).toBe('slip');
+    });
+  });
+
+  it('sounds lost in a row at the start of speech are no mistake («الٓمٓ»)', () => {
+    const s = [0, 1, 2].map((p) => site(p, words[0].forms[0][p], 'cons_del', 'del', -1, 9, 6));
+    const r = base({ marks: ['slip', 'ok', 'ok', 'ok'], edits: [[{ kind: 'del', exp: 3, at: 2 }], [], [], []] });
+    expect(judged(r, s).marks[0]).toBe('ok');
+    expect(judged(r, s.slice(2)).marks[0]).toBe('slip');
   });
 
   it('the first word said starts after silence even when a stray sound precedes it', () => {

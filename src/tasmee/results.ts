@@ -10,7 +10,10 @@ import { explainTajweed, explainWord } from './explain';
 import type { TakeResult } from './useListen';
 
 export type NoteKind = 'hifz' | 'letters' | 'madd';
-/** One row: the word (the first of them, when several were revealed together), what happened, where. */
+/**
+ * One note: a word, or the words of one ayah that follow one another and went the same way
+ * (left out together, revealed together…). `word` is what is shown of them, `k` the first.
+ */
 export type Item = { kind: NoteKind; k: number; ks: number[]; word: string; reason: string; place: string; g: number };
 export type Summary = {
   title: string;
@@ -39,24 +42,47 @@ export function kindsOf(t: TakeResult): (NoteKind | null)[] {
   });
 }
 
+type Cause = 'peeked' | 'skipped' | 'wrong' | 'fixed' | 'told' | 'voiced';
+/** What happened to the words of one memorization note, in the student's words. */
+const HIFZ: Record<Cause, (n: number, whole: boolean) => string> = {
+  skipped: (n, whole) => (whole ? 'تركت الآية كلها' : n === 1 ? 'تركتها' : `تركت ${nWordsObj(n)}`),
+  peeked: (n, whole) => (whole ? 'كشفت الآية كلها' : n === 1 ? 'كشفتها' : `كشفت ${nWordsObj(n)}`),
+  told: (n) => (n === 1 ? 'سكتَّ عندها ففُتح عليك' : `سكتَّ عندها ففُتح عليك في ${nWordsObj(n)}`),
+  voiced: (n) => (n === 1 ? 'أخطأت فيها فصحّحها لك التطبيق' : 'أخطأت فيها فصحّحها لك التطبيق'),
+  wrong: (n) => (n === 1 ? 'قرأت كلمة أخرى مكانها' : 'قرأت كلمات أخرى مكانها'),
+  fixed: (n) => (n === 1 ? 'تعثّرت فيها ثم صحّحتها' : 'تعثّرت فيها ثم صحّحتها'),
+};
+/** A long run is shown by its two ends. */
+const shownOf = (ws: string[]): string => (ws.length <= 4 ? ws.join(' ') : `${ws[0]} ${ws[1]} … ${ws[ws.length - 1]}`);
+
 export function summarize(t: TakeResult): Summary {
   const name = (id: number) => t.tokens[id] ?? '';
   const kinds = kindsOf(t);
   const peeked = new Set(t.peeked);
+  const told = new Set(t.told);
+  const voiced = new Set(t.voiced);
+  const inAyah = new Map<number, number>();
+  for (const w of t.words) inAyah.set(w.g, (inAyah.get(w.g) ?? 0) + 1);
   const items: Item[] = [];
+  /** The run of memorization notes being gathered, and what happened to its words. */
+  let run: { item: Item; cause: Cause } | null = null;
   t.words.forEach((w, k) => {
     const kind = kinds[k];
     if (!kind) return;
-    const row = (kd: NoteKind, reason: string) => items.push({ kind: kd, k, ks: [k], word: w.text, reason, place: placeOf(w.g), g: w.g });
+    const row = (kd: NoteKind, reason: string): Item => {
+      const item = { kind: kd, k, ks: [k], word: w.text, reason, place: placeOf(w.g), g: w.g };
+      items.push(item);
+      return item;
+    };
     if (kind === 'hifz') {
-      if (peeked.has(k)) {
-        // Words revealed together (an ayah, or one after another) are one note.
-        const last = items[items.length - 1];
-        if (last?.kind === 'hifz' && last.g === w.g && peeked.has(last.k) && last.ks[last.ks.length - 1] === k - 1) {
-          last.ks.push(k);
-          last.reason = `كشفت ${nWordsObj(last.ks.length)} من هنا`;
-        } else row('hifz', 'كشفتها');
-      } else row('hifz', w.mark === 'skipped' ? 'تركتها' : w.mark === 'wrong' ? 'قرأت كلمة أخرى مكانها' : 'تعثّرت فيها ثم صحّحتها');
+      const cause: Cause = voiced.has(k) ? 'voiced' : told.has(k) ? 'told' : peeked.has(k) ? 'peeked' : w.mark === 'skipped' ? 'skipped' : w.mark === 'wrong' ? 'wrong' : 'fixed';
+      // Words of one ayah, one after another, that went the same way are one note.
+      const i = run?.item;
+      if (run && i && run.cause === cause && i.g === w.g && i.ks[i.ks.length - 1] === k - 1) {
+        i.ks.push(k);
+        i.word = shownOf(i.ks.map((x) => t.words[x].text));
+        i.reason = HIFZ[cause](i.ks.length, i.ks.length === inAyah.get(w.g));
+      } else run = { item: row('hifz', HIFZ[cause](1, inAyah.get(w.g) === 1)), cause };
       return;
     }
     if (kind === 'letters') row('letters', explainWord('slip', w.edits, name) ?? 'يُرجَّح أن في هذه الكلمة اختلافًا عن المحفوظ، راجعها.');
@@ -85,3 +111,27 @@ export function notesLine(s: Summary): string {
 
 /** The ayat of the memorization notes, each once. */
 export const hifzAyat = (s: Summary): number[] => [...new Set(s.items.filter((i) => i.kind === 'hifz').map((i) => i.g))];
+
+const letters = (s: string): number => s.match(/[\u0621-\u064A\u0671]/g)?.length ?? 1;
+/**
+ * How far into its ayah (0..1) a reciter should begin so that the note's first word is heard with
+ * what leads to it: two words early, and a little more. 0: from the ayah's beginning.
+ */
+export function leadIn(t: TakeResult, i: Item): number {
+  const ws = t.words.flatMap((w, k) => (w.g === i.g ? [{ k, n: letters(w.text) }] : []));
+  const at = ws.findIndex((w) => w.k === i.k) - 2;
+  if (at <= 0) return 0;
+  const sum = (xs: typeof ws) => xs.reduce((n, w) => n + w.n, 0);
+  return Math.max(0, sum(ws.slice(0, at)) / sum(ws) - 0.05);
+}
+
+/** The notes of one kind, ayah by ayah, in the order of the passage. */
+export function byAyah(items: readonly Item[]): { g: number; place: string; items: Item[] }[] {
+  const out: { g: number; place: string; items: Item[] }[] = [];
+  for (const i of items) {
+    const last = out[out.length - 1];
+    if (last?.g === i.g) last.items.push(i);
+    else out.push({ g: i.g, place: i.place, items: [i] });
+  }
+  return out;
+}

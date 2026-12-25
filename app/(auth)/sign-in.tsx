@@ -1,9 +1,10 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Pressable, View } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 
+import { AuthTabs, GuestSkip } from '@/components/auth/AuthTabs';
 import { SupportContactLink } from '@/components/SupportContactLink';
 import { CountryCodeButton } from '@/components/ui/PhoneInput';
 import { DEFAULT_COUNTRY_CODE } from '@/constants/countries';
@@ -52,9 +53,10 @@ export default function SignInScreen() {
     <Screen scroll contentStyle={{ flexGrow: 1 }} bottomPad={40} keyboardShouldPersistTaps="handled">
       {/* Brand — marginTop (not container paddingTop, which would displace the
           status-bar scrim) gives the logo breathing room from the top edge. */}
-      <View style={{ alignItems: 'center', marginTop: 28, marginBottom: 28 }}>
-        <Logo size={56} />
-        <Txt weight="display" size={26} color={colors.primaryTeal} style={{ marginTop: 14 }}>
+      <GuestSkip />
+      <View style={{ alignItems: 'center', marginTop: 10, marginBottom: 24 }}>
+        <Logo size={64} />
+        <Txt weight="display" size={26} color={colors.primaryTeal} style={{ marginTop: 12 }}>
           المَحجّة البَيْضَاء
         </Txt>
         <Txt size={12} color={colors.textGhost} style={{ marginTop: 4 }}>
@@ -64,14 +66,12 @@ export default function SignInScreen() {
 
       <Card style={{ padding: 20, overflow: 'hidden' }}>
         <ConcentricMotif size={180} color="rgba(31,74,66,0.05)" style={{ top: -40 }} />
-        <Txt weight="semibold" size={16} style={[arabicTextStyle, { marginBottom: 16 }]}>
-          تسجيل الدخول
-        </Txt>
+        <AuthTabs now="sign-in" />
 
         <Field label="البريد الإلكتروني أو رقم الهاتف">
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {needsCountry ? (
-              <CountryCodeButton countryCode={countryCode} onChange={setCountryCode} height={46} />
+              <CountryCodeButton countryCode={countryCode} onChange={setCountryCode} height={50} />
             ) : null}
             <TextInput
               value={identifier}
@@ -107,8 +107,16 @@ export default function SignInScreen() {
           </View>
         </Field>
 
+        <Link href="/reset-password" asChild>
+          <Pressable hitSlop={8} style={{ alignSelf: 'flex-end', marginTop: -4, marginBottom: 16 }}>
+            <Txt size={13.5} weight="medium" color={colors.accentBrassMuted}>
+              نسيت كلمة المرور؟
+            </Txt>
+          </Pressable>
+        </Link>
+
         {signIn.isError ? (
-          <Txt size={12} color={colors.stateDanger} style={{ marginBottom: 10 }}>
+          <Txt size={13} color={colors.stateDanger} style={[arabicTextStyle, { marginBottom: 10, lineHeight: 21 }]}>
             {arabicAuthError(signIn.error)}
           </Txt>
         ) : null}
@@ -120,60 +128,19 @@ export default function SignInScreen() {
             {
               backgroundColor: colors.primaryTeal,
               borderRadius: radius.input,
-              paddingVertical: 14,
+              height: 50,
               alignItems: 'center',
+              justifyContent: 'center',
               opacity: signIn.isPending ? 0.7 : 1,
             },
             shadows.button,
           ]}
         >
-          <Txt weight="semibold" size={15} color={colors.onTealPrimary}>
+          <Txt weight="semibold" size={16} color={colors.onTealPrimary}>
             {signIn.isPending ? 'جارٍ الدخول…' : 'دخول'}
           </Txt>
         </Pressable>
-
-        <Link href="/reset-password" asChild>
-          <Pressable hitSlop={8} style={{ alignItems: 'center', marginTop: 16 }}>
-            <Txt size={12.5} weight="medium" color={colors.accentBrassMuted}>
-              نسيت كلمة المرور؟
-            </Txt>
-          </Pressable>
-        </Link>
       </Card>
-
-      {/* New users → register (links name+email+password onto the guest account) */}
-      <Link href="/register" asChild>
-        <Pressable hitSlop={8} style={{ alignItems: 'center', marginTop: 18 }}>
-          <Txt size={12.5} color={colors.textMuted}>
-            ليس لديك حساب؟{' '}
-            <Txt size={12.5} weight="semibold" color={colors.accentBrassMuted}>
-              إنشاء حساب
-            </Txt>
-          </Txt>
-        </Pressable>
-      </Link>
-
-      {/* Guest-first (CLAUDE.md): a guest session already exists behind this
-          screen (SessionGate), so "continue as guest" never signs anything in
-          or out — it just leaves the sign-in screen. `back()` returns to
-          wherever the student came from (e.g. رحلتي العلمية's gate pushed this
-          screen); when there's nothing to go back to (e.g. this screen was
-          reached via `replace` right after signing out), land on Home instead.
-          Native only — web IS the staff/admin dashboard with no guest session,
-          so AuthGate would just bounce a "guest" tap straight back here. */}
-      {Platform.OS !== 'web' ? (
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="المتابعة كضيف دون تسجيل الدخول"
-          style={({ pressed }) => [{ alignItems: 'center', marginTop: 16 }, pressed && { opacity: 0.6 }]}
-        >
-          <Txt size={12.5} color={colors.textGhost}>
-            المتابعة كضيف
-          </Txt>
-        </Pressable>
-      ) : null}
 
       {/* Support contact — only when an admin has set the link (empty = hidden) */}
       <SupportContactLink style={{ marginTop: 22 }} />
@@ -205,7 +172,7 @@ const arabicTextStyle = {
 };
 
 const inputStyle = {
-  height: 46,
+  height: 50,
   borderWidth: 1,
   borderColor: colors.borderSand2,
   borderRadius: radius.input,
@@ -214,7 +181,7 @@ const inputStyle = {
   textAlign: visualLeftTextAlign as 'left' | 'right',
   writingDirection: 'ltr' as const,
   fontFamily: fonts.body,
-  fontSize: 14,
+  fontSize: 15,
   color: colors.textInk,
 };
 
@@ -223,7 +190,7 @@ const inputStyle = {
 const pwWrapStyle = {
   flexDirection: 'row' as const,
   alignItems: 'center' as const,
-  height: 46,
+  height: 50,
   borderWidth: 1,
   borderColor: colors.borderSand2,
   borderRadius: radius.input,
@@ -237,6 +204,6 @@ const pwInputStyle = {
   textAlign: visualLeftTextAlign as 'left' | 'right',
   writingDirection: 'ltr' as const,
   fontFamily: fonts.body,
-  fontSize: 14,
+  fontSize: 15,
   color: colors.textInk,
 };

@@ -1,9 +1,10 @@
+import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
-import { Platform, StatusBar, View } from 'react-native';
+import { Platform, Pressable, StatusBar, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, spacing } from '@/constants/theme';
+import { colors, radius, spacing } from '@/constants/theme';
 import { IconButton, Logo, Txt } from '@/components/ui';
 import { FeedbackSheet } from '@/components/feedback/FeedbackSheet';
 import { useCurrentUser } from '@/hooks/useAuth';
@@ -60,12 +61,28 @@ export function HomeHeader() {
         {/* Left: تسجيل الدخول (guests only) + إرسال ملاحظة */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           {isGuest ? (
-            <IconButton
-              icon="log-in"
-              variant="ghost"
+            // A word, not an icon alone: guests did not read the bare arrow as «sign in».
+            <Pressable
               onPress={() => router.push('/sign-in')}
+              accessibilityRole="button"
               accessibilityLabel="تسجيل الدخول"
-            />
+              hitSlop={6}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                height: 36,
+                paddingHorizontal: 13,
+                borderRadius: radius.pill,
+                backgroundColor: colors.primaryTeal,
+                opacity: pressed ? 0.85 : 1,
+              })}
+            >
+              <Feather name="user" size={15} color={colors.onTealPrimary} />
+              <Txt size={13.5} weight="semibold" color={colors.onTealPrimary}>
+                دخول
+              </Txt>
+            </Pressable>
           ) : null}
           <IconButton
             icon="message-circle"

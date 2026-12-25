@@ -17,6 +17,8 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { useFonts } from 'expo-font';
 import {
   Stack,
+  useGlobalSearchParams,
+  usePathname,
   useRootNavigationState,
   useRouter,
   useSegments,
@@ -25,7 +27,6 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   AppState,
   I18nManager,
@@ -45,6 +46,7 @@ import { getResumeTarget } from '@/api/progress';
 import { useCurrentUserId } from '@/hooks/useCurrentUserId';
 import { usePushTokenRegistration } from '@/hooks/usePushTokenRegistration';
 import { forcedSignOutCleanup, useCurrentUser, useEnsureSession } from '@/hooks/useAuth';
+import { BrandSplash, SPLASH_INTRO_MS } from '@/components/BrandSplash';
 import { Logo } from '@/components/ui/Logo';
 import { StartHereCard } from '@/components/onboarding/StartHereCard';
 import { TourCard } from '@/components/onboarding/TourCard';
@@ -54,6 +56,7 @@ import { appPopupPending } from '@/stores/appPopupStore';
 import { useCelebrationStore } from '@/stores/celebrationStore';
 import { useTourStore } from '@/stores/tourStore';
 import { setStoreReviewBlocker } from '@/lib/storeReview';
+import { hrefOf, useAutoUpdate, useOpeningUpdate } from '@/lib/autoUpdate';
 import { colors, radius } from '@/constants/theme';
 import {
   addResponseListener,
@@ -199,26 +202,6 @@ if (Platform.OS !== 'web' && !I18nManager.isRTL && !isExpoGo) {
 // «البث المباشر» (V23): one-time LiveKit registerGlobals, deferred past boot; no-op on web.
 initLiveKit();
 
-/** Calm branded opening screen — the logo over the sand background, with a quiet
- *  spinner beneath. Shown while fonts load and while the session is established,
- *  so the app opens on the brand (Task 8). */
-function BootLoader() {
-  return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: colors.bgSand,
-        gap: 28,
-      }}
-    >
-      <Logo size={88} />
-      <ActivityIndicator color={colors.primaryTeal} />
-    </View>
-  );
-}
-
 /**
  * Guest-first boot gate (Task 1). Every install has a session — a silent
  * anonymous one is created on boot when none exists. We hold the app behind a
@@ -329,6 +312,12 @@ function SessionGate({
   // 9). Combined with fontsLoaded (not gated separately beforehand) so the anon
   // sign-in network round-trip and the font load happen in PARALLEL — total
   // boot time is max(fonts, session), not fonts-then-session (P5 perf plan).
+  // The opening is drawn whole before the app goes on (phones only: the web is the staff dashboard).
+  const [introDone, setIntroDone] = useState(Platform.OS === 'web');
+  useEffect(() => {
+    const t = setTimeout(() => setIntroDone(true), SPLASH_INTRO_MS);
+    return () => clearTimeout(t);
+  }, []);
   const sessionReady = deriveBootReady({
     isWeb: Platform.OS === 'web',
     isLoading,
@@ -336,7 +325,10 @@ function SessionGate({
     ensureErrored: ensure.isError,
     timedOut: bootTimedOut,
   });
-  if (!fontsLoaded || !sessionReady) return <BootLoader />;
+  const ready = fontsLoaded && sessionReady && introDone;
+  // An update of ours is taken now, before he is on any screen (src/lib/autoUpdate.ts).
+  const updating = useOpeningUpdate(ready);
+  if (!ready || updating) return <BrandSplash named={fontsLoaded} note={updating === 'updating' ? 'جارٍ تحديث التطبيق…' : undefined} />;
   return <>{children}</>;
 }
 
@@ -407,6 +399,20 @@ function AuthGate() {
     }
   }, [user, segments, router, navState?.key]);
 
+  return null;
+}
+
+/** Starts a downloaded over-the-air update by itself, when it interrupts nothing (src/lib/autoUpdate.ts). */
+function AutoUpdate() {
+  const path = usePathname();
+  const params = useGlobalSearchParams<Record<string, string>>();
+  const router = useRouter();
+  useAutoUpdate(
+    path,
+    hrefOf(path, params),
+    () => storeUpdatePromptPending() || appPopupPending() || useTourStore.getState().isActive || useTourStore.getState().startHereVisible || !!useCelebrationStore.getState().current,
+    (href) => router.push(href as Parameters<typeof router.push>[0]),
+  );
   return null;
 }
 
@@ -808,6 +814,7 @@ export default function RootLayout() {
             <>
               <AuthGate />
               <NotificationsBootstrap />
+              {Platform.OS !== 'web' && <AutoUpdate />}
               <TourCard />
               <StartHereCard />
               <StoreUpdatePrompt />

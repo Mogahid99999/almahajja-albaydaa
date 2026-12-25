@@ -6,10 +6,17 @@ plugins {
 group = 'expo.modules.quranlabtasmee'
 version = '0.1.0'
 
-// The Quran Lab key is read at build time from the project's .env (never committed).
-// Lab builds (applicationId …hifzlab, debug-keystore signed) use QURANLAB_KEY_DEV;
-// store builds will use QURANLAB_KEY (production, bound to com.riwaqalilm.app).
+// The Quran Lab key goes in at build time and is never committed.
+// Store builds (EAS, profile «production») take QURANLAB_KEY from the build service's own variables: the .env
+// file is not sent there. It is bound to com.riwaqalilm.app. Without it the build stops, rather than going
+// out with the listening missing.
+// Lab builds on this computer (applicationId …hifzlab) take QURANLAB_KEY_DEV from .env.
 def quranLabKey = { ->
+  if (System.getenv('EAS_BUILD_PROFILE') == 'production') {
+    def key = System.getenv('QURANLAB_KEY')?.trim()
+    if (!key) throw new GradleException('QURANLAB_KEY is not set for the production build')
+    return key
+  }
   def wanted = (findProperty('quranLabKeyName') ?: 'QURANLAB_KEY_DEV').toString()
   def env = new File(rootDir, '../.env')
   if (!env.exists()) return ''

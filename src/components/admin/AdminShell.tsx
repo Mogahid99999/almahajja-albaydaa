@@ -56,6 +56,7 @@ type NavKey =
   | 'buddies'
   | 'pair-sessions'
   | 'quran'
+  | 'tasmee'
   | 'users'
   | 'backup'
   | 'settings';
@@ -98,6 +99,7 @@ const NAV_ITEMS: {
   { key: 'analytics', label: 'تحليلات التقدم', href: '/admin/analytics', icon: 'trending-up', adminOnly: true, sheikh: true },
   { key: 'buddies', label: 'رفقاء الدراسة', href: '/admin/buddies', icon: 'heart', adminOnly: true },
   { key: 'quran', label: 'القرآن الكريم', href: '/admin/quran', icon: 'book-open', adminOnly: true },
+  { key: 'tasmee', label: 'تحسين التسميع الذكي', href: '/admin/tasmee', icon: 'mic', adminOnly: true },
   { key: 'users', label: 'إدارة المستخدمين', href: '/admin/users', icon: 'user-check', adminOnly: true },
   { key: 'backup', label: 'النسخ الاحتياطي', href: '/admin/backup', icon: 'database', adminOnly: true },
   { key: 'settings', label: 'الإعدادات وعن المنصة', href: '/admin/settings', icon: 'settings', adminOnly: true },

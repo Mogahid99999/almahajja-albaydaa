@@ -17,7 +17,9 @@ import { tajweedPack, toMB, type PackState } from '@/mushaf/pack';
 import { FONT_LEVELS } from '@/mushaf/store';
 import { useQuranText } from '@/mushaf/text';
 import { keepResult } from '@/tasmee/keep';
-import { summarize, type Item } from '@/tasmee/results';
+import { leadIn, summarize, type Item } from '@/tasmee/results';
+import { useRemote } from '@/tasmee/remote';
+import { answerShare, ASKS, canComplain, closedShare, complain, loadShare, useShare } from '@/tasmee/share';
 import { useListen, type TakeResult } from '@/tasmee/useListen';
 
 import type { Folded } from '../../engine/fold';
@@ -38,11 +40,13 @@ import { WordMask } from '../../wordMask';
 import { Ayat } from '../ayah';
 import { askPick, leave, markOf, openSession, swapTo, takeMark } from '../go';
 import { Btn, C, Chips, Fit, Ic, IconBtn, Li, Link, Mut, Row, Seg, Sheet, Step, Tog, Two, useBack, useTop, type Icon } from '../kit';
-import { sourceName, START } from '../names';
+import { SMART_TEST, sourceName, START } from '../names';
 import { liveLooks, reviewRule } from '../listen/kind';
-import { ListenStatus } from '../listen/ListenDock';
+import { ComplaintSheet, type About } from '../listen/ComplaintSheet';
+import { ListenReady, ListenStatus } from '../listen/ListenDock';
 import { ResultsSheet } from '../listen/ResultsSheet';
 import { ReviewStrip } from '../listen/ReviewStrip';
+import { ShareSheet } from '../listen/ShareSheet';
 import { WhySheet } from '../listen/WhySheet';
 import { AyahSheet, noteText, NoteSheet } from '../notes';
 import { Swipe } from '../Swipe';
@@ -114,7 +118,7 @@ function Run({ first }: { first: Mark }) {
 
   // ── The smart تسميع: the app listens, shows each word as it is said, and stops at a slip ──
   const ai = useTasmeeAi();
-  const listen = useListen(a, b);
+  const listen = useListen(a, b, useMemo(() => ({ hold: prefs.listenHold, again: prefs.listenBuzz === 'again', reveal: !prefs.listenHold }), [prefs.listenHold, prefs.listenBuzz]), useMemo(() => ({ open: prefs.listenOpen, after: prefs.listenOpenSecs, words: prefs.listenOpenWords, fix: prefs.listenFix, tries: prefs.listenFixTries }), [prefs.listenOpen, prefs.listenOpenSecs, prefs.listenOpenWords, prefs.listenFix, prefs.listenFixTries]));
   /** This تسميع goes today's way (the student chose it, or listening could not start). */
   const [manual, setManual] = useState(false);
   /** After a take: its sheet, or the pages with its notes on them. */
@@ -123,12 +127,22 @@ function Run({ first }: { first: Mark }) {
   const [why, setWhy] = useState<Item | null>(null);
   const [playing, setPlaying] = useState(false);
   const heard = useRef<Heard | null>(null);
-  const smart = ai.available && m.test && !manual && !rec;
+  // Turned off from the dashboard while a take is under way: that take goes on to its end.
+  const smart = (ai.available || listen.phase !== 'idle') && m.test && !manual && !rec;
   const listening = smart && (listen.phase === 'preparing' || listen.phase === 'on' || listen.phase === 'judging');
+  /** The student begins the take himself (his setting): the text is hidden and the app waits for «ابدأ». */
+  const ready = smart && listen.phase === 'idle' && prefs.listenGo !== 'auto';
   const result = smart && listen.phase === 'done' ? listen.result : null;
   const summary = useMemo(() => (result ? summarize(result) : null), [result]);
-  const mode = useRef({ listening, result, summary });
-  mode.current = { listening, result, summary };
+  // Asked once, before the first take: whether what the app hears may be told to the administration.
+  const wanted = useRemote((r) => r.now.ask && r.now.collect);
+  const share = useShare();
+  const [later, setLater] = useState(false);
+  useEffect(() => void loadShare(), []);
+  const asking = smart && listen.phase === 'idle' && wanted && !later && (!share.loaded || (share.answer === null && share.seen < ASKS));
+  const [about, setAbout] = useState<About | null>(null);
+  const mode = useRef({ listening: listening || ready, result, summary });
+  mode.current = { listening: listening || ready, result, summary };
   const takeNow = useRef(take);
   takeNow.current = take;
 
@@ -138,11 +152,12 @@ function Run({ first }: { first: Mark }) {
   useLayoutEffect(() => {
     if (listening && listen.phase !== 'preparing') liveLooks(listen.words, listen.live).forEach((refs, look) => mask.set(refs, look));
   }, [mask, listening, listen.phase, listen.words, listen.live]);
-  // It begins by itself, once the text is hidden.
+  // With «مباشرة» in the settings it begins by itself, once the text is hidden.
   const startListening = listen.start;
+  const auto = prefs.listenGo === 'auto';
   useEffect(() => {
-    if (smart && listen.phase === 'idle' && text) void startListening();
-  }, [smart, listen.phase, text, startListening]);
+    if (smart && auto && !asking && listen.phase === 'idle' && text) void startListening();
+  }, [smart, auto, asking, listen.phase, text, startListening]);
   // The take is recorded beside the engine when the phone allows two readers of the microphone; if not, there is simply no recording.
   useEffect(() => {
     const t = takeNow.current;
@@ -395,7 +410,7 @@ function Run({ first }: { first: Mark }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <TopBar title={title} sub={[START[m.k].t, sourceName(m.src, docs)].filter(Boolean).join(' · ')} onClose={() => void exit()} closeLabel="الخروج من الجلسة" onTitle={m.test || take.state ? undefined : repick}
+      <TopBar title={title} sub={[ai.available && m.k === 'test' ? SMART_TEST : START[m.k].t, sourceName(m.src, docs)].filter(Boolean).join(' · ')} onClose={() => void exit()} closeLabel="الخروج من الجلسة" onTitle={m.test || take.state ? undefined : repick}
         pages={count > 1 ? { at, n: count, ayat: ayahView, go: turn } : undefined}
         end={<Pressable onPress={() => setSheet('view')} accessibilityRole="button" accessibilityLabel="حجم الخط والمصحف" style={s.aa}><Txt size={18} weight="semibold" color={C.primaryTeal}>أأ</Txt></Pressable>} />
       {m.test ? null : <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}><Seg L={VIEWS} v={prefs.view} onPick={setView} /></View>}
@@ -415,7 +430,7 @@ function Run({ first }: { first: Mark }) {
         {told && !m.test ? <Mut align="center">إن أتقنته فاضغط «حفظته»، أو أعد التسميع.</Mut> : null}
         {listening ? (
           <>
-            <ListenStatus l={listen} />
+            <ListenStatus l={listen} hold={prefs.listenHold} />
             <View style={{ flexDirection: 'row', gap: 7 }}>
               {listen.phase === 'on' ? (
                 <>
@@ -424,7 +439,15 @@ function Run({ first }: { first: Mark }) {
                   <Tool icon="align-right" t="اكشف آية" onPress={() => { did.current.peeks++; listen.peekAyah(); }} />
                   <Tool main icon="check" t="انتهيت" onPress={endTake} />
                 </>
-              ) : listen.phase === 'preparing' ? <Tool icon="edit-3" t="سمّع دون استماع" onPress={() => stopSmart(true)} /> : null}
+              ) : listen.phase === 'preparing' ? <Tool icon="x" t="إلغاء" onPress={() => stopSmart(false)} /> : null}
+            </View>
+          </>
+        ) : ready ? (
+          <>
+            <ListenReady />
+            <View style={{ flexDirection: 'row', gap: 7 }}>
+              <Tool icon="x" t="إلغاء" onPress={() => stopSmart(false)} />
+              <Tool main icon="mic" t="ابدأ" onPress={() => void listen.start()} />
             </View>
           </>
         ) : result ? (
@@ -451,7 +474,7 @@ function Run({ first }: { first: Mark }) {
                 <Pressable onPress={record} accessibilityRole="button" accessibilityLabel="سجّل صوتي" style={({ pressed }) => [s.record, pressed && { opacity: 0.75 }]}><View style={s.dot} /><Txt size={14.5} weight="semibold" color={C.bad}>سجّل صوتي</Txt></Pressable>
               </View>
             )}
-            {ai.available && manual && !take.state ? <Link align="right" t="دع التطبيق يسمعك ويتابع معك" onPress={() => setManual(false)} /> : null}
+            {ai.available && manual && !take.state ? <Link align="right" t="دع التطبيق يسمعك ويتابع معك" onPress={() => { setManual(false); void listen.start(); }} /> : null}
           <Two><Btn soft t="اكشف كلمة" onPress={() => reveal(true)} /><Btn soft t="اكشف آية" onPress={() => reveal(false)} /></Two>
           </View>
         ) : tool === 'listen' ? (
@@ -497,8 +520,12 @@ function Run({ first }: { first: Mark }) {
         </>}
       </View>
 
-      <ResultsSheet open={!!result && after === 'sheet'} s={summary} onClose={() => toNote(noteNo)} onRedo={redo} onReview={() => toNote(0)} onDone={accept} onItem={(i) => toNote(summary!.items.indexOf(i), true)} />
-      <WhySheet i={result ? why : null} onClose={() => { setWhy(null); stopListening(); }} voice={why ? voiceAt(why.k) : null} onReciter={why && canListen() ? () => listenFrom(why.g, why.g, why.g) : undefined} />
+      <ResultsSheet open={!!result && after === 'sheet'} s={summary} onClose={() => toNote(noteNo)} onRedo={redo} onReview={() => toNote(0)} onDone={accept} onItem={(i) => toNote(summary!.items.indexOf(i), true)}
+        disputed={result?.disputed?.length} onComplain={result && canComplain() ? () => setAbout({}) : undefined} />
+      <WhySheet i={result ? why : null} onClose={() => { setWhy(null); stopListening(); }} voice={why ? voiceAt(why.k) : null} reciter={canListen()} from={why && listen.result ? leadIn(listen.result, why) : 0}
+        onComplain={canComplain() ? (i) => { const t = listen.result!.words[i.k]; setWhy(null); stopListening(); setAbout({ why: 'right', at: { g: t.g, w: t.w, word: t.text } }); } : undefined} />
+      <ComplaintSheet about={result ? about : null} onClose={() => setAbout(null)} onSend={(c) => { setAbout(null); void complain(c); say('سُجّل بلاغك، ويُرسل حين يتوفر الاتصال. جزاك الله خيرًا'); }} />
+      <ShareSheet open={asking && share.loaded} onAnswer={(yes) => { void answerShare(yes); if (yes) say('جزاك الله خيرًا'); }} onClose={() => { setLater(true); void closedShare(); }} />
 
       <Sheet open={sheet === 'view'} onClose={() => setSheet('')} title="الخط والمصحف" foot={<Btn t="تم" onPress={() => setSheet('')} />}>
         {prefs.view === 'page' ? <Mut>صفحة المصحف ثابتة الحجم لتبقى أسطرها كما في مصحف المدينة. لتكبير النص اختر «نص أكبر» أو «آية آية».</Mut> : <SizeRow />}

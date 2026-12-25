@@ -1,7 +1,7 @@
 /** Recordings in the lists: the player and what can be done with one; the folder; a take left unsaved. */
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { APP_FOLDER, RECORDINGS_FOLDER } from '@/lib/publicFolder';
@@ -10,14 +10,39 @@ import { summarize, type Summary } from '@/tasmee/results';
 
 import { ar, minSec, passage, when } from '../model/words';
 import { say, useHifz } from '../store';
-import { Btn, C, Card, Ic, Link, Mut, P, Two } from '../ui/kit';
+import { Btn, C, Card, Ic, Link, Mut, P, Two, type Icon } from '../ui/kit';
 import { ResultsSheet } from '../ui/listen/ResultsSheet';
-import { findInFolder, isLive, moveAllToFolder, removeRecording, saveTake, takesOf, tell, type Recording } from '.';
+import { findInFolder, isLive, keepCopy, moveAllToFolder, removeRecording, saveTake, takesOf, tell, type Recording } from '.';
 import { chooseFolder, exists, folderReady, isPublic } from './files';
 import { RecPlayer } from './Player';
 
-/** A copy for another app to take: the only way out of the phone, and only by the student's own hand. */
-const share = (r: Recording) => tell(Sharing.shareAsync(r.uri, { mimeType: 'audio/aac', UTI: 'public.aac-audio', dialogTitle: 'تسجيلك' }));
+/**
+ * A copy outside the app. Android: into the app's folder on the phone, with no other app in between.
+ * iPhone has no such folder: the copy is handed to the app the student picks, by his own hand.
+ */
+const copy = (r: Recording) =>
+  Platform.OS === 'android'
+    ? tell(keepCopy(r.id).then((ok) => say(ok ? `حُفظ في مجلد «${APP_FOLDER} ‹ ${RECORDINGS_FOLDER}» على هاتفك` : 'تعذّر الحفظ في المجلد. التسجيل باقٍ داخل التطبيق')), 'لم يُختر مجلد. بقي التسجيل داخل التطبيق.')
+    : tell(Sharing.shareAsync(r.uri, { mimeType: 'audio/aac', UTI: 'public.aac-audio', dialogTitle: 'تسجيلك' }));
+
+/**
+ * What can be done with a recording: equal tiles in one row, a short word under an icon. Three
+ * links of full sentences side by side ran off the screen (the owner, 2026-12-25).
+ */
+function Act({ icon, t, label, onPress, bad }: { icon: Icon; t: string; label: string; onPress: () => void; bad?: boolean }) {
+  const ink = bad ? C.bad : C.primaryTeal;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 12, backgroundColor: C.surfaceInset, opacity: pressed ? 0.7 : 1 })}
+    >
+      <Ic name={icon} size={18} color={ink} />
+      <Txt size={12.5} weight="semibold" color={ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t}</Txt>
+    </Pressable>
+  );
+}
 
 export function RecBox({ r, onGone }: { r: Recording; onGone?: () => void }) {
   const here = exists(r.uri);
@@ -34,10 +59,10 @@ export function RecBox({ r, onGone }: { r: Recording; onGone?: () => void }) {
       <RecPlayer key={r.uri} r={r} />
       {here ? null : <Btn soft t="ابحث عنه مرة أخرى" onPress={() => tell(findInFolder().then((n) => say(n ? 'وُجد، وأُعيد ربطه' : 'لم نجده في المجلد')))} />}
       <ResultsSheet open={!!notes} s={notes} onClose={() => setNotes(null)} onDone={() => setNotes(null)} />
-      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
-        {kept ? <Link t="ملاحظات التسميع" onPress={openNotes} /> : null}
-        {here && !isPublic(r.uri) ? <Link t="احفظ نسخة" onPress={() => share(r)} /> : null}
-        <Link bad t="احذف التسجيل" onPress={gone} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {kept ? <Act icon="file-text" t="الملاحظات" label="ملاحظات التسميع" onPress={openNotes} /> : null}
+        {here && !isPublic(r.uri) ? <Act icon="download" t="حفظ في الهاتف" label={Platform.OS === 'android' ? 'احفظه في مجلد التطبيق' : 'احفظ نسخة'} onPress={() => copy(r)} /> : null}
+        <Act bad icon="trash-2" t="حذف" label="احذف التسجيل" onPress={gone} />
       </View>
     </View>
   );

@@ -130,7 +130,6 @@ export const queryKeys = {
   adminUserLiveSpeaker: (userId: string) => ['admin', 'user', userId, 'liveSpeaker'] as const,
   adminBuddies: ['admin', 'buddies'] as const,
   aboutContent: ['appContent', 'about'] as const,
-  tasmeeAi: ['appContent', 'tasmeeAi'] as const,
   supportContact: ['appContent', 'support'] as const,
   qnaNotice: ['appContent', 'qnaNotice'] as const,
   shareContent: ['appContent', 'share'] as const,

@@ -417,6 +417,25 @@ async function run() {
     );
   }
 
+  // 0195: the smart tasmee. A guest and a student may read their settings and send figures and
+  // reports; the tables, the dashboard's functions and the helpers are closed to them.
+  const smartGuest = await rpc(anonTok, 'tasmee_open', {});
+  if (smartGuest.status !== 404) {
+    const shut = [];
+    for (const t of ['tasmee_config', 'tasmee_days', 'tasmee_touch_last', 'tasmee_reports'])
+      shut.push(isDenied(await select(tokA, t, 'select=*&limit=1')), isDenied(await insertRow(tokA, t, {})));
+    record('student: smart tasmee tables neither read nor written directly', shut.every(Boolean));
+    const refused = [];
+    for (const [fn, args] of [
+      ['admin_tasmee_config', {}], ['admin_tasmee_config_set', { p: {}, p_from: 1 }], ['admin_tasmee_usage', { p: {} }], ['admin_tasmee_quality', { p: {} }],
+      ['admin_tasmee_reports', { p: {} }], ['admin_tasmee_one', { p_id: 1 }], ['admin_tasmee_mark', { p_id: 1, p_state: 'app' }], ['tasmee_config_ok', { p: {} }], ['tasmee_int', { v: 1, hi: 1 }],
+    ]) refused.push(isDenied(await rpc(tokA, fn, args)));
+    record(
+      'guest + student: tasmee_open/touch/report accepted; every admin smart tasmee function and helper rejected',
+      smartGuest.status < 300 && (await rpc(tokA, 'tasmee_touch', { p: { d: [] } })).status < 300 && (await rpc(tokA, 'tasmee_report', { p: { kind: 9 } })).status < 300 && refused.every(Boolean),
+    );
+  }
+
   await teardown();
 }
 

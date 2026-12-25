@@ -8,11 +8,22 @@ import ai.quranlab.tajweedformer.TajweedHeads
 import ai.quranlab.tajweedformer.TajweedModel
 import ai.quranlab.tajweedformer.TajweedSession
 import ai.quranlab.tajweedformer.TajweedSessionOptions
+import android.app.ActivityManager
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.os.SystemClock
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +47,8 @@ import kotlinx.coroutines.sync.withLock
  * (`from`), so a long take never re-sends what is settled.
  */
 class QuranLabTasmeeModule : Module() {
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  // Nothing thrown inside a take may bring the app down: a take that is cancelled ends its streams with an error.
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
   private val lock = Mutex()
   private var client: TajweedClient? = null
   private var model: TajweedModel? = null
@@ -55,6 +67,12 @@ class QuranLabTasmeeModule : Module() {
 
   /** Small heads sent with every chunk (20 ms frames), for live tajweed hints. */
   private val liveHeads = listOf("gem", "attr_qalqalah", "attr_ghunna", "attr_tafkheem")
+
+  private fun vibrator(): Vibrator? {
+    val ctx = appContext.reactContext ?: return null
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    else @Suppress("DEPRECATION") (ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
+  }
 
   override fun definition() = ModuleDefinition {
     Name("QuranLabTasmee")
@@ -107,6 +125,68 @@ class QuranLabTasmeeModule : Module() {
           reject(promise, e)
         }
       }
+    }
+
+    /**
+     * The stop at a slip, felt in the hand. Asked of the system as a call for the student's answer
+     * and at full strength: a short pulse with no stated purpose is dropped by battery saving and
+     * by some phones' own settings, and is too weak for small motors. False = this phone cannot.
+     */
+    Function("buzz") { ms: Int ->
+      try {
+        val v = vibrator()
+        if (v == null || !v.hasVibrator()) {
+          false
+        } else {
+          val effect = VibrationEffect.createOneShot(ms.toLong(), if (v.hasAmplitudeControl()) 255 else VibrationEffect.DEFAULT_AMPLITUDE)
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_COMMUNICATION_REQUEST))
+          } else {
+            @Suppress("DEPRECATION")
+            v.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_REQUEST).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+          }
+          true
+        }
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    /** What may keep this phone from vibrating: for the testers' reports. */
+    Function("buzzState") {
+      val ctx = appContext.reactContext
+      val v = try { vibrator() } catch (_: Throwable) { null }
+      mapOf(
+        "motor" to (v?.hasVibrator() ?: false),
+        "strength" to (v?.hasAmplitudeControl() ?: false),
+        "ringer" to try { (ctx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.ringerMode } catch (_: Throwable) { null },
+        "saving" to try { (ctx?.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode } catch (_: Throwable) { null },
+      )
+    }
+
+    /** A folder of this app that a computer can read over the cable: the testers' reports are copied there. */
+    Function("reportsDir") {
+      try {
+        appContext.reactContext?.getExternalFilesDir("tasmee-reports")?.absolutePath
+      } catch (_: Throwable) {
+        null
+      }
+    }
+
+    /** How the system last ended this app (Android 11+), newest first: for the testers' reports. */
+    Function("lastExits") {
+      val out = ArrayList<Map<String, Any?>>()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        try {
+          val ctx = appContext.reactContext
+          val am = ctx?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+          am?.getHistoricalProcessExitReasons(ctx.packageName, 0, 5)?.forEach {
+            out.add(mapOf("reason" to it.reason, "status" to it.status, "importance" to it.importance, "at" to it.timestamp.toDouble(), "pssKb" to it.pss.toDouble(), "rssKb" to it.rss.toDouble(), "text" to it.description))
+          }
+        } catch (_: Throwable) {
+        }
+      }
+      out
     }
 
     AsyncFunction("diagnose") { promise: Promise ->
@@ -165,8 +245,23 @@ class QuranLabTasmeeModule : Module() {
             }
             session = s
             take = scope.launch {
-              launch { s.events.collect { sendEvent("onEvent", eventMap(it)) } }
-              s.chunks.collect { sendEvent("onChunk", chunkMap(it)) }
+              launch {
+                try {
+                  s.events.collect { sendEvent("onEvent", eventMap(it)) }
+                } catch (e: CancellationException) {
+                  throw e
+                } catch (_: Throwable) {
+                  // The take was cancelled, or ended badly: the chunks below say which.
+                }
+              }
+              try {
+                s.chunks.collect { sendEvent("onChunk", chunkMap(it)) }
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Throwable) {
+                // Cancelled by us: nothing to say. Anything else: the take is over, and JS judges what was heard.
+                if ((e as? TajweedError)?.code != "cancelled") sendEvent("onEvent", mapOf("type" to "ended"))
+              }
             }
           }
           promise.resolve(mapOf("chunkMs" to m.chunkMs(context ?: m.defaultContext)))
@@ -228,9 +323,10 @@ class QuranLabTasmeeModule : Module() {
     }
 
     Function("cancel") {
+      // The collectors first: the session's streams end with an error when it is cancelled.
+      take?.cancel()
       session?.cancel()
       session = null
-      take?.cancel()
     }
 
     OnDestroy {
