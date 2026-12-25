@@ -12,6 +12,7 @@ import { create } from 'zustand';
 
 import { freeAudio } from '@/lib/audioFree';
 import { registerAudioOwner, takeAudio } from '@/lib/audioOwner';
+import { quiet } from '@/lib/quietStore';
 import { noteAudio } from '@/quran/usage';
 
 import { passage } from '../model/words';
@@ -31,7 +32,7 @@ export type Listening = {
   at: number;
 };
 const OFF: Listening = { state: 'off', a: -1, b: -1, g: -1, k: 'ayah', at: 1 };
-export const useListening = create<Listening>(() => OFF);
+export const useListening = quiet(create<Listening>(() => OFF));
 const { getState: get, setState: set } = useListening;
 const AHEAD = 6;
 
