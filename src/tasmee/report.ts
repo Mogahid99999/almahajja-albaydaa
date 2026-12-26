@@ -20,6 +20,16 @@ const ERRORS_A_RUN = 20;
 /** Android's ApplicationExitInfo: the app left by itself (1), the user closed it (10, 11), or it was updated (14, 16). */
 const QUIET_EXITS = new Set([1, 10, 11, 14, 16]);
 
+/**
+ * The owner's trial build: it needs no server, and keeps on the phone, for the cable, each take's
+ * report and the student's voice beside it. Never set in a store build or the testers' updates.
+ */
+export const LOCAL = REPORT && process.env.EXPO_PUBLIC_TASMEE_LOCAL === '1';
+export function copyVoice(uri: string | null | undefined, startedAt: number): void {
+  if (!LOCAL || !uri) return;
+  try { ql?.copyOut?.(uri, `voice-${startedAt}.${uri.split('.').pop()}`); } catch { /* the take goes on without it */ }
+}
+
 type Fs = typeof import('expo-file-system');
 const fs = (): Fs => require('expo-file-system') as Fs;
 const dir = () => new (fs().Directory)(fs().Paths.document, 'tasmee-reports');
@@ -121,6 +131,7 @@ export function report(kind: TasmeeReportKind, body: Record<string, unknown>, wh
     if (f.exists) f.delete();
     f.create();
     f.write(text);
+    if (LOCAL) ql?.copyOut?.(f.uri, f.name);
   } catch {
     // A report that cannot be written is lost; the take is not.
   }

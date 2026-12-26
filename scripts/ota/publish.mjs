@@ -97,7 +97,7 @@ const parse = (s) =>
 const production = parse(readFileSync(path.join(ROOT, '.env'), 'utf8'));
 const env = { ...process.env };
 // Set only for testers: a store update must never carry them, whatever the shell holds.
-for (const k of ['EXPO_PUBLIC_TASMEE_DUMP', 'EXPO_PUBLIC_TASMEE_REPORT', 'EXPO_PUBLIC_TASMEE_BUILD']) delete env[k];
+for (const k of ['EXPO_PUBLIC_TASMEE_DUMP', 'EXPO_PUBLIC_TASMEE_REPORT', 'EXPO_PUBLIC_TASMEE_BUILD', 'EXPO_PUBLIC_TASMEE_LOCAL']) delete env[k];
 if (test) {
   const staging = parse(readFileSync(path.join(ROOT, '.env.staging.local'), 'utf8'));
   if (!staging.EXPO_PUBLIC_SUPABASE_URL || staging.EXPO_PUBLIC_SUPABASE_URL === production.EXPO_PUBLIC_SUPABASE_URL) fail('.env.staging.local does not name Staging');

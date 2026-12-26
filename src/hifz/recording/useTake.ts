@@ -12,6 +12,7 @@ import { useAudioOwner } from '@/hooks/useAudioOwner';
 import { takeAudio } from '@/lib/audioOwner';
 
 import { liveAudio } from '../../../modules/live-audio';
+import { copyVoice } from '@/tasmee/report';
 import { say } from '../store';
 import { beginTake, endTake, letGo, removeRecording, saveTake, type Recording } from '.';
 
@@ -70,6 +71,7 @@ export function useTake(): Take {
     liveAudio?.stopMicWatch?.();
     void deactivateKeepAwake(AWAKE);
     await recorder.stop().catch(() => {});
+    copyVoice(recorder.uri, x.from);
     await forPlaying();
     setRec(await endTake(x.id, seconds));
     setState('done');

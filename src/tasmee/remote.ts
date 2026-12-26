@@ -73,6 +73,8 @@ const KEY = 'tasmee-remote';
 /** Asked for again at most this often. */
 const EVERY_MS = 15 * 60_000;
 export const useRemote = create<{ now: Remote }>(() => ({ now: OWN }));
+/** The owner's trial build has no server to ask (report.ts, LOCAL). */
+if (process.env.EXPO_PUBLIC_TASMEE_LOCAL === '1' && process.env.EXPO_PUBLIC_TASMEE_REPORT === '1') useRemote.setState({ now: { ...OWN, id: 1, on: true } });
 export const remoteNow = (): Remote => useRemote.getState().now;
 
 let kept: Promise<void> | null = null;

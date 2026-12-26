@@ -384,7 +384,7 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
       if (REPORT) {
         const late = c.log.flatMap((l) => (typeof (l as { late?: unknown }).late === 'number' ? [(l as { late: number }).late] : [])).sort((p, q) => p - q);
         report(1, {
-          a, b, seconds, words: c.words.length, heard: tok.length,
+          a, b, seconds, from: c.from, words: c.words.length, heard: tok.length,
           mode: how.current, voice: says.current,
           buzz: (() => { try { return ql?.buzzState?.() ?? null; } catch { return null; } })(),
           readyMs: took.current.readyMs, judgeMs: Date.now() - t1, readout, measured,

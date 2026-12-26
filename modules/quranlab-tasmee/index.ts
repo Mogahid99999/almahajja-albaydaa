@@ -132,6 +132,8 @@ export type QuranLabTasmeeNative = {
   /** How the system last ended the app, newest first (Android 11+; empty before it). `reason` is Android's ApplicationExitInfo reason. */
   /** A folder of the app readable over the cable, or null. */
   reportsDir?(): string | null;
+  /** Only in the owner's trial build (EXPO_PUBLIC_TASMEE_LOCAL, _work/build-tajriba.ps1): a file of the app copied there. */
+  copyOut?(from: string, name: string): boolean;
   lastExits(): { reason: number; status: number; importance: number; at: number; pssKb: number; rssKb: number; text: string | null }[];
   reference(surah: number, ayah: number): Promise<QlRefWord[]>;
   calibration(): Promise<string | null>;
