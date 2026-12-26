@@ -49,9 +49,16 @@ import kotlinx.coroutines.sync.withLock
 class QuranLabTasmeeModule : Module() {
   // Nothing thrown inside a take may bring the app down: a take that is cancelled ends its streams with an error.
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
-  private val lock = Mutex()
-  private var client: TajweedClient? = null
-  private var model: TajweedModel? = null
+  /**
+   * One for the life of the app, as the SDK demands: an update restarts the JavaScript and makes this
+   * module anew, and a second client is refused until the app is closed (reports of 2026-12-26).
+   */
+  private companion object {
+    val lock = Mutex()
+    var client: TajweedClient? = null
+    var model: TajweedModel? = null
+  }
+
   private var session: TajweedSession? = null
   private var take: Job? = null
   /** The take's microphone, and what carries its sound to the engine. */
