@@ -23,7 +23,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.riwaqalilm.app",
-      "buildNumber": "28",
+      "buildNumber": "29",
       "entitlements": {
         "aps-environment": "production",
         "com.apple.developer.devicecheck.appattest-environment": "production"
