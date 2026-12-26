@@ -4,10 +4,13 @@ import { AppState } from 'react-native';
 import {
   ASK_GAP_DAYS,
   MIN_LIVE_MS,
-  MIN_USAGE_SECONDS,
+  LISTEN_MS,
+  followListeningForReview,
   followLiveForReview,
   mayAskOfficial,
+  mayAskOver,
   noteReviewMoment,
+  reviewPath,
   resetStoreReviewSession,
   setStoreReviewBlocker,
 } from '../storeReview';
@@ -31,7 +34,7 @@ const listeners = (AppState.addEventListener as jest.Mock).mock.calls.map((c) =>
 
 const DAY = 86_400_000;
 const now = Date.UTC(2026, 11, 18);
-const base = { now, lastAsked: null, usageSeconds: MIN_USAGE_SECONDS };
+const base = { now, lastAsked: null };
 
 const go = (state: 'active' | 'background') => {
   (AppState as { currentState: string }).currentState = state;
@@ -40,11 +43,8 @@ const go = (state: 'active' | 'background') => {
 const settle = () => jest.advanceTimersByTimeAsync(3000);
 
 describe('official store review window: asked rarely, only after real use (Google/Apple policy)', () => {
-  it('asks once there is enough use, never asked before — no week of waiting', () => {
+  it('asks who was never asked — the moment itself is the proof of use', () => {
     expect(mayAskOfficial(base)).toBe(true);
-  });
-  it('does not ask before three hours of use', () => {
-    expect(mayAskOfficial({ ...base, usageSeconds: MIN_USAGE_SECONDS - 1 })).toBe(false);
   });
   it(`does not ask again within ${ASK_GAP_DAYS} days, then may`, () => {
     expect(mayAskOfficial({ ...base, lastAsked: now - (ASK_GAP_DAYS - 1) * DAY })).toBe(false);
@@ -61,7 +61,6 @@ describe('when the window is asked for', () => {
     resetStoreReviewSession();
     mockRequestReview.mockClear();
     await AsyncStorage.clear();
-    await AsyncStorage.setItem('riwaq-usage-seconds', String(MIN_USAGE_SECONDS));
     go('active');
   });
   afterEach(() => jest.useRealTimers());
@@ -123,10 +122,64 @@ describe('when the window is asked for', () => {
     expect(mockRequestReview).not.toHaveBeenCalled();
   });
 
-  it('less than three hours of use: nothing', async () => {
-    await AsyncStorage.setItem('riwaq-usage-seconds', '600');
-    noteReviewMoment();
+  /** The player's word once a second. */
+  const listen = (ms: number, from = now) => {
+    for (let t = 0; t <= ms; t += 1000) followListeningForReview(true, from + t);
+  };
+
+  it('ten minutes of a lecture: while it plays, with the screen on', async () => {
+    listen(LISTEN_MS - 1000);
     await settle();
     expect(mockRequestReview).not.toHaveBeenCalled();
+    listen(2000, now + LISTEN_MS);
+    await settle();
+    expect(mockRequestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('ten minutes with the screen off: on the return to the app', async () => {
+    go('background');
+    listen(LISTEN_MS);
+    await settle();
+    expect(mockRequestReview).not.toHaveBeenCalled();
+    go('active');
+    await settle();
+    expect(mockRequestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('time paused is not listening', async () => {
+    followListeningForReview(true, now);
+    followListeningForReview(false, now + 1000);
+    followListeningForReview(true, now + LISTEN_MS);
+    followListeningForReview(true, now + 3 * LISTEN_MS);
+    await settle();
+    expect(mockRequestReview).not.toHaveBeenCalled();
+  });
+
+  it('the Quran read or recited: never over it, but once he has left it', async () => {
+    reviewPath('/mushaf/read');
+    noteReviewMoment();
+    await settle();
+    go('active');
+    await settle();
+    expect(mockRequestReview).not.toHaveBeenCalled();
+    reviewPath('/mushaf');
+    await settle();
+    expect(mockRequestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('asked within the last months: nothing, whatever he does', async () => {
+    await AsyncStorage.setItem('riwaq-store-review-last-asked', String(Date.now() - 5 * DAY));
+    listen(LISTEN_MS);
+    await settle();
+    expect(mockRequestReview).not.toHaveBeenCalled();
+  });
+});
+
+describe('the screens it is never shown over', () => {
+  it('reciting, a test, a live, writing', () => {
+    for (const p of ['/mushaf/read', '/hifz/session', '/hifz/pair', '/hifz/exam', '/hifz/quiz', '/quiz-attempt/4', '/live/2', '/register', '/sign-in', '/edit-profile', '/lecture-note/1', '/questions', '/admin/users', '/sheikh']) expect([p, mayAskOver(p)]).toEqual([p, false]);
+  });
+  it('and those it may be shown over', () => {
+    for (const p of ['/', '/player/3', '/section/1', '/journey', '/mushaf', '/hifz', '/hifz/exams', '/hifz/exam-result', '/quiz-result/4', '/sheikh-info', '/downloads', '/profile']) expect([p, mayAskOver(p)]).toEqual([p, true]);
   });
 });

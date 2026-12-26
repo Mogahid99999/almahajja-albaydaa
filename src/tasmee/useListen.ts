@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Vibration } from 'react-native';
 
 import type { WordRef } from '@/hifz/wordMask';
+import { noteReviewMoment } from '@/lib/storeReview';
 
 import { quranLabTasmee as ql, type QlChunk, type QlToken } from '../../modules/quranlab-tasmee';
 import { during } from './crash';
@@ -425,6 +426,7 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
       });
       const ayat = wholeAyat(c.words, read);
       const seenStops = [...stops.current.values()].map((s): StopSeen => (s.how === 'disputed' ? s : { ...s, how: vo.current.voiced.has(s.k) ? 'voiced' : peeked.includes(s.k) ? 'peeked' : s.k < read ? 'read' : 'left' }));
+      if (ayat > 0) noteReviewMoment(); // asked once he has left the session
       void noteTasmee({ takes: 1, ayat, words: read, sec: seconds, stops: seenStops.length });
       const lag = lags.current.sort((p, q) => p - q);
       void shareTake({

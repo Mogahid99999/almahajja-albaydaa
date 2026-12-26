@@ -13,6 +13,7 @@
  */
 import Feather from '@expo/vector-icons/Feather';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { BOTTOM_NAV_CLEARANCE } from '@/components/navigation/BottomNavBar';
@@ -21,6 +22,7 @@ import { colors, radius, shadows } from '@/constants/theme';
 import { useAttemptResult } from '@/hooks/useQuizzes';
 import type { QuizResultDetail } from '@/api/types';
 import { arNum } from '@/lib/format';
+import { noteReviewMoment } from '@/lib/storeReview';
 
 /** One written question in «مراجعة الإجابات» (0166) — same card language. */
 function WrittenReviewCard({ index, detail: d }: { index: number; detail: QuizResultDetail }) {
@@ -82,6 +84,10 @@ export default function QuizResultScreen() {
   const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
   const router = useRouter();
   const { data: result, isLoading, isError } = useAttemptResult(attemptId ?? '');
+  const didPass = result?.passed === true;
+  useEffect(() => {
+    if (didPass) noteReviewMoment();
+  }, [didPass]);
 
   // Audit F-052: a failed load (bad/foreign attempt id, not-yet-submitted
   // attempt via deep link, or a network error) used to spin forever.

@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onlineManager } from '@tanstack/react-query';
 import { Platform } from 'react-native';
 
+import { noteReviewMoment } from '@/lib/storeReview';
 import { sendQuranTouch, type QuranTouch } from '@/api/quranUsage';
 
 export const QU = { MUSHAF: 1, OPEN: 2, START: 4, DONE: 8, EXAM: 16, LISTEN: 32, PAIR: 64, READ: 128 } as const;
@@ -86,6 +87,8 @@ function soon(): void {
 
 /** Something was used today. Goes only when the server does not have it yet. */
 export function markQuran(bit: number, now = new Date()): void {
+  // A page read or a session done: asked for a rating once he has left it (src/lib/storeReview.ts).
+  if (bit & (QU.READ | QU.DONE)) noteReviewMoment();
   const day = today(now);
   if (((st.sent[day] ?? 0) | (st.d[day]?.f ?? 0)) & bit) return;
   dayOf(day).f |= bit;

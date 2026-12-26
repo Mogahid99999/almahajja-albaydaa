@@ -54,7 +54,7 @@ import { AppPopup } from '@/components/AppPopup';
 import { appPopupPending } from '@/stores/appPopupStore';
 import { useCelebrationStore } from '@/stores/celebrationStore';
 import { useTourStore } from '@/stores/tourStore';
-import { followLiveForReview, setStoreReviewBlocker } from '@/lib/storeReview';
+import { followLiveForReview, reviewPath, setStoreReviewBlocker } from '@/lib/storeReview';
 import { hrefOf, useAutoUpdate, useOpeningUpdate } from '@/lib/autoUpdate';
 import { colors, radius } from '@/constants/theme';
 import {
@@ -362,6 +362,7 @@ function AutoUpdate() {
   const path = usePathname();
   const params = useGlobalSearchParams<Record<string, string>>();
   const router = useRouter();
+  useEffect(() => reviewPath(path), [path]);
   useAutoUpdate(
     path,
     hrefOf(path, params),

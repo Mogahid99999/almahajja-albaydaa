@@ -6,11 +6,15 @@
  *  1. The official in-app review window (Google Play In-App Review / App Store
  *     SKStoreReviewController) through expo-store-review. Per both stores'
  *     policies it is NEVER opened from a button and never depends on the
- *     internal stars: it is asked for only at a natural pause (a lecture
- *     completed, or a live attended and left) once the person has really used
- *     the app, and at most once every ASK_GAP_DAYS. A pause reached with the
- *     screen off waits for the return to the app (owner, 2026-12-26: people
- *     who listen that way were never asked). The stores keep their own quota on
+ *     internal stars. It is asked for once something was really used (owner,
+ *     2026-12-27; numbers of 14 days: 608 listened, 438 completed a lecture,
+ *     355 sat in a live): ten minutes of a lecture, also while it plays; a
+ *     lecture completed; a live attended and left; a memorization session, a
+ *     smart تسميع or a page of the mushaf, after leaving it; a quiz passed.
+ *     That is the proof of use: the three hours once asked beside it kept most
+ *     students from ever being asked. At most once every ASK_GAP_DAYS. With the
+ *     screen off it waits for the return to the app, and it is never over the
+ *     Quran, a test, a live or a form. The stores keep their own quota on
  *     top and may show nothing — there is no way to know, so nothing waits on it.
  *  2. A button («قيّم التطبيق في المتجر») that opens the store's review page
  *     directly — what both stores advise for a button.
@@ -23,8 +27,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { AppState, Linking, Platform } from 'react-native';
-
-import { getUsageSeconds } from './ratingPrompt';
 
 type StoreReviewNative = {
   isAvailableAsync?: () => Promise<boolean>;
@@ -39,8 +41,6 @@ const androidPackage = Constants.expoConfig?.android?.package ?? 'com.riwaqalilm
 
 const LAST_ASKED_KEY = 'riwaq-store-review-last-asked';
 
-/** Real use before the first ask: three hours with the app in front. */
-export const MIN_USAGE_SECONDS = 3 * 3600;
 /** Never ask again sooner than this (Apple caps at 3 a year; Google has its own quota). */
 export const ASK_GAP_DAYS = 120;
 const DAY_MS = 86_400_000;
@@ -49,11 +49,8 @@ const DAY_MS = 86_400_000;
 export function mayAskOfficial(s: {
   now: number;
   lastAsked: number | null;
-  usageSeconds: number;
 }): boolean {
-  if (s.usageSeconds < MIN_USAGE_SECONDS) return false;
-  if (s.lastAsked != null && s.now - s.lastAsked < ASK_GAP_DAYS * DAY_MS) return false;
-  return true;
+  return s.lastAsked == null || s.now - s.lastAsked >= ASK_GAP_DAYS * DAY_MS;
 }
 
 async function readNumber(key: string): Promise<number | null> {
@@ -70,6 +67,17 @@ let busyElsewhere: () => boolean = () => false;
 /** The root layout says when another window is up (live, tour, update, popup, internal rating). */
 export function setStoreReviewBlocker(fn: () => boolean) {
   busyElsewhere = fn;
+}
+
+/** Reading or reciting the Quran, a test, a live, writing: never interrupted. What was noted there waits until he leaves. */
+const NOT_OVER = /^\/(mushaf\/.|hifz\/(session|pair|pair-ask|wait|live|exam|quiz|own|ward|pick)(\/|$)|quiz-attempt|live|sign-in|register|reset|edit-profile|lecture-note|lecture-questions|tickets|questions|admin|sheikh(\/|$))/;
+export const mayAskOver = (path: string): boolean => !NOT_OVER.test(path);
+let path = '/';
+/** The root layout tells of every screen: one he comes to may be the pause that was waited for. */
+export function reviewPath(p: string): void {
+  if (p === path) return;
+  path = p;
+  if (pending && AppState.currentState === 'active') tryLater();
 }
 
 /** Let the screen settle first (the player's end, the room closing, the app coming back). */
@@ -103,6 +111,22 @@ if (native?.requestReview) {
   });
 }
 
+/** Listening this long is real use, whether or not the lecture is ever completed. */
+export const LISTEN_MS = 10 * 60_000;
+/** Between two words from the player; longer than this it was not playing. */
+const TICK_MAX_MS = 5000;
+let listened = 0;
+let lastTick = 0;
+/** Told by the player as it plays. */
+export function followListeningForReview(playing: boolean, now = Date.now()): void {
+  if (playing && lastTick && now - lastTick <= TICK_MAX_MS) {
+    const before = listened;
+    listened += now - lastTick;
+    if (before < LISTEN_MS && listened >= LISTEN_MS) noteReviewMoment();
+  }
+  lastTick = playing ? now : 0;
+}
+
 let liveSince: number | null = null;
 /** Follows the live room: leaving it after a real sitting is a natural pause. */
 export function followLiveForReview(live: { inSession: boolean; connected: boolean }, now = Date.now()): void {
@@ -120,13 +144,12 @@ async function askIfPending(): Promise<void> {
   try {
     if (!native?.requestReview || !pending || askedThisSession) return;
     // Still pending: the next return to the app tries again.
-    if (AppState.currentState !== 'active' || busyElsewhere()) return;
+    if (AppState.currentState !== 'active' || busyElsewhere() || !mayAskOver(path)) return;
     pending = false;
     const now = Date.now();
     const ok = mayAskOfficial({
       now,
       lastAsked: await readNumber(LAST_ASKED_KEY),
-      usageSeconds: await getUsageSeconds(),
     });
     if (!ok) return;
     if (native.isAvailableAsync && !(await native.isAvailableAsync())) return;
@@ -158,6 +181,9 @@ export function resetStoreReviewSession() {
   askedThisSession = false;
   pending = false;
   liveSince = null;
+  listened = 0;
+  lastTick = 0;
+  path = '/';
   if (timer) clearTimeout(timer);
   timer = null;
 }

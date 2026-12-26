@@ -39,7 +39,7 @@ import {
 } from '@/lib/downloads';
 import { queryClient } from '@/lib/queryClient';
 import { readResumePosition, saveResumePosition } from '@/lib/resumeCache';
-import { noteReviewMoment } from '@/lib/storeReview';
+import { followListeningForReview, noteReviewMoment } from '@/lib/storeReview';
 import { usePlayerStore, type PlaybackRate } from '@/stores/playerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -475,6 +475,7 @@ function onStatus(status: AudioStatus) {
   // While playing: the server save every PROGRESS_SERVER_SAVE_MS (30 s), the
   // local resume mirror in between every PROGRESS_LOCAL_MIRROR_MS (5 s).
   const now = Date.now();
+  followListeningForReview(!!status.playing, now);
   if (status.playing && currentId) {
     if (now - lastSavedAt > PROGRESS_SERVER_SAVE_MS) {
       lastSavedAt = now;
