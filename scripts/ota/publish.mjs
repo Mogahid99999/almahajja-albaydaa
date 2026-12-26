@@ -119,11 +119,11 @@ if (test) {
 
 const privateKey = readFileSync(keyPath, 'utf8');
 
-// 4. Export
+// 4. Export (--clear: Metro's cache may hold a bundle made for Staging)
 const work = mkdtempSync(path.join(tmpdir(), 'ota-'));
 const dist = path.join(work, 'dist');
 console.log(`exporting ${platforms.join(' + ')} (runtime ${runtimeVersion}, commit ${commit}) …`);
-run('npx', ['expo', 'export', ...platforms.flatMap((p) => ['--platform', p]), '--output-dir', dist, ...(test ? ['--clear'] : [])], {
+run('npx', ['expo', 'export', ...platforms.flatMap((p) => ['--platform', p]), '--output-dir', dist, '--clear'], {
   stdio: 'inherit',
   env,
 });
