@@ -29,7 +29,8 @@ import { splitPhone } from '@/constants/countries';
 import { isPhoneEntryValid } from '@/lib/phone';
 import { colors, radius } from '@/constants/theme';
 import { useAdminOnly } from '@/hooks/useAdminGuard';
-import { useAdminLiveSpeaker, useAdminUserActions, useAdminUserDetail } from '@/hooks/useAdminUsers';
+import { appLine, updateLine } from '@/components/admin/appLine';
+import { useAdminLiveSpeaker, useAdminUserActions, useAdminUserApps, useAdminUserDetail } from '@/hooks/useAdminUsers';
 import { arDate, arDuration, arNum, arSince } from '@/lib/format';
 import type { AppRole } from '@/api/auth';
 import type { AdminUserProfile } from '@/api/types';
@@ -673,11 +674,28 @@ function ProfileCard({ profile }: { profile: AdminUserProfile }) {
         <InfoRow label="النوع" value={gender} />
         <InfoRow label="تاريخ التسجيل" value={arDate(profile.createdAt)} />
         <InfoRow label="آخر دخول" value={arSince(profile.lastOpenedAt)} />
+        <AppRows userId={profile.id} />
         <InfoRow label="آخر تسجيل دخول" value={arDate(profile.lastSignInAt)} />
         <InfoRow label="المداومة الحالية" value={`${arNum(profile.currentStreak)} يوماً`} />
         <InfoRow label="الهدف الأسبوعي" value={goal} />
       </View>
     </Card>
+  );
+}
+
+/** The version he runs now: a phone per platform, the last one used first. */
+function AppRows({ userId }: { userId: string }) {
+  const { data, isError } = useAdminUserApps(userId);
+  if (!data?.length) return <InfoRow label="إصدار التطبيق" value={isError ? 'تعذّر التحميل' : data ? 'لم يصل بعد' : '…'} />;
+  return (
+    <>
+      {data.map((x) => (
+        <React.Fragment key={x.pf}>
+          <InfoRow label="إصدار التطبيق" value={appLine(x)} />
+          <InfoRow label="آخر تحديث وصله" value={updateLine(x)} />
+        </React.Fragment>
+      ))}
+    </>
   );
 }
 

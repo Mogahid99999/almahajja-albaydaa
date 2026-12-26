@@ -1,3 +1,4 @@
+import { getUserApps } from '@/api/userApps';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
@@ -80,6 +81,18 @@ export function useAdminUserDetail(userId: string) {
     queryKey: queryKeys.adminUserDetail(userId),
     queryFn: () => getAdminUserDetail(userId),
     enabled: !!userId,
+  });
+}
+
+/** The version(s) the account runs (0201). Asked again while the page is open: an update shows within seconds. */
+export function useAdminUserApps(userId: string) {
+  return useQuery({
+    queryKey: queryKeys.adminUserApps(userId),
+    queryFn: () => getUserApps(userId),
+    enabled: !!userId,
+    staleTime: 0,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
   });
 }
 

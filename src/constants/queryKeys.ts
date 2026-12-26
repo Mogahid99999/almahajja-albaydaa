@@ -127,6 +127,7 @@ export const queryKeys = {
   /** «الطلاب حسب الدول» (0165): students only (dashboard) or every registered account (users filter). */
   adminCountryCounts: (studentsOnly: boolean) => ['admin', 'countryCounts', studentsOnly] as const,
   adminUserDetail: (userId: string) => ['admin', 'user', userId] as const,
+  adminUserApps: (userId: string) => ['admin', 'user', userId, 'apps'] as const,
   adminUserLiveSpeaker: (userId: string) => ['admin', 'user', userId, 'liveSpeaker'] as const,
   adminUserStreak: (userId: string) => ['admin', 'user', userId, 'streak'] as const,
   adminBuddies: ['admin', 'buddies'] as const,

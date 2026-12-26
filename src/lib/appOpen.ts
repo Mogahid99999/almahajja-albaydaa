@@ -14,6 +14,7 @@ import type { Gender } from '@/api/types';
 import { parseLiveNow } from '@/api/live';
 import { queryKeys } from '@/constants/queryKeys';
 import { cancelDailyReminder, scheduleDailyReminder } from '@/lib/notifications';
+import { tellAppHere } from '@/lib/appHere';
 import { queryClient } from '@/lib/queryClient';
 import { flushQuranUsage } from '@/quran/usage';
 import { hifzRevSeen, useHifzFlagsStore } from '@/stores/hifzFlagsStore';
@@ -197,6 +198,8 @@ export function runAppOpen(opts: { force?: boolean; onSignedOut: () => Promise<v
     }
     // What of the Quran was used and not sent yet (0193), now that there is a session.
     void flushQuranUsage();
+    // Which version runs here (0201), when it is not the one told before.
+    void tellAppHere(queryClient.getQueryData<CurrentUser | null>(queryKeys.currentUser)?.id);
     // Seed what the open already answered, so no screen asks again.
     queryClient.setQueryData(queryKeys.liveNow, parseLiveNow(result.live));
     queryClient.setQueryData(BUDDY_OPEN_COUNTS_KEY, result.buddy);
