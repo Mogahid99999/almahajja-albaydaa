@@ -15,7 +15,8 @@ const LETTERS = 'ءبتثجحخدذرزسشصضطظعغفقكلمنهوي';
 const VOWELS: Record<string, number> = { a: 31, i: 32, u: 33, A: 34, I: 35, U: 36 };
 const units = (s: string): number[] => [...s.replace(/ /g, '')].map((c) => VOWELS[c] ?? LETTERS.indexOf(c) + 2);
 
-const SEEK = ['ءaعUذu', 'aعUذu', 'عUذu', 'ءaستaعIذu', 'نaستaعIذu'];
+// The last two: its beginning not heard («ذُمِلَاهِ مِنَ ٱلشَّيۡطَانِ», a student's report of 2026-12-26, who was then stopped at «بِسۡمِ»).
+const SEEK = ['ءaعUذu', 'aعUذu', 'عUذu', 'Uذu', 'ذu', 'ءaستaعIذu', 'نaستaعIذu'];
 const NAMED = ['', 'لعaظIمi', 'سaمIعiلعaلIمi', 'لعaظIمi سaمIعiلعaلIمi', 'سaمIعiلعaلIمi لعaظIمi', 'لعaظIمi وaبiوaجهiهi لكaرIمi وaسuلطAنiهi لقaدIمi'];
 const FROM = 'مiنa شaيطAنi رaجIم';
 // «أعوذ بالله السميع العليم» is one by itself too; «أعوذ بالله» alone is also words of the Quran (2:67).
@@ -62,7 +63,7 @@ function weigh(formulas: readonly (readonly number[])[], said: readonly number[]
         end = j;
       }
     });
-    if (begun <= (n < 4 ? 0 : Math.max(1, Math.floor(n * LOSS)))) hold = true;
+    if (begun <= (n < 3 || (n === 3 && f[0] !== said[0]) ? 0 : Math.max(1, Math.floor(n * LOSS)))) hold = true;
   }
   if (end && (end < n || over)) return hold && !over && end >= n - 1 ? 'hold' : end;
   if (!hold && !end) return null;

@@ -42,6 +42,7 @@ describe('the forms of the استعاذة', () => {
     ['أعوذ بالله السميع العليم, and no more (the owner)', 'ءaعUذuبiلAهiسaمiعiلعaلIم'],
     ['أستعيذ بالله', 'ءaستaعIذuبiلAهiمiنaشaيطAنiرaجIم'],
     ['a breath in its middle', 'ءaعUذuبiلAهi||مiنaشaيطAنiرaجIم'],
+    ['its first letters not heard (report 35)', 'ذuمiلAهiمiنaشaيطAنiرaجI|م'],
     ['its first sounds not heard', 'uعUذuبiلAهiسaمiيaنعaلIمiمiنaشaيطAنiرaجIم'],
   ])('%s: only the ayah is left', (_, t) => {
     const rest = left(`${t}|${AYAH}`);

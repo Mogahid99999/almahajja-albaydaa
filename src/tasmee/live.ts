@@ -260,13 +260,13 @@ export type LiveState = {
   floor: number;
   /** The take's time of the last vibration. */
   rang: number;
-  /** Words the app itself said aloud and still asks for (with `hold`), and how many times it said each. */
-  given: Map<number, number>;
+  /** Words the app itself said aloud and still asks for (with `hold`). */
+  given: Set<number>;
   /** With `hold`: the take's time at which each word read was read (the end of it). */
   shownAt: Map<number, number>;
 };
 
-export const startLive = (n: number): LiveState => ({ words: Array.from({ length: n }, () => 'hidden' as const), next: 0, furthest: 0, slips: new Set(), stuck: null, maybe: new Map(), floor: 0, rang: 0, given: new Map(), shownAt: new Map() });
+export const startLive = (n: number): LiveState => ({ words: Array.from({ length: n }, () => 'hidden' as const), next: 0, furthest: 0, slips: new Set(), stuck: null, maybe: new Map(), floor: 0, rang: 0, given: new Set(), shownAt: new Map() });
 
 /**
  * A new attempt at the word he is stopped at: sounds that begin after a pause of PAUSE_MS, judged
@@ -281,8 +281,6 @@ const QUIET_MS = 900;
 const LONG_MS = 3000;
 /** In the middle of the word asked for he may draw it out or take a breath: more quiet is waited for. */
 const PART_MS = 1800;
-/** The app says a word this many times at most: he has answered each time, and goes on with the word left red. */
-const SAID_MOST = 2;
 
 const waiting = (w: LiveWord) => w === 'hidden' || w === 'slip';
 const settle = (s: Omit<LiveState, 'next' | 'stuck'>, hold: boolean, stuck: number | null): LiveState => {
@@ -389,7 +387,7 @@ export function step(prev: LiveState, r: Heard, ms: readonly number[], mode: Liv
     }
   }
   const furthest = Math.max(prev.furthest, r.current);
-  let state = settle({ words, slips, maybe, furthest, floor, rang: prev.rang, given: prev.given, shownAt }, mode.hold, buzz ?? prev.stuck);
+  const state = settle({ words, slips, maybe, furthest, floor, rang: prev.rang, given: prev.given, shownAt }, mode.hold, buzz ?? prev.stuck);
   // Still stopped at the same word: he has spoken again since the last vibration, and it is not that word he is in the middle of.
   let tried: number | null = buzz;
   const last = ms[ms.length - 1] ?? -1;
@@ -399,16 +397,11 @@ export function step(prev: LiveState, r: Heard, ms: readonly number[], mode: Liv
     // The first sound since the last vibration that begins after a pause.
     let from = -1;
     for (let j = i; j < ms.length && from < 0; j++) if (j === 0 || ms[j] - ms[j - 1] >= PAUSE_MS) from = j;
-    // Going back to read up to the word is no attempt at it that failed: the app would speak over him.
-    if (from >= 0 && !r.back && ms.length - from >= ATTEMPT_SOUNDS && (now - last >= (r.tail === 'part' ? PART_MS : QUIET_MS) || last - ms[from] >= LONG_MS)) {
-      if (mode.hold && quiet && (prev.given.get(state.stuck) ?? 0) >= SAID_MOST) {
-        words[state.stuck] = 'missed';
-        shownAt.set(state.stuck, last);
-        state = settle({ words, slips, maybe, furthest, floor: Math.max(floor, last + 1), rang: last + 1, given: prev.given, shownAt }, true, null);
-      } else {
-        tried = state.stuck;
-        if (mode.again) buzz = state.stuck;
-      }
+    // Reading again up to the word is no failed attempt while he is at it: the app would speak over him.
+    // Once he stops without the word he is told, as ever.
+    if (from >= 0 && ms.length - from >= ATTEMPT_SOUNDS && (now - last >= (r.tail === 'part' || r.back ? PART_MS : QUIET_MS) || (!r.back && last - ms[from] >= LONG_MS))) {
+      tried = state.stuck;
+      if (mode.again) buzz = state.stuck;
     }
   }
   // What he says next is weighed from the last sound heard, not from the clock: he may answer at once.
@@ -434,12 +427,12 @@ export function peek(prev: LiveState, ks: readonly number[], now: number, mode: 
 export function blame(prev: LiveState, ks: readonly number[], now: number, mode: LiveMode = EASY): LiveState {
   const words = prev.words.slice();
   const slips = new Set(prev.slips);
-  const given = new Map(prev.given);
+  const given = new Set(prev.given);
   for (const k of ks) {
     if (!waiting(words[k])) continue;
     words[k] = 'slip';
     slips.add(k);
-    given.set(k, (given.get(k) ?? 0) + 1);
+    given.add(k);
   }
   return settle({ words, slips, maybe: new Map(), furthest: prev.furthest, floor: Math.max(prev.floor, now), rang: Math.max(prev.rang, now), given, shownAt: prev.shownAt }, mode.hold, ks[0] ?? prev.stuck);
 }

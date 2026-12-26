@@ -101,3 +101,13 @@ it('the opening letters are one word on the page and several in the reference', 
 it('refuses a passage whose page has more words than the reference', () => {
   expect(() => ayahWords(1, ['قُلۡ', 'هُوَ'], [word([1])])).toThrow('passage_mismatch');
 });
+
+it('a phone refused once is told the same at its second try, not that the engine was asked before', async () => {
+  const ql = jest.requireMock('../../../modules/quranlab-tasmee').quranLabTasmee;
+  const first = new Error('… (lease_attestation_required). [lease/refused]');
+  const spy = jest.spyOn(ql, 'prepare').mockRejectedValueOnce(first).mockRejectedValueOnce(new Error('This process already has a TajweedClient. — Keep the first client'));
+  const man = { isGuest: false, gender: 'male' };
+  await expect(engineReady(man)).rejects.toBe(first);
+  await expect(engineReady(man)).rejects.toBe(first);
+  spy.mockRestore();
+});

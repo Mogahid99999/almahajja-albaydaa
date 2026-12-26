@@ -81,7 +81,8 @@ export const LETTER_SWAP_FLOOR = 3.3;
 function heardToo(form: readonly number[], heard: readonly number[], f: Flagged, i: number): boolean {
   // The vowel that ends a word is often heard as it should be, not as it was said: there the readout is
   // believed alone. Five of the owner's known mistakes («أنعمتُ», «ريبُ») are found only so.
-  if (i === form.length - 1 && form[i] >= FIRST_VOWEL) return true;
+  // A long one is heard for what it is: «كَانُواْ» and «قَالُوٓاْ», heard whole, were told as «كَانَ», «قَالَ» (students' reports, 2026-12-26).
+  if (i === form.length - 1 && form[i] >= FIRST_VOWEL && form[i] < FIRST_VOWEL + 3) return true;
   const said = form.slice();
   if (f.kind === 'sub') said[i] = f.got;
   else if (f.kind === 'del') said.splice(i, 1);
@@ -192,12 +193,14 @@ export type SegmentPlan = {
   form: number[];
   /** Per word: said at the start of the take or after a silence (see ONSET_GAP_MS). */
   onset: boolean[];
+  /** Per word: a sound of something else, then a silence, then the word without its first letter. */
+  stray?: boolean[];
   /** Per word: its leading units left out of the path, not heard after a silence. */
   drop?: number[];
 };
 
 export function planSegments(words: readonly JudgeWord[], r: FollowResult, times: readonly HeardTime[]): SegmentPlan {
-  const plan: SegmentPlan = { segments: [], at: [], repeated: [], form: words.map(() => -1), onset: words.map(() => false), drop: words.map(() => 0) };
+  const plan: SegmentPlan = { segments: [], at: [], repeated: [], form: words.map(() => -1), onset: words.map(() => false), drop: words.map(() => 0), stray: words.map(() => false) };
   const byAyah = new Map<number, number[]>();
   const isSaid = (k: number) => r.form[k] >= 0 && r.span[k][0] >= 0 && (r.marks[k] === 'ok' || r.marks[k] === 'slip' || r.marks[k] === 'wrong');
   // The first word said in the take starts after silence even when a stray sound precedes it.
@@ -209,6 +212,7 @@ export function planSegments(words: readonly JudgeWord[], r: FollowResult, times
     if (!isSaid(k)) return;
     const s = r.span[k][0];
     plan.onset[k] = s === firstSaid || (times[s] !== undefined && times[s - 1] !== undefined && times[s].firstMs - times[s - 1].lastMs >= ONSET_GAP_MS);
+    plan.stray![k] = times[s + 1] !== undefined && s < r.span[k][1] && times[s + 1].firstMs - times[s].lastMs >= ONSET_GAP_MS && r.edits[k].some((e) => e.kind === 'sub' && e.at === 0);
     const list = byAyah.get(w.ayah) ?? [];
     list.push(k);
     byAyah.set(w.ayah, list);
@@ -319,6 +323,8 @@ export function mergeVerdict(words: readonly JudgeWord[], r: FollowResult, plan:
       if (!f || f.fused < (f.cls === 'cons_sub' ? LETTER_SWAP_FLOOR : ORANGE_FLOOR) + (opts.more ?? 0)) continue;
       const [w, i] = at[s.pos];
       if (lostOnset(w, { kind: f.kind, at: i }) || (f.kind === 'del' && i < lostOf(w))) continue;
+      // «نْ … ـَلَمْ»: the end of the word before, taken for the hamza of «أَلَمۡ» that was not heard after the silence.
+      if (plan.stray?.[w] && i === 0) continue;
       // The ikhfa nasal is ghunna/ikhfa, which Quran Lab has no readout for: never flagged.
       if (s.exp === IKHFA_NASAL || f.got === IKHFA_NASAL) continue;
       if (f.cls === 'cons_del' && !r.edits[w].some((e) => e.kind === 'del' && e.at === i && e.exp === s.exp)) continue;

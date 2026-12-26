@@ -10,7 +10,7 @@ const MODE: LiveMode = { hold: true, again: true, count: true, lenient: 0 };
 /** He stops before رَبُّكَ, the app says it `times` times, then he says `parts` (ms of silence, or sounds). */
 function after(parts: (string | number)[], times = 1, words = FAJR) {
   const f = new Follower(words);
-  const heard = ids('فaصaبaعaلaيهiم');
+  const heard = words.slice(0, 2).flatMap((w) => w.forms[0]);
   const ms = heard.map((_, i) => i * 100);
   let live = startLive(words.length);
   let clock = 1500;
@@ -55,14 +55,19 @@ it('said once more after it was passed: no mistake at the word after it', () => 
   expect(live.next).toBe(5);
 });
 
-it('another word is still told, and the word is passed red only when the app has said it twice', () => {
-  const once = after(['نAسiي']);
-  expect(once.live.words[2]).toBe('slip');
-  expect(once.tried).toEqual([2]);
-  const twice = after(['نAسiي'], 2);
-  expect(twice.live.words[2]).toBe('missed');
-  expect(twice.live.slips.has(2)).toBe(true);
-  expect(twice.live.next).toBe(3);
+it('another word is told, each time, and does not pass', () => {
+  for (const times of [1, 2, 3]) {
+    const { live, tried } = after(['نAسiي'], times);
+    expect(live.words[2]).toBe('slip');
+    expect(tried).toEqual([2]);
+  }
+});
+
+it('he goes back a word and stops there: he is told, not left in silence', () => {
+  const words = 'لaذIنa طaغaو حuسنu ءiلAهi'.split(' ').map((w) => ({ forms: [ids(w)], ayah: 0 }));
+  const { live, tried } = after(['لaذIنaطaغaو'], 1, words);
+  expect(live.words[2]).toBe('slip');
+  expect(tried).toEqual([2]);
 });
 
 it('reading again from the beginning, however long, is no failed attempt', () => {

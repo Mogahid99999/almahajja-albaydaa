@@ -6,6 +6,18 @@ An Arabic-first (RTL) Islamic learning app. Lectures are organized into nested s
 ## Scope decision
 Telegram bot integration is DEFERRED. For now, lectures are added only through a manual admin upload form. Build the "unclassified" admin review concept anyway (draft/published status), so the bot can plug into the same queue later without any redesign.
 
+## No patching (owner's rule, 2026-12-26 — applies to every fix)
+Patches are forbidden. A fix must never cause another problem or break an earlier fix.
+1. **Find the cause first**, with evidence (reports, logs, a replay of the failure). If the cause is
+   not proven, say so; a rule that only hides the symptom is not presented as the solution.
+2. **Reproduce the problem** in a test or a replay before changing anything; it must fail before and pass after.
+3. **Measure before and after**, both what should improve and what must not change (the opposite case:
+   for tasmee, wrong words must still be stopped at). Any other number that gets worse = the fix is not done.
+4. **Every earlier fix keeps its test**, and all tests run before a commit. A test is changed only when
+   its own premise is shown to be wrong, and the owner is told.
+5. A new exception piled on an old one is a sign to go back and correct the rule itself.
+6. Nothing is published until 1–4 hold; what is still unproven is told to the owner plainly.
+
 ## Shipped feature baseline (v1 — all of this is LIVE, do not treat as unbuilt)
 The original MVP list (upload form, nested sections, admin panel, player + mini player,
 resume, offline downloads, personal progress, About page) shipped long ago, and the

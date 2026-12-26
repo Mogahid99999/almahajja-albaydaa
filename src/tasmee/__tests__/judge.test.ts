@@ -188,10 +188,12 @@ describe('judge: the two methods together', () => {
       expect(both([2, 32, 3, 4, 34, 5, 32, 6, 36, 7], vowel)).toBe('slip');
     });
 
-    it('the vowel that ends a word is believed from the second hearing alone', () => {
-      expect(
-        mergeVerdict(words, base(), planSegments(words, base(), times), { wordTaus: {}, segments: [{ sites: [site(4, 34, 'vowel_sub', 'sub', 32, 9, 5)], tajweed: {} }, { sites: [], tajweed: {} }] }, { experimental: false, heard: [2, 31, 3, 4, 34, 5, 32, 6, 36, 7] }).marks[1],
-      ).toBe('slip');
+    it('the short vowel that ends a word is believed from the second hearing alone; a long one is not', () => {
+      const heard = [2, 31, 3, 4, 34, 5, 32, 6, 36, 7];
+      const last = (first: ReturnType<typeof site>[], second: ReturnType<typeof site>[]) =>
+        mergeVerdict(words, base(), planSegments(words, base(), times), { wordTaus: {}, segments: [{ sites: first, tajweed: {} }, { sites: second, tajweed: {} }] }, { experimental: false, heard }).marks;
+      expect(last([], [site(1, 32, 'vowel_sub', 'sub', 31, 9, 5)])[2]).toBe('slip');
+      expect(last([site(4, 34, 'vowel_sub', 'sub', 32, 9, 5)], [])[1]).toBe('ok');
     });
   });
 

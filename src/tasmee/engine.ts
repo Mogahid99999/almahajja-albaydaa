@@ -26,6 +26,13 @@ export const whoNow = (): Who => queryClient.getQueryData<Who>(queryKeys.current
 
 let model: Promise<QlModelInfo> | null = null;
 let info: QlModelInfo | null = null;
+/** Why the engine first refused. Asked again before the app is reopened it only says that it was asked before. */
+let refused: unknown = null;
+const asRefused = (e: unknown): never => {
+  if (refused && /already has a TajweedClient/i.test(String((e as { message?: unknown } | null)?.message ?? e))) throw refused;
+  refused = e;
+  throw e;
+};
 /** The model's facts once it is open (token names, the ids that are not sounds). */
 export const modelInfo = (): QlModelInfo | null => info;
 
@@ -37,10 +44,10 @@ export const modelInfo = (): QlModelInfo | null => info;
 export async function engineReady(u: Who): Promise<QlModelInfo> {
   if (!ql) throw new Error('unsupported');
   const off = !sharingAllowed(u);
-  const done = off ? await ql.sharingOff() : true;
+  const done = off ? await ql.sharingOff().catch(asRefused) : true;
   model ??= ql.prepare().catch((e) => {
     model = null;
-    throw e;
+    return asRefused(e);
   });
   info = await model;
   if (off && !done) await ql.sharingOff();
@@ -135,6 +142,7 @@ export function ayahWords(g: number, line: readonly string[], ref: readonly QlRe
 
 /** For tests. */
 export function resetEngine(): void {
+  refused = null;
   model = null;
   info = null;
   refs.clear();
