@@ -9,8 +9,8 @@ import { Txt } from '@/components/ui/Txt';
 
 /**
  * Journey-page streak detail (26.1) — sits under the weekly-goal card: the
- * current streak, a واصلت اليوم / لم تواصل بعد line, and (only when the 3-day
- * window is open) a quiet recovery note. Personal, never compared.
+ * current streak, a واصلت اليوم / لم تواصل بعد line, and (only when the 7-day
+ * return window is open) a quiet recovery note. Personal, never compared.
  */
 export function StreakDetailCard() {
   const { data: status } = useStreakStatus();
@@ -42,7 +42,7 @@ export function StreakDetailCard() {
 
       {recoveryAvailable ? (
         <Txt size={12} color={colors.accentBrassMuted} style={{ marginTop: 10 }}>
-          {`يمكنك استعادة مداومتك خلال ${arDayCount(recoveryDaysLeft)} — درسان كاملان خلال المهلة`}
+          {`يمكنك استعادة مداومتك خلال ${arDayCount(recoveryDaysLeft)} بأي نشاط في التطبيق`}
         </Txt>
       ) : null}
     </Card>

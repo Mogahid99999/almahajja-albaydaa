@@ -14,8 +14,8 @@ import { Txt } from '@/components/ui/Txt';
  * Home streak card — المداومة اليومية (26.1). Four quiet states, no animation,
  * no pressure: counted today / not yet / recovery window open / fresh start.
  * Registered users only (the streak is part of رحلتي العلمية). The recovery CTA
- * opens an INFORMATIONAL sheet — recovery itself is applied automatically by
- * record_meaningful_activity once today's compensatory bar is met.
+ * opens an INFORMATIONAL sheet — recovery itself is applied by the server on the
+ * first activity of any kind (0199: broken after 7 days away, 7 more to return).
  */
 export function StreakCard() {
   const { data: user } = useCurrentUser();
@@ -114,8 +114,8 @@ function remainingDays(n: number): string {
 }
 
 /**
- * Informational bottom sheet: what the compensatory activity is. No "use
- * recovery" button — the SQL applies it automatically once the bar is met.
+ * Informational bottom sheet: what brings the streak back. No "use recovery"
+ * button — the server applies it on the first activity.
  */
 function RecoverySheet({
   visible,
@@ -159,7 +159,7 @@ function RecoverySheet({
         </Txt>
 
         <Txt size={13.5} color={colors.textSlate} align="center" style={{ lineHeight: 22 }}>
-          أكمل درسين كاملين على الأقل خلال أيام المهلة الثلاثة، وتعود مداومتك كما كانت تلقائياً.
+          عُد بأي نشاط خلال المهلة: استماع، أو قراءة في المصحف، أو حفظ، أو سؤال، أو فائدة، وتعود مداومتك كما كانت تلقائياً.
         </Txt>
 
         <Txt size={12.5} color={colors.textMuted} align="center">

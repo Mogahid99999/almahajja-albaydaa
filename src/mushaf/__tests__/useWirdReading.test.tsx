@@ -8,8 +8,10 @@ import { act, renderHook } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 
 jest.mock('@/lib/outboxQueue', () => ({ enqueueWirdDay: jest.fn(async () => {}), localDay: () => '2026-10-26' }));
+jest.mock('@/quran/usage', () => ({ ...jest.requireActual('@/quran/usage'), markQuran: jest.fn() }));
 jest.mock('@/lib/outbox', () => ({ flushOutbox: jest.fn(async () => {}) }));
 
+import { markQuran, QU } from '@/quran/usage';
 import { useWirdReading } from '../useWirdReading';
 import { EMPTY_WIRD, dwellMsFor, useWirdStore } from '../wird';
 
@@ -124,5 +126,18 @@ test('without a daily goal nothing is tracked', async () => {
   const { unmount } = await reader(300);
   await advance(120_000);
   expect(pages()).toEqual([]);
+  await unmount();
+});
+
+test('a page really read counts the day for المداومة, also with no daily goal; a flip does not', async () => {
+  (markQuran as jest.Mock).mockClear();
+  useWirdStore.setState({ goal: null });
+  const { rerender, unmount } = await reader(300);
+  await advance(2000);
+  await rerender({ page: 301 });
+  await advance(2000);
+  expect(markQuran).not.toHaveBeenCalled();
+  await advance(dwellMsFor(301) - 2000);
+  expect(markQuran).toHaveBeenCalledWith(QU.READ);
   await unmount();
 });

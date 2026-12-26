@@ -73,7 +73,7 @@ export function StreakRestore({ userId, onDone, onError }: {
         title={pending?.kind === 'undo' ? 'إلغاء الإرجاع' : 'إرجاع المداومة'}
         message={
           pending?.kind === 'restore'
-            ? `ستصبح مداومته ${days(pending.run.after)}. أيام الانقطاع لا تُحسب له، وعليه أن يواصل اليوم أو غداً حتى لا تنقطع.`
+            ? `ستصبح مداومته ${days(pending.run.after)}. أيام الانقطاع لا تُحسب له، وتبقى له ما لم ينقطع ٧ أيام كاملة.`
             : 'تعود المداومة منقطعة كما كانت قبل الإرجاع، ويبقى ما أنجزه بعده.'
         }
         confirmLabel={pending?.kind === 'undo' ? 'إلغاء الإرجاع' : 'إرجاع'}
