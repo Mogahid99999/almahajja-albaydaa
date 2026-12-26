@@ -20,6 +20,7 @@ import { TextInput } from '@/components/ui/TextInput';
 
 import { AdminShell } from '@/components/admin/AdminShell';
 import { Pills } from '@/components/admin/quran/kit';
+import { StreakRestore } from '@/components/admin/StreakRestore';
 import { StudentQuran } from '@/components/admin/quran/StudentQuran';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { Card, Divider, IconButton, ProgressBar, Txt } from '@/components/ui';
@@ -318,6 +319,13 @@ export default function AdminUserDetailScreen() {
                 حذف الحساب نهائيًا
               </Txt>
             </Pressable>
+          </Card>
+
+          <Txt weight="semibold" size={15} color={colors.textInk} style={styles.heading}>
+            المداومة
+          </Txt>
+          <Card>
+            <StreakRestore userId={userId} onDone={flash} onError={onError} />
           </Card>
 
           {/* Edit data */}

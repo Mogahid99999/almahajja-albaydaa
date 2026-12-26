@@ -436,6 +436,15 @@ async function run() {
     );
   }
 
+  // 0198: «إرجاع المداومة» is the admin's alone, and its log is closed.
+  const streak = await rpc(tokA, 'admin_user_streak', { p_user: bId });
+  if (streak.status !== 404) {
+    const shut = [isDenied(streak), isDenied(await select(tokA, 'streak_restores', 'select=*&limit=1')), isDenied(await insertRow(tokA, 'streak_restores', {}))];
+    for (const [fn, args] of [['admin_restore_streak', { p_user: bId, p_last_day: '2026-12-01' }], ['admin_undo_streak_restore', { p_id: 1 }]])
+      shut.push(isDenied(await rpc(tokA, fn, args)), isDenied(await rpc(anonTok, fn, args)));
+    record('guest + student: restoring a streak rejected, its log neither read nor written', shut.every(Boolean));
+  }
+
   await teardown();
 }
 
