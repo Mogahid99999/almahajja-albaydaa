@@ -51,6 +51,13 @@ Anti-goals (a failure even if it works)
 - Known Android gotchas (hifz notes): Text colour `transparent` renders black — hide with opacity, as the existing
   hide mask does; Arabic words break on sub-pixel width loss — use the existing `Fit` / `WordBox`.
 
+### Neutrality (owner, 2026-12-26: «إذا أخطأ الطالب لا نجامل»)
+
+- A mistake heard is told, whoever complains; an app fault is told as an app fault. A complaint is judged from the sounds in the report.
+- A change that removes false notes must not find fewer of the known mistakes: `scripts/tasmee/sim/notes.test.ts` (21 of 28 on 2026-12-26) and `clean.test.ts` are run before and after.
+- Leniency is not raised, and a word is not exempted, because of complaints alone.
+- «يُرجَّح» is kept where the engine is not certain.
+
 ## 4. Approaches considered
 
 | | Approach | Trade-off | Decision |
