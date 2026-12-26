@@ -78,6 +78,11 @@ export type Listen = {
 export const OFF_MIC = 'لم يُسمح باستخدام الميكروفون، فالتسميع اليدوي متاح كما هو.';
 export const OFF_ENGINE = 'تعذّر تشغيل الاستماع الآن، فالتسميع اليدوي متاح كما هو.';
 export const OFF_DOWNLOAD = 'تعذّر تنزيل ملفات الاستماع. تحقّق من اتصالك ثم أعد المحاولة، والتسميع اليدوي متاح كما هو.';
+/** Quran Lab gives its model only to installs it can verify, and refuses some older phones: trying again does not help. */
+export const OFF_PHONE = 'التسميع الذكي غير متاح على هذا الهاتف حاليًا، والتسميع اليدوي متاح كما هو.';
+/** Pure: what the student is told when listening could not start. */
+export const offFor = (why: string): string =>
+  /attestation_required|integrity_failed/i.test(why) ? OFF_PHONE : /download|network|not on this device/i.test(why) ? OFF_DOWNLOAD : OFF_ENGINE;
 export const OFF_LEFT = 'توقف الاستماع عند خروجك من التطبيق، ولم يُسجَّل شيء.';
 const AWAKE = 'tasmee-listen';
 const REACT_MS = 400;
@@ -330,7 +335,7 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
       void noteTasmee({ fails: 1 });
       void shareFail(a, b, why);
       // The engine's files come from the network the first time: say so when that is what failed.
-      if (run === c.run) off(/download|network|not on this device/i.test(why) ? OFF_DOWNLOAD : OFF_ENGINE);
+      if (run === c.run) off(offFor(why));
     }
   }, [a, b]);
 
