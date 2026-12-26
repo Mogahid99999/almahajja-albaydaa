@@ -110,7 +110,7 @@ export async function getJourneySummary(): Promise<JourneySummary> {
 
 /**
  * Home StreakCard state in one round-trip (feature 26.1): current streak,
- * whether today already counted, and whether the 3-day recovery window is open.
+ * whether today already counted, and whether the 7-day return window is open.
  */
 export async function getStreakStatus(): Promise<StreakStatus> {
   if (USE_MOCK) {

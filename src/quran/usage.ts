@@ -1,6 +1,7 @@
 /**
  * What of the Quran this phone used each day, for «القرآن الكريم» in the admin
- * dashboard (0193). Bits of the day, listening per reciter and how the memorization
+ * dashboard (0193) and for المداومة, where a page really read counts the day (READ,
+ * 0199). Bits of the day, listening per reciter and how the memorization
  * record synced: never a page, an ayah, a note or a recording.
  *
  * Kept on the phone until the server has it, so a day spent offline is counted
@@ -14,7 +15,7 @@ import { Platform } from 'react-native';
 
 import { sendQuranTouch, type QuranTouch } from '@/api/quranUsage';
 
-export const QU = { MUSHAF: 1, OPEN: 2, START: 4, DONE: 8, EXAM: 16, LISTEN: 32, PAIR: 64 } as const;
+export const QU = { MUSHAF: 1, OPEN: 2, START: 4, DONE: 8, EXAM: 16, LISTEN: 32, PAIR: 64, READ: 128 } as const;
 
 type Day = { f: number; ok: number; fail: number; ms: number };
 type Audio = { sec: number; dl: number; kb: number; err: number };
