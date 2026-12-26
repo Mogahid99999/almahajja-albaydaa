@@ -2,7 +2,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
-import { AI_NOTE, COVERAGE_NOTE } from '@/tasmee/explain';
+import { AI_NOTE, COVERAGE_NOTE, RIWAYA } from '@/tasmee/explain';
 import { byAyah, CLEAN, type Item, type Summary } from '@/tasmee/results';
 
 import { cnt } from '../../model/words';
@@ -32,7 +32,7 @@ export function ResultsSheet({ open, s, onClose, onRedo, onReview, onDone, onIte
           {s.clean || !onReview ? (onDone ? <Btn t="تم" onPress={onDone} /> : null) : <Btn icon="book-open" t="راجعها في الصفحات" onPress={onReview} />}
         </Two>
       ) : null}
-      <Mut size={12} align="center">{AI_NOTE}</Mut>
+      <Mut size={12} align="center">{`${RIWAYA}. ${AI_NOTE}`}</Mut>
     </>
   );
   return (

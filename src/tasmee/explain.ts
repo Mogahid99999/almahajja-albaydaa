@@ -92,4 +92,6 @@ export const COVERAGE_NOTE =
   'يتحقّق التطبيق من الحفظ ومخارج الحروف والحركات ومقدار المد؛ أما الغنّة والإخفاء والإدغام والتفخيم والترقيق فتؤخذ عن شيخ.';
 
 /** Shown under every explanation. */
+/** Students who read otherwise («مَلِك») were told of a mistake, and one asked which reading the app follows (2026-12-26). */
+export const RIWAYA = 'التسميع برواية حفص عن عاصم';
 export const AI_NOTE = 'تنبيه آلي وقد يخطئ؛ فراجع المصحف، واعرض قراءتك على شيخ.';

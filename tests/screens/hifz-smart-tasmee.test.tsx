@@ -157,7 +157,7 @@ beforeEach(async () => {
   Object.assign(mockFolder, { root: null, reachable: true });
   mockAi.available = true;
   mockL.now = {
-    phase: 'idle', words: passage, live: live(), progress: null, now: () => 12, startedAt: Date.now(), result: null, offReason: null,
+    phase: 'idle', words: passage, live: live(), progress: null, waiting: false, now: () => 12, startedAt: Date.now(), result: null, offReason: null,
     start: jest.fn(async () => listenIs({ phase: 'on' })), finish: jest.fn(async () => listenIs({ phase: 'done', result: take() })),
     cancel: jest.fn(() => listenIs({ phase: 'idle', result: null, offReason: null, live: live() })), peekWord: jest.fn(), peekAyah: jest.fn(), dispute: jest.fn(),
   };
@@ -234,6 +234,21 @@ test('the model being made ready says so, and can be given up', async () => {
   expect(labels()).not.toContain('سمّع دون استماع');
   await tap('إلغاء');
   expect(seen()).not.toContain('جارٍ تجهيز الاستماع…');
+});
+
+test('a cut download says that it goes on by itself, and he may still recite without it', async () => {
+  (mockL.now.start as jest.Mock).mockImplementation(async () => listenIs({ phase: 'preparing', progress: 0.4, waiting: true }));
+  await recite();
+  expect(seen()).toContain('تعذّر الاتصال الآن. يكمل التنزيل وحده حين يعود.');
+  await now({ waiting: false });
+  expect(seen()).toContain('٤٠٪');
+  await tap('إلغاء');
+  expect(seen()).not.toContain('جارٍ تجهيز الاستماع…');
+});
+
+test('names the reading it follows while it listens', async () => {
+  await recite();
+  expect(seen()).toContain('التسميع برواية حفص عن عاصم');
 });
 
 test('asks the student to remember the word on a slip', async () => {

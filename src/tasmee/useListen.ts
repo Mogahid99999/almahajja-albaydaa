@@ -19,6 +19,7 @@ import type { Edit, FollowResult } from './follow';
 import { mergeVerdict, planSegments, type FinalMark, type TajweedNote } from './judge';
 import { Opening } from './opening';
 import { accept, blame, EASY, Follower, peek, startLive, step, type LiveMode, type LiveState } from './live';
+import { throughCuts } from './cuts';
 import { closeMic, openMic } from './micMode';
 import { OWN, remoteNow, type Remote } from './remote';
 import { canSay, say, spotOf, stopSaying } from './say';
@@ -58,6 +59,8 @@ export type Listen = {
   live: LiveState;
   /** The model being downloaded the first time: 0..1, or null. */
   progress: number | null;
+  /** The download was cut: it goes on by itself once there is a connection. */
+  waiting: boolean;
   /** Seconds of the take under way. */
   now: () => number;
   /** When the engine began hearing (the phone's clock), for lining a recording up with it. */
@@ -129,6 +132,7 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
   const [words, setWords] = useState<readonly PassageWord[]>([]);
   const [live, setLive] = useState<LiveState>(() => startLive(0));
   const [progress, setProgress] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const [result, setResult] = useState<TakeResult | null>(null);
   const [offReason, setOffReason] = useState<string | null>(null);
 
@@ -271,6 +275,7 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
     const run = ++c.run;
     setResult(null);
     setOffReason(null);
+    setWaiting(false);
     go('preparing');
     const t0 = Date.now();
     c.from = 0;
@@ -293,8 +298,11 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
         report(2, { why: 'mic', a, b });
         return off(OFF_MIC);
       }
-      const info = await engineReady(whoNow());
-      const ws = await loadPassage(a, b);
+      const [info, ws] = await throughCuts(
+        async () => [await engineReady(whoNow()), await loadPassage(a, b)] as const,
+        () => run === c.run,
+        (on) => { if (run === c.run) setWaiting(on); },
+      );
       if (run !== c.run) return;
       c.words = ws;
       c.skip = new Set([info.blank, info.wordBar]);
@@ -560,8 +568,8 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
 
   const now = useCallback(() => (x.current.phase === 'on' ? (Date.now() - x.current.from) / 1000 : 0), []);
   return useMemo(
-    () => ({ phase, words, live, progress, now, startedAt: x.current.from, result, offReason, start, finish, cancel, peekWord, peekAyah, dispute }),
+    () => ({ phase, words, live, progress, waiting, now, startedAt: x.current.from, result, offReason, start, finish, cancel, peekWord, peekAyah, dispute }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phase, words, live, progress, result, offReason, start, finish, cancel, peekWord, peekAyah, dispute],
+    [phase, words, live, progress, waiting, result, offReason, start, finish, cancel, peekWord, peekAyah, dispute],
   );
 }

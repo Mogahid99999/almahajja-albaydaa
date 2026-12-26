@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Txt } from '@/components/ui';
 import { TASMEE_COLOR } from '@/tasmee/colors';
+import { RIWAYA } from '@/tasmee/explain';
 import { useRemote } from '@/tasmee/remote';
 import type { Listen } from '@/tasmee/useListen';
 
@@ -18,11 +19,15 @@ export function ListenReady() {
   return (
     <View style={s.row}>
       <View style={[s.dot, { backgroundColor: C.textMuted }]} />
-      <Txt size={14} weight="semibold" style={{ flex: 1, lineHeight: 22 }}>{own ?? READY}</Txt>
+      <View style={{ flex: 1 }}>
+        <Txt size={14} weight="semibold" style={{ lineHeight: 22 }}>{own ?? READY}</Txt>
+        <Mut size={12}>{RIWAYA}</Mut>
+      </View>
     </View>
   );
 }
 
+export const CUT = 'تعذّر الاتصال الآن. يكمل التنزيل وحده حين يعود.';
 export const DISPUTE = 'قرأتها صحيحة';
 export function ListenStatus({ l, hold }: { l: Listen; hold?: boolean }) {
   const stop = useRemote((r) => r.now.texts.stop);
@@ -39,7 +44,7 @@ export function ListenStatus({ l, hold }: { l: Listen; hold?: boolean }) {
         <ActivityIndicator color={C.primaryTeal} />
         <View style={{ flex: 1 }}>
           <Txt size={14.5} weight="semibold">جارٍ تجهيز الاستماع…</Txt>
-          {l.progress !== null && l.progress < 1 ? <Mut>{`يُنزَّل مرة واحدة ثم يعمل دون إنترنت: ${ar(Math.floor(l.progress * 100))}٪`}</Mut> : null}
+          {l.waiting ? <Mut>{CUT}</Mut> : l.progress !== null && l.progress < 1 ? <Mut>{`يُنزَّل مرة واحدة ثم يعمل دون إنترنت: ${ar(Math.floor(l.progress * 100))}٪`}</Mut> : <Mut size={12}>{RIWAYA}</Mut>}
         </View>
       </View>
     );
@@ -66,7 +71,10 @@ export function ListenStatus({ l, hold }: { l: Listen; hold?: boolean }) {
   return (
     <View style={s.row} accessible accessibilityLabel="يسمعك الآن">
       <View style={s.dot} />
-      <Txt size={14.5} weight="semibold" color={C.primaryTeal} style={{ flex: 1 }}>يسمعك الآن</Txt>
+      <View style={{ flex: 1 }}>
+        <Txt size={14.5} weight="semibold" color={C.primaryTeal}>يسمعك الآن</Txt>
+        <Mut size={12}>{RIWAYA}</Mut>
+      </View>
       <Txt size={16} weight="semibold" color={C.primaryTeal}>{minSec(l.now())}</Txt>
     </View>
   );

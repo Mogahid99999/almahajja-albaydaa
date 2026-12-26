@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useTasmeeAi } from '@/hooks/useTasmeeAi';
+import { RIWAYA } from '@/tasmee/explain';
 import { useRemote } from '@/tasmee/remote';
 import { canSay } from '@/tasmee/say';
 import { answerShare, loadShare, useShare } from '@/tasmee/share';
@@ -122,6 +123,7 @@ function ListenSettings() {
       <ShareSetting />
       <View style={st.foot}>
         {waits ? null : <Mut>يهتز الهاتف مرة واحدة عند كل كلمة متروكة.</Mut>}
+        <Mut>{`${RIWAYA}.`}</Mut>
         <Mut>صوتك وتسجيلاتك تبقى على هاتفك، ولا يرسلها التطبيق إلى خادمه.</Mut>
       </View>
     </>
