@@ -11,7 +11,6 @@ import { IBMPlexSansArabic_600SemiBold } from '@expo-google-fonts/ibm-plex-sans-
 import { IBMPlexSansArabic_700Bold } from '@expo-google-fonts/ibm-plex-sans-arabic/700Bold';
 import type { Query } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { useFonts } from 'expo-font';
@@ -84,56 +83,12 @@ import { initConnectivity, onReconnect } from '@/lib/connectivity';
 import { initLiveKit } from '@/lib/liveClient';
 import { flushOutbox, startOutbox } from '@/lib/outbox';
 import { getMostRecentlyActiveLectureId } from '@/lib/resumeCache';
-import { APP_VERSION } from '@/lib/version';
+import { KEPT_SHAPE, persister, shouldDehydrateQuery } from '@/lib/queryPersist';
 import { queryKeys } from '@/constants/queryKeys';
 
 // Benign dev-only warning: expo-notifications flags 'default' as an unknown
 // custom sound even though it's the built-in system sound name.
 LogBox.ignoreLogs(["Custom sound 'default' not found in native app."]);
-
-// ── Offline-first query persistence (V10 Feature D) ──────────────────────────
-// Persist the query cache to async-storage so a cold OFFLINE launch renders Home
-// + sections + lecture lists + notes from disk (no spinner, no network). Only
-// stable, non-private content is persisted; volatile/private caches
-// (notifications, admin, questions, quiz attempts, buddy, broadcasts, auth,
-// signed-URL playback) are never written to disk.
-const persister = createAsyncStoragePersister({ storage: AsyncStorage });
-
-/** First key element of the query caches that are safe + useful to persist. */
-const PERSISTED_QUERY_ROOTS = new Set<string>([
-  'home', // Home data (resume + rails + sections grid)
-  'section', // section pages (titles, lecture list, progress, quiz cards)
-  'sections', // section flat/edit metadata
-  'lecture', // single-lecture playback metadata (title/eyebrow for offline open;
-  //            a cached signed URL may be served to the player, but only within a
-  //            45-min staleTime (useLecture.ts) that stays under its 3600s TTL)
-  'lectures', // recent / featured / by-ids lecture-card lists
-  'notes', // private per-lesson notes («حتى الملاحظات»)
-  'journey', // journey summary / weekly goal / badges / streak snapshots
-  'benefits', // shared lesson benefits (read-only)
-  'appContent', // «عن المنصة» + support contact (static)
-  'notifications', // the user's own inbox/prefs on the user's own device (V11 · E —
-  //                 server stays the source of truth on the next online refetch)
-  // LOAD V24: kept across launches so a cold start doesn't refetch them; app_open
-  // (src/lib/appOpen.ts) invalidates them when its counts/timestamps say they changed.
-  'buddy', // my buddy card state + the last app_open buddy counts (never search results)
-  'broadcasts', // Home «التذكيرات النافعة» card
-  'schedule', // «الجدول الأسبوعي» (0158) — works offline, refetched when its version moves
-]);
-
-function shouldDehydrateQuery(query: Query): boolean {
-  if (query.state.status !== 'success') return false; // never persist errors/pending
-  const key = query.queryKey;
-  if (!Array.isArray(key)) return false;
-  if (key.some((part) => part === 'admin')) return false; // defence-in-depth
-  // Quizzes (V11 · E): persist ONLY the quiet «اختباراتك» stats line so it renders
-  // offline on رحلتي العلمية — never the attempt/intro/result payloads (server-graded,
-  // answer-key sensitive, volatile).
-  if (key[0] === 'quizzes') return key[1] === 'myStats';
-  // Buddy search results are other students' names for one typed query — never persisted.
-  if (key[0] === 'buddy' && key[1] === 'search') return false;
-  return PERSISTED_QUERY_ROOTS.has(String(key[0]));
-}
 
 /**
  * Fired once, right after the persisted query cache finishes restoring from
@@ -796,7 +751,7 @@ export default function RootLayout() {
       persistOptions={{
         persister,
         maxAge: 30 * 24 * 3600_000,
-        buster: APP_VERSION,
+        buster: KEPT_SHAPE,
         dehydrateOptions: { shouldDehydrateQuery },
       }}
       // Phase 3.4 fix: once the persisted cache has been restored from disk (and

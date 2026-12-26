@@ -1,10 +1,6 @@
 import Constants from 'expo-constants';
 
-/**
- * Installed app version (from app.json). Used as the persisted-query-cache buster
- * (V10 Feature D): bumping the app version discards any stale persisted cache so a
- * new build never rehydrates data shaped for an older one.
- */
+/** Installed app version (from app.json). */
 export const APP_VERSION: string = Constants.expoConfig?.version ?? '0.0.0';
 
 /**

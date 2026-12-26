@@ -46,6 +46,7 @@ import { ProgressCard } from '@/components/section/ProgressCard';
 import { SeriesSeal } from '@/components/journey/SeriesSeal';
 import { SectionHeaderBadge } from '@/components/section/SectionHeaderBadge';
 import { SectionNavBar } from '@/components/section/SectionNavBar';
+import { SectionUnreachable } from '@/components/section/SectionUnreachable';
 import { SectionStatusTag } from '@/components/section/SectionStatusTag';
 import { SubsectionsScroller } from '@/components/section/SubsectionsScroller';
 import { LiveSectionPin } from '@/components/live/LiveSectionPin';
@@ -58,7 +59,7 @@ import { showsCertificateCard } from '@/components/certificates/certificateText'
 export default function SectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { data, isLoading, refetch } = useSectionPage(id ?? '');
+  const { data, isLoading, error, refetch } = useSectionPage(id ?? '');
   const refreshAll = useRefreshAll();
   const lectures = data?.lectures ?? [];
   // «شهادة إتمام» (0169): only sections that grant THIS student a certificate
@@ -137,14 +138,7 @@ export default function SectionScreen() {
     return (
       <Screen scroll={false} padded bottomPad={118 + BOTTOM_NAV_CLEARANCE}>
         <SectionNavBar contextLabel={null} />
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-          <Txt size={15} weight="semibold" color={colors.textMuted} align="center">
-            القسم غير موجود
-          </Txt>
-          <Txt size={12} color={colors.textGhost} align="center">
-            لا يمكن تحميل بيانات هذا القسم
-          </Txt>
-        </View>
+        <SectionUnreachable sectionId={id ?? ''} gone={(error as Error | null)?.message === 'section not found'} />
       </Screen>
     );
   }

@@ -64,6 +64,12 @@ jest.mock('expo-file-system', () => {
       if (v === undefined) throw new Error('ENOENT');
       return v;
     }
+    moveSync(to: FakeFile) {
+      if (mockFiles.has(to.uri)) throw new Error('EEXIST');
+      mockFiles.set(to.uri, mockFiles.get(this.uri)!);
+      mockFiles.delete(this.uri);
+      this.uri = to.uri;
+    }
     static async downloadFileAsync(_url: string, dest: FakeFile) {
       mockFiles.set(dest.uri, 'AUDIO-BYTES');
       return dest;
@@ -176,5 +182,50 @@ describe('findDownloadedNeighbor (F-502 — offline next/prev/auto-advance)', ()
     await seed(dl, { ...META, id: 'old-1', title: 'قديم', sectionId: undefined, order: undefined });
     await seed(dl, { ...META, id: 'lec-3', title: 'الثالث', order: 3 });
     expect(dl.findDownloadedNeighbor('sec-1', 2, 'next')).toEqual({ id: 'lec-3' });
+  });
+});
+
+describe('the list survives the app being closed while it is written (complaint of 2026-12-26)', () => {
+  const uri = () => [...mockFiles.keys()].find((k) => k.endsWith('.manifest.json'))!;
+
+  test('cut while the new list is being written: the old one is read', async () => {
+    const dl = freshDownloads();
+    await seed(dl, META);
+    mockFiles.set(`${uri()}.next`, '{"lec-2":{"id":"le');
+    expect(freshDownloads().listDownloadedIds()).toEqual(['lec-2']);
+  });
+
+  test('cut between removing the old list and putting the new one in its place: the new one is read, and kept by the next write', async () => {
+    const dl = freshDownloads();
+    await seed(dl, META);
+    const at = uri();
+    mockFiles.set(`${at}.next`, mockFiles.get(at)!);
+    mockFiles.delete(at);
+    const again = freshDownloads();
+    expect(again.listDownloadedIds()).toEqual(['lec-2']);
+    again.updateDownloadPosition('lec-2', 40);
+    expect(freshDownloads().readDownloadMeta('lec-2')?.positionSec).toBe(40);
+    expect(mockFiles.has(`${at}.next`)).toBe(false);
+  });
+
+  test('a list cut short is not taken for «nothing downloaded»', async () => {
+    const dl = freshDownloads();
+    await seed(dl, META);
+    const at = uri();
+    const whole = mockFiles.get(at)!;
+    mockFiles.set(at, whole.slice(0, 20));
+    const again = freshDownloads();
+    expect(again.listDownloadedIds()).toEqual([]);
+    mockFiles.set(at, whole);
+    expect(again.listDownloadedIds()).toEqual(['lec-2']);
+  });
+
+  test('the downloaded lectures of one section, in its order', async () => {
+    const dl = freshDownloads();
+    await seed(dl, META);
+    await seed(dl, { ...META, id: 'lec-1', title: 'الدرس الأول', order: 1 });
+    await seed(dl, { ...META, id: 'lec-9', title: 'درس آخر', sectionId: 'sec-2', order: 1 });
+    expect(dl.getDownloadedCards('sec-1').map((c) => c.id)).toEqual(['lec-1', 'lec-2']);
+    expect(dl.getDownloadedCards()).toHaveLength(3);
   });
 });

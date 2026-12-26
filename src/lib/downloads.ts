@@ -109,6 +109,10 @@ function appDir(): Directory {
 function manifestFile(): File {
   return new File(appDir(), MANIFEST_NAME);
 }
+/** The list being written (see writeManifest). */
+function manifestNext(): File {
+  return new File(appDir(), `${MANIFEST_NAME}.next`);
+}
 
 // In-memory manifest mirror (audit F-506). The manifest is written ONLY through
 // writeManifest below, so caching the parsed object is safe — and it matters:
@@ -121,23 +125,35 @@ let manifestCache: Manifest | null = null;
 
 function readManifest(): Manifest {
   if (manifestCache) return manifestCache;
-  try {
-    const f = manifestFile();
-    if (!f.exists) return (manifestCache = {});
-    return (manifestCache = JSON.parse(f.textSync()) as Manifest);
-  } catch {
-    // Transient read/parse failure — don't cache it; the next read retries disk.
-    return {};
+  let there = false;
+  for (const f of [manifestFile(), manifestNext()]) {
+    try {
+      if (!f.exists) continue;
+      there = true;
+      return (manifestCache = JSON.parse(f.textSync()) as Manifest);
+    } catch {
+      /* cut short: the other one is whole */
+    }
   }
+  // A read that failed is not kept as «nothing downloaded»; the next read retries disk.
+  return there ? {} : (manifestCache = {});
 }
 
 function writeManifest(m: Manifest): void {
   manifestCache = m;
   try {
+    // Written whole beside the old list, then put in its place: the app may be closed at any moment,
+    // and this is written every few seconds of playback. One of the two is always whole.
+    const next = manifestNext();
+    // Closed between the last two steps of the write before: the new list is the only one there.
+    if (next.exists && !manifestFile().exists) next.moveSync(manifestFile());
+    const now = manifestNext();
+    if (now.exists) now.delete();
+    now.create();
+    now.write(JSON.stringify(m));
     const f = manifestFile();
     if (f.exists) f.delete();
-    f.create();
-    f.write(JSON.stringify(m));
+    now.moveSync(manifestFile());
   } catch {
     /* best-effort — the in-memory mirror still drives this session */
   }
@@ -686,13 +702,14 @@ export function listDownloadedIds(): string[] {
 
 /**
  * LectureCards for every downloaded lecture, built from the manifest so the
- * downloads page works with no connection.
+ * downloads page works with no connection. `sectionId`: only those of one section, in its order.
  */
-export function getDownloadedCards(): LectureCard[] {
+export function getDownloadedCards(sectionId?: string): LectureCard[] {
   if (isWeb) return [];
   const manifest = readManifest();
   return Object.entries(manifest)
-    .filter(([, m]) => !isAttachmentEntry(m))
+    .filter(([, m]) => !isAttachmentEntry(m) && (!sectionId || m.sectionId === sectionId))
+    .sort(([, x], [, y]) => (sectionId ? (x.order ?? 0) - (y.order ?? 0) : 0))
     .map(([id, m]) => ({
       id,
       title: m.title,
