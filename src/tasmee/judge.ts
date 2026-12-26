@@ -192,10 +192,12 @@ export type SegmentPlan = {
   form: number[];
   /** Per word: said at the start of the take or after a silence (see ONSET_GAP_MS). */
   onset: boolean[];
+  /** Per word: its leading units left out of the path, not heard after a silence. */
+  drop?: number[];
 };
 
 export function planSegments(words: readonly JudgeWord[], r: FollowResult, times: readonly HeardTime[]): SegmentPlan {
-  const plan: SegmentPlan = { segments: [], at: [], repeated: [], form: words.map(() => -1), onset: words.map(() => false) };
+  const plan: SegmentPlan = { segments: [], at: [], repeated: [], form: words.map(() => -1), onset: words.map(() => false), drop: words.map(() => 0) };
   const byAyah = new Map<number, number[]>();
   const isSaid = (k: number) => r.form[k] >= 0 && r.span[k][0] >= 0 && (r.marks[k] === 'ok' || r.marks[k] === 'slip' || r.marks[k] === 'wrong');
   // The first word said in the take starts after silence even when a stray sound precedes it.
@@ -238,6 +240,7 @@ export function planSegments(words: readonly JudgeWord[], r: FollowResult, times
         if (plan.onset[k] && fi === r.form[k]) {
           while (drop < ONSET_UNITS && r.edits[k].some((e) => e.kind === 'del' && e.at === drop)) drop++;
         }
+        plan.drop![k] = drop;
         if (fi === 0) {
           for (const m of words[k].madd) {
             if (m.unit < f.length && m.unit >= drop) madd.push({ pos: units.length + m.unit - drop, cls: m.maddClass, accepted: m.accepted });
@@ -306,15 +309,16 @@ export function mergeVerdict(words: readonly JudgeWord[], r: FollowResult, plan:
     // At the start of speech the readout sometimes loses the word's first sounds in a row, not only the first two
     // («الٓمٓ», the owner's take of 2026-12-25): none of them is a mistake.
     const lost = new Map<number, number>();
+    const lostOf = (w: number) => lost.get(w) ?? plan.drop?.[w] ?? 0;
     for (const s of seg.sites) {
       const [w, i] = at[s.pos];
-      if (plan.onset[w] && s.flag?.kind === 'del' && i === (lost.get(w) ?? 0)) lost.set(w, i + 1);
+      if (plan.onset[w] && s.flag?.kind === 'del' && i === lostOf(w)) lost.set(w, i + 1);
     }
     for (const s of seg.sites) {
       const f = s.flag;
       if (!f || f.fused < (f.cls === 'cons_sub' ? LETTER_SWAP_FLOOR : ORANGE_FLOOR) + (opts.more ?? 0)) continue;
       const [w, i] = at[s.pos];
-      if (lostOnset(w, { kind: f.kind, at: i }) || (f.kind === 'del' && i < (lost.get(w) ?? 0))) continue;
+      if (lostOnset(w, { kind: f.kind, at: i }) || (f.kind === 'del' && i < lostOf(w))) continue;
       // The ikhfa nasal is ghunna/ikhfa, which Quran Lab has no readout for: never flagged.
       if (s.exp === IKHFA_NASAL || f.got === IKHFA_NASAL) continue;
       if (f.cls === 'cons_del' && !r.edits[w].some((e) => e.kind === 'del' && e.at === i && e.exp === s.exp)) continue;

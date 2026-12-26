@@ -18,6 +18,10 @@
  *                   reads again from there. A word read more than once is judged on its LAST
  *                   reading (a student who corrects himself is not wrong; one who spoils a
  *                   word on the second reading is). The earlier readings are reported as extra.
+ *                   Once the passage is done, what follows counts as such a return only when it
+ *                   is those words, and only where it is better than what he had read: a student
+ *                   who read on into the next sura had it laid on the last words he had read well
+ *                   (an-Naba 38–39, and «ٱللَّهِ ٱلرَّحۡمَٰنِ» of its basmala on «لَهُ ٱلرَّحۡمَٰنُ», 2026-12-26).
  *
  * Marks for words that were read: ok · slip (some sounds differ or are missing) · wrong
  * (another word: half or more of its consonants replaced by others) · skipped (left out while
@@ -69,6 +73,10 @@ const SKIP_WORD = -0.25;
 /** Going back to an earlier word and reading again from there. */
 const RESTART = -2;
 const NEG = -1e9;
+/** After the passage's end, a return to earlier words differs from them in at most this share of its sounds. */
+const RETURN_DIFFS = 0.34;
+const AGAIN_DIFFS = 0.12;
+const RETURN_WORDS = 3;
 /** A word heard as itself: consonants not its own at most, and the share of its own consonants heard at least. */
 const SOLID_FOREIGN = 1;
 const SOLID_SHARE = 0.6;
@@ -340,6 +348,8 @@ export function follow(
   const skippedIn = words.map(() => false);
   const extraAt: number[] = [];
   let reading = 0;
+  /** Readings up to this one (they are counted from the last) came after the end of the passage. */
+  let afterEnd = -1;
   let node = best;
   let j = m;
   for (let guard = 0; guard < (m + 2) * K * 2; guard++) {
@@ -384,6 +394,7 @@ export function follow(
     } else if (o === OP_SKIP_OPEN || o === OP_SKIP_EXT) {
       skippedIn[node - N - 1] = true;
     } else if (o === OP_RESTART) {
+      if (from === bound(words.length)) afterEnd = reading;
       reading++;
     }
     node = from;
@@ -402,15 +413,34 @@ export function follow(
     }
   }
 
+  // Speech after the passage's end that is not its words: nobody's reading.
+  /** Returns after the end that are plainly the passage's words, RETURN_WORDS of them or more: he read it again, and is judged on that. */
+  const again = new Set<number>();
+  for (let n = 0; n <= afterEnd; n++) {
+    const of = [...recs.values()].filter((x) => x.reading === n);
+    const said = of.reduce((s, x) => s + x.units.length, 0);
+    const diffs = of.reduce((s, x) => s + x.diffs, 0);
+    if (diffs <= said * AGAIN_DIFFS && of.length >= RETURN_WORDS) again.add(n);
+    if (said && diffs <= said * RETURN_DIFFS) continue;
+    // He stands at the end, not in the words this speech was laid on.
+    if (n === 0) current = words.length;
+    for (const x of of) {
+      recs.delete(n * words.length + x.w);
+      extraAt.push(...x.units);
+    }
+  }
+
   // The word in progress at the end of the take is not judged on that unfinished reading.
   const inProgress = best > 2 * N && nodeU[best] < formLen[nodeW[best]][nodeV[best]] ? nodeW[best] : -1;
   // Each word is judged on its last reading in which something of it was heard.
   const chosen: (Rec | null)[] = words.map(() => null);
+  /** Does the later of two readings stand? After the passage's end only if it is better, or the passage plainly read again. */
+  const better = (later: Rec, earlier: Rec) => later.reading > afterEnd || earlier.reading <= afterEnd || later.diffs < earlier.diffs || again.has(later.reading);
   for (const r of recs.values()) {
     if (r.heardIn === 0) continue;
     if (r.reading === 0 && r.w === inProgress) continue;
     const c = chosen[r.w];
-    if (!c || r.reading < c.reading) chosen[r.w] = r;
+    if (!c || (r.reading < c.reading ? better(r, c) : !better(c, r))) chosen[r.w] = r;
   }
   // What was heard in the readings not kept is extra speech (a repetition).
   for (const r of recs.values()) {
