@@ -36,7 +36,7 @@ export function UpdateCheckSheet({ visible, onClose }: { visible: boolean; onClo
     } else if (state.kind === 'ota') {
       setState('applying');
       const ok = await applyOtaUpdate();
-      if (!ok) setState({ kind: 'error' });
+      if (ok !== true) setState({ kind: ok ? 'next' : 'error' });
     }
   }
 
@@ -48,7 +48,11 @@ export function UpdateCheckSheet({ visible, onClose }: { visible: boolean; onClo
     title = 'جارٍ تنزيل التحديث…';
     note = 'سيُعاد فتح التطبيق تلقائيًا بعد قليل.';
   } else if (state !== 'checking') {
-    if (state.kind === 'store') {
+    if (state.kind === 'next') {
+      icon = 'check-circle';
+      title = 'نزل التحديث';
+      note = 'أغلق التطبيق تمامًا ثم افتحه ليعمل.';
+    } else if (state.kind === 'store') {
       icon = 'download';
       title = 'يتوفر إصدار جديد';
       note = `حدّث التطبيق من ${STORE_NAME} لتحصل على أحدث التحسينات والإصلاحات.`;

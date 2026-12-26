@@ -18,6 +18,7 @@ import { useListening } from '@/hifz/recite/listen';
 import { useDownloadsStore } from '@/stores/downloadsStore';
 import { useLiveStore } from '@/stores/liveStore';
 import { usePlayerStore } from '@/stores/playerStore';
+import { restartLosesEngine } from '@/tasmee/held';
 
 /** Screens only looked at: all they show comes back after a restart. A screen not named here waits. */
 const BROWSING = new RegExp(
@@ -55,7 +56,9 @@ const opened = Date.now();
 let asked = opened; // the system itself asks at a cold start
 
 /** False when it did not restart. An update that would not start is not tried again and again. */
-async function restart(id: string, backTo?: string): Promise<false> {
+export async function restart(id: string, backTo?: string): Promise<false> {
+  // The next opening takes it.
+  if (restartLosesEngine()) return false;
   try {
     if ((await AsyncStorage.getItem(TRIED_KEY)) === id) return false;
     await AsyncStorage.setItem(TRIED_KEY, id);

@@ -10,11 +10,15 @@
  */
 import * as Updates from 'expo-updates';
 
+import { restartLosesEngine } from '@/tasmee/held';
+
 import { checkStoreUpdate, type StoreUpdate } from './storeUpdate';
 
 export type UpdateCheck =
   | { kind: 'store'; update: StoreUpdate }
   | { kind: 'ota' }
+  /** Down, and it starts when the app is opened anew. */
+  | { kind: 'next' }
   | { kind: 'none' }
   | { kind: 'error' };
 
@@ -37,11 +41,12 @@ export async function checkForUpdates(): Promise<UpdateCheck> {
   return failed ? { kind: 'error' } : { kind: 'none' };
 }
 
-/** Download the over-the-air update and restart into it. */
-export async function applyOtaUpdate(): Promise<boolean> {
+/** Download the over-the-air update and restart into it. 'next': it is down, and only the next opening may start it. */
+export async function applyOtaUpdate(): Promise<boolean | 'next'> {
   try {
     const r = await Updates.fetchUpdateAsync();
     if (!r.isNew) return false;
+    if (restartLosesEngine()) return 'next';
     await Updates.reloadAsync();
     return true;
   } catch {

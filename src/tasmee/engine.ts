@@ -14,6 +14,7 @@ import { queryClient } from '@/lib/queryClient';
 import { loadQuranText } from '@/mushaf/text';
 
 import { quranLabTasmee as ql, type QlModelInfo, type QlRefWord } from '../../modules/quranlab-tasmee';
+import { engineOpened } from './held';
 import type { JudgeWord } from './judge';
 
 /** The readout's preset for madd sites and word thresholds (owner 2026-12-23). */
@@ -43,6 +44,7 @@ export const modelInfo = (): QlModelInfo | null => info;
  */
 export async function engineReady(u: Who): Promise<QlModelInfo> {
   if (!ql) throw new Error('unsupported');
+  engineOpened();
   const off = !sharingAllowed(u);
   const done = off ? await ql.sharingOff().catch(asRefused) : true;
   model ??= ql.prepare().catch((e) => {

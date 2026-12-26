@@ -83,9 +83,11 @@ export const OFF_ENGINE = 'تعذّر تشغيل الاستماع الآن، ف�
 export const OFF_DOWNLOAD = 'تعذّر تنزيل ملفات الاستماع. تحقّق من اتصالك ثم أعد المحاولة، والتسميع اليدوي متاح كما هو.';
 /** Quran Lab gives its model only to installs it can verify, and refuses some older phones: trying again does not help. */
 export const OFF_PHONE = 'التسميع الذكي غير متاح على هذا الهاتف حاليًا، والتسميع اليدوي متاح كما هو.';
+/** The update restarted the app from within, and only opening it anew gives the engine back (./held.ts). */
+export const OFF_REOPEN = 'أغلق التطبيق تمامًا ثم افتحه ليعود الاستماع، والتسميع اليدوي متاح كما هو.';
 /** Pure: what the student is told when listening could not start. */
 export const offFor = (why: string): string =>
-  /attestation_required|integrity_failed/i.test(why) ? OFF_PHONE : /download|network|not on this device/i.test(why) ? OFF_DOWNLOAD : OFF_ENGINE;
+  /attestation_required|integrity_failed/i.test(why) ? OFF_PHONE : /download|network|not on this device/i.test(why) ? OFF_DOWNLOAD : /already has a TajweedClient/i.test(why) ? OFF_REOPEN : OFF_ENGINE;
 export const OFF_LEFT = 'توقف الاستماع عند خروجك من التطبيق، ولم يُسجَّل شيء.';
 const AWAKE = 'tasmee-listen';
 const REACT_MS = 400;
