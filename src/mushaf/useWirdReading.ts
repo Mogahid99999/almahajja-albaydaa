@@ -12,6 +12,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 import { noteReading } from '@/hifz/journey';
+import { markQuran, QU } from '@/quran/usage';
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
 import { dwellMsFor, useWirdStore } from './wird';
@@ -26,7 +27,7 @@ export function useWirdReading(page: number, enabled: boolean, onComplete: () =>
   onCompleteRef.current = onComplete;
 
   useEffect(() => {
-    if (!enabled || (goal == null && !hifz)) return;
+    if (!enabled) return;
     let since: number | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -38,6 +39,7 @@ export function useWirdReading(page: number, enabled: boolean, onComplete: () =>
     };
     const fire = () => {
       pause();
+      markQuran(QU.READ); // المداومة counts the day, with or without a wird (0199)
       if (hifz) void noteReading().catch(() => {});
       if (goal != null && credit(page)) onCompleteRef.current();
     };

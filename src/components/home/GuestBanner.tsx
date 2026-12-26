@@ -8,9 +8,9 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { Txt } from '@/components/ui/Txt';
 
 /**
- * Gentle, dismissible Home banner inviting guests to register (Task 3). Calm and
- * non-gamified — no pressure, no counts. Shows only for a guest who hasn't
- * dismissed it; tapping opens registration, the × hides it for good (persisted).
+ * Home card for a guest: says plainly that he is browsing as a guest, what an account adds, and
+ * offers both ways in — a new account, or the one he already has. Calm and non-gamified: no
+ * pressure, no counts. The × hides it for good (persisted); «دخول» stays in the header.
  */
 export function GuestBanner() {
   const router = useRouter();
@@ -22,61 +22,60 @@ export function GuestBanner() {
   if (!isGuest || dismissed) return null;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="سجّل لتتبّع تقدّمك"
-      onPress={() => router.push('/(auth)/register')}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
+    <View
+      style={{
         marginBottom: 16,
-        paddingVertical: 12,
-        paddingHorizontal: 14,
+        padding: 14,
         borderRadius: radius.card,
         backgroundColor: 'rgba(31,74,66,0.06)',
         borderWidth: 1,
         borderColor: 'rgba(31,74,66,0.12)',
-        opacity: pressed ? 0.85 : 1,
-      })}
+        gap: 12,
+      }}
     >
-      {/* Leading emblem */}
-      <View
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 17,
-          backgroundColor: colors.primaryTeal,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Feather name="bookmark" size={16} color={colors.onTealPrimary} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primaryTeal, alignItems: 'center', justifyContent: 'center' }}>
+          <Feather name="user" size={17} color={colors.onTealPrimary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt size={14.5} weight="semibold" color={colors.primaryTeal}>
+            تتصفّح الآن كضيف
+          </Txt>
+          <Txt size={12.5} color={colors.textMuted} style={{ marginTop: 3, lineHeight: 20 }}>
+            الدروس كلها متاحة لك. وبحساب مجاني يُحفظ تقدّمك وتتابعه من أي جهاز.
+          </Txt>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="إخفاء"
+          hitSlop={10}
+          onPress={() => setDismissed(true)}
+          style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Feather name="x" size={17} color={colors.textGhost} />
+        </Pressable>
       </View>
 
-      {/* Text */}
-      <View style={{ flex: 1 }}>
-        <Txt size={13.5} weight="semibold" color={colors.primaryTeal}>
-          سجّل لتتبّع تقدّمك
-        </Txt>
-        <Txt size={11.5} color={colors.textMuted} style={{ marginTop: 2 }}>
-          احفظ رحلتك العلمية عبر أجهزتك
-        </Txt>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/(auth)/register')}
+          style={({ pressed }) => ({ flex: 1, height: 42, borderRadius: radius.input, backgroundColor: colors.primaryTeal, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}
+        >
+          <Txt size={13.5} weight="semibold" color={colors.onTealPrimary}>
+            إنشاء حساب
+          </Txt>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/sign-in')}
+          style={({ pressed }) => ({ flex: 1, height: 42, borderRadius: radius.input, borderWidth: 1, borderColor: colors.primaryTeal, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+        >
+          <Txt size={13.5} weight="semibold" color={colors.primaryTeal}>
+            لديّ حساب
+          </Txt>
+        </Pressable>
       </View>
-
-      {/* Dismiss */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="إخفاء"
-        hitSlop={10}
-        onPress={(e) => {
-          e.stopPropagation();
-          setDismissed(true);
-        }}
-        style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1 })}
-      >
-        <Feather name="x" size={17} color={colors.textGhost} />
-      </Pressable>
-    </Pressable>
+    </View>
   );
 }

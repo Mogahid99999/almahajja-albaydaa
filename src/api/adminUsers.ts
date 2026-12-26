@@ -161,6 +161,44 @@ export async function setLiveSpeaker(userId: string, on: boolean): Promise<boole
   return data === true;
 }
 
+// ─── إرجاع المداومة (0198, admin-only RPCs) ──────────────────────────────────
+
+export type AdminStreak = {
+  current: number;
+  /** Broken runs of the last 90 days; `after` = the streak if that run is brought back. */
+  broken: { firstDay: string; lastDay: string; days: number; after: number }[];
+  restores: { id: number; at: string; by: string | null; before: number; after: number; undone: boolean }[];
+};
+
+export async function getAdminStreak(userId: string): Promise<AdminStreak> {
+  if (USE_MOCK) return { current: 0, broken: [], restores: [] };
+  const { data, error } = await supabase.rpc('admin_user_streak' as never, { p_user: userId } as never);
+  if (error) throw error;
+  const d = data as unknown as {
+    current: number;
+    broken: { first_day: string; last_day: string; days: number; after: number }[];
+    restores: AdminStreak['restores'];
+  };
+  return {
+    current: d.current,
+    broken: d.broken.map((r) => ({ firstDay: r.first_day, lastDay: r.last_day, days: r.days, after: r.after })),
+    restores: d.restores,
+  };
+}
+
+/** Both return the streak as it is afterwards. */
+export async function restoreStreak(userId: string, lastDay: string): Promise<number> {
+  const { data, error } = await supabase.rpc('admin_restore_streak' as never, { p_user: userId, p_last_day: lastDay } as never);
+  if (error) throw error;
+  return Number(data);
+}
+
+export async function undoStreakRestore(id: number): Promise<number> {
+  const { data, error } = await supabase.rpc('admin_undo_streak_restore' as never, { p_id: id } as never);
+  if (error) throw error;
+  return Number(data);
+}
+
 // ─── Privileged mutations via the admin-users Edge Function ───────────────────
 
 async function invokeAdmin(body: Record<string, unknown>): Promise<any> {

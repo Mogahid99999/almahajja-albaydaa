@@ -1,0 +1,42 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.quranlabtasmee'
+version = '0.1.0'
+
+// The Quran Lab key goes in at build time and is never committed.
+// Store builds (EAS, profile «production») take QURANLAB_KEY from the build service's own variables: the .env
+// file is not sent there. It is bound to com.riwaqalilm.app. Without it the build stops, rather than going
+// out with the listening missing.
+// Lab builds on this computer (applicationId …hifzlab) take QURANLAB_KEY_DEV from .env.
+def quranLabKey = { ->
+  if (System.getenv('EAS_BUILD_PROFILE') == 'production') {
+    def key = System.getenv('QURANLAB_KEY')?.trim()
+    if (!key) throw new GradleException('QURANLAB_KEY is not set for the production build')
+    return key
+  }
+  def wanted = (findProperty('quranLabKeyName') ?: 'QURANLAB_KEY_DEV').toString()
+  def env = new File(rootDir, '../.env')
+  if (!env.exists()) return ''
+  def line = env.readLines('UTF-8').find { it.trim().startsWith(wanted + '=') }
+  return line == null ? '' : line.substring(line.indexOf('=') + 1).trim().replaceAll(/^["']|["']$/, '')
+}()
+
+android {
+  namespace "expo.modules.quranlabtasmee"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+    buildConfigField "String", "QURANLAB_KEY", "\"${quranLabKey}\""
+  }
+  buildFeatures {
+    buildConfig true
+  }
+}
+
+dependencies {
+  implementation 'ai.quranlab:tajweedformer:4.1.2'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+}

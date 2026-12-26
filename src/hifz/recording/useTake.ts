@@ -2,7 +2,7 @@
  * Recording during a session. Whatever stops it (a call, leaving the app, a full
  * phone, a live lecture), what was recorded so far stays.
  */
-import { AudioQuality, IOSOutputFormat, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
+import { AudioQuality, IOSOutputFormat, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { Paths } from 'expo-file-system';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
@@ -42,7 +42,10 @@ export type Take = {
   rec: Recording | null;
   /** Seconds of the take under way. */
   now: () => number;
-  start: (x: { session: string; a: number; b: number }) => Promise<boolean>;
+  /** `quiet`: beside the smart تسميع, which says what happens itself: nothing is said from here, at the start or when it stops. */
+  start: (x: { session: string; a: number; b: number; quiet?: boolean }) => Promise<boolean>;
+  /** When the take under way began, on the phone's clock (0 when none). */
+  startedAt: () => number;
   stop: (why?: string) => Promise<void>;
   save: () => Promise<void>;
   /** Put aside; gives the way back. */
@@ -54,6 +57,9 @@ export function useTake(): Take {
   const [rec, setRec] = useState<Recording | null>(null);
   const on = useRef<{ id: string; from: number } | null>(null);
   const busy = useRef(false);
+  const quiet = useRef(false);
+  const began = useRef(0);
+  const tell = (t: string) => void (quiet.current || say(t));
   const now = () => (on.current ? (Date.now() - on.current.from) / 1000 : rec?.seconds ?? 0);
 
   async function stop(why?: string): Promise<void> {
@@ -67,28 +73,31 @@ export function useTake(): Take {
     await forPlaying();
     setRec(await endTake(x.id, seconds));
     setState('done');
-    if (why) say(why);
+    if (why) tell(why);
   }
-  async function start(x: { session: string; a: number; b: number }): Promise<boolean> {
+  async function start(x: { session: string; a: number; b: number; quiet?: boolean }): Promise<boolean> {
     if (on.current || busy.current) return false;
     busy.current = true;
+    quiet.current = !!x.quiet;
     try {
-      const perm = await requestRecordingPermissionsAsync();
+      // Beside the listening the permission is already settled: asking again would cover the app for a moment.
+      const perm = x.quiet ? await getRecordingPermissionsAsync() : await requestRecordingPermissionsAsync();
       if (!perm.granted) {
-        say(perm.canAskAgain ? 'لا يمكن التسجيل دون إذن الميكروفون' : 'إذن الميكروفون مرفوض. فعّله من إعدادات الهاتف لتسجّل');
+        tell(perm.canAskAgain ? 'لا يمكن التسجيل دون إذن الميكروفون' : 'إذن الميكروفون مرفوض. فعّله من إعدادات الهاتف لتسجّل');
         return false;
       }
       if (roomLeft() < ROOM) {
-        say('المساحة الباقية في الهاتف لا تكفي للتسجيل');
+        tell('المساحة الباقية في الهاتف لا تكفي للتسجيل');
         return false;
       }
       await takeAudio('recording');
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       if (!recorder.uri) throw new Error('no file');
-      const made = await beginTake({ ...x, uri: recorder.uri });
+      const made = await beginTake({ session: x.session, a: x.a, b: x.b, uri: recorder.uri });
       recorder.record();
       on.current = { id: made.id, from: Date.now() };
+      began.current = on.current.from;
       setRec(made);
       setState('on');
       liveAudio?.startMicWatch?.();
@@ -96,7 +105,7 @@ export function useTake(): Take {
       return true;
     } catch {
       await forPlaying();
-      say('تعذّر بدء التسجيل');
+      tell('تعذّر بدء التسجيل');
       return false;
     } finally {
       busy.current = false;
@@ -142,5 +151,5 @@ export function useTake(): Take {
   }, [state]);
   // The screen goes while recording: stopped, and found again as a take not saved.
   useEffect(() => () => void halt.current().finally(letGo), []);
-  return { state, rec, now, start, stop, save, drop };
+  return { state, rec, now, start, stop, save, drop, startedAt: () => began.current };
 }

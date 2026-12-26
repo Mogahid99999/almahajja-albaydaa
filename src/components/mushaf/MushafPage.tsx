@@ -9,13 +9,13 @@
  * spacing only; the few lines wider than the page get one uniform shrink
  * (precomputed at build time). Text and diacritics are never changed.
  */
-import { memo, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { colors, fonts } from '@/constants/theme';
 import { wordsOfPieces } from '@/hifz/linePieces';
-import { lookOf, type WordMask, type WordRef } from '@/hifz/wordMask';
+import { isHiddenLook, lookOf, type WordLook, type WordMask, type WordRef } from '@/hifz/wordMask';
 import type { GlyphIndex } from '@/mushaf/pack';
 import { ensurePageFont, isPageFontLoaded, qcfFamily, type FontSet } from '@/mushaf/qcfFonts';
 import {
@@ -32,6 +32,7 @@ import {
   type Token,
 } from '@/mushaf/quran';
 import { FONT_LEVELS } from '@/mushaf/store';
+import { TASMEE_COLOR, TASMEE_SOFT } from '@/tasmee/colors';
 
 import { MushafSheet, sheetGeometry, TEXT_H, TEXT_W } from './MushafFrame';
 
@@ -160,6 +161,27 @@ export function WordBox({ style, textStyle, label, role, selected, hitSlop, onPr
   );
 }
 
+/** What a screen reader says after a word about its look. */
+const LOOK_SAID: Partial<Record<WordLook, string>> = {
+  red: 'خطأ في الحفظ',
+  orange: 'يُرجَّح خطأ في النطق',
+  blue: 'يُرجَّح خطأ في المد',
+  faint: 'لم تُقرأ',
+  peeked: 'كشفتها',
+};
+
+/** The band of the word expected, just after a slip: it shakes once. */
+function Shaken() {
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const to = (v: number) => Animated.timing(x, { toValue: v, duration: 55, useNativeDriver: true });
+    const run = Animated.sequence([to(5), to(-5), to(4), to(-4), to(2), to(0)]);
+    run.start();
+    return () => run.stop();
+  }, [x]);
+  return <Animated.View style={[styles.hiddenBar, styles.nextBar, styles.slipBar, { transform: [{ translateX: x }] }]} />;
+}
+
 /**
  * A word that can be hidden. The wrapper is exactly the word's own width, so the
  * line keeps its justification, and the hidden word still holds its place.
@@ -174,16 +196,22 @@ const SessionWord = memo(function SessionWord({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `id` is the value of `words`
   const subscribe = useCallback((fn: () => void) => mask.subscribe(words, fn), [mask, id]);
   const look = useSyncExternalStore(subscribe, () => lookOf(mask, words));
+  const hidden = isHiddenLook(look);
+  const kind = look === 'red' || look === 'orange' || look === 'blue' ? look : null;
+  // The pieces of the printed page are not letters: nothing to read out but what is said about them.
+  const read = word.family === HAFS_FAMILY ? word.children : '';
+  const about = LOOK_SAID[look];
   return (
     <WordBox
       {...word}
+      // The coloured page fonts keep their own colours; the ground under the word carries the note there.
+      color={kind ? TASMEE_COLOR[kind] : word.color}
       onPress={onWord ? () => onWord(words) : undefined}
-      // The pieces of the printed page are not letters: nothing to read out.
-      label={look === 'hidden' ? 'كلمة مخفية' : word.family === HAFS_FAMILY ? word.children : undefined}
-      style={look === 'stumble' ? styles.stumble : look === 'said' && styles.said}
+      label={hidden ? 'كلمة مخفية' : about ? [read, about].filter(Boolean).join('، ') : read || undefined}
+      style={look === 'stumble' ? styles.stumble : look === 'said' ? styles.said : kind && { backgroundColor: TASMEE_SOFT[kind], borderRadius: 6 }}
       // Not a transparent text colour: Android draws that as black.
-      textStyle={look === 'hidden' ? styles.hiddenWord : look === 'outside' && styles.outside}
-      over={look === 'hidden' ? <View style={styles.hiddenBar} /> : null}
+      textStyle={hidden ? styles.hiddenWord : look === 'outside' ? styles.outside : look === 'faint' ? styles.faint : look === 'peeked' && styles.peeked}
+      over={look === 'shake' ? <Shaken /> : hidden ? <View style={[styles.hiddenBar, look === 'next' && styles.nextBar]} /> : null}
     />
   );
 }, (a, b) => a.session === b.session && a.children === b.children && a.size === b.size && a.family === b.family &&
@@ -480,6 +508,10 @@ const styles = StyleSheet.create({
   over: { position: 'absolute', top: 0, textAlign: 'center' },
   hiddenWord: { opacity: 0 },
   hiddenBar: { position: 'absolute', left: '3%', right: '3%', top: '62%', height: 3, borderRadius: 2, backgroundColor: '#d8c9a6' },
+  nextBar: { backgroundColor: TASMEE_COLOR.next, height: 4 },
+  slipBar: { backgroundColor: TASMEE_COLOR.red },
+  faint: { opacity: 0.35 },
+  peeked: { opacity: 0.6 },
   stumble: { backgroundColor: '#f3cfc4', borderRadius: 6 },
   said: { backgroundColor: '#d3e6dc', borderRadius: 6 },
   outside: { opacity: 0.2 },

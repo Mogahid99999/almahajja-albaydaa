@@ -12,6 +12,7 @@ import { sheetHeight } from '@/components/mushaf/MushafFrame';
 import { MushafPage, type AyahMark, type SessionWords } from '@/components/mushaf/MushafPage';
 import { Txt } from '@/components/ui';
 import { useOnline } from '@/hooks/useOnline';
+import { everyWhileSeen } from '@/lib/quietStore';
 import { useQuranText } from '@/mushaf/text';
 import { useHifzFlagsStore } from '@/stores/hifzFlagsStore';
 
@@ -277,8 +278,7 @@ const useTick = (on: boolean) => {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!on) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
+    return everyWhileSeen(() => tick((n) => n + 1), 1000);
   }, [on]);
 };
 export function PairLive() {

@@ -1,6 +1,6 @@
 /**
  * «القرآن الكريم» — /admin/quran  (admin only). The mushaf and the memorization module in
- * one place: نظرة عامة · الاستخدام · الطلاب · الاختبارات · التشغيل. The section and the
+ * one place: نظرة عامة · الاستخدام · الطلاب · الاختبارات · التسميع الذكي · التشغيل. The section and the
  * filters live in the address, so every number opens its details with the same period.
  */
 import React from 'react';
@@ -11,6 +11,7 @@ import { Exams } from '@/components/admin/quran/Exams';
 import { Filters, Pills, useQuranFilters } from '@/components/admin/quran/kit';
 import { Ops } from '@/components/admin/quran/Ops';
 import { Overview } from '@/components/admin/quran/Overview';
+import { SmartUsage } from '@/components/admin/tasmee/SmartUsage';
 import { Students } from '@/components/admin/quran/Students';
 import { Usage } from '@/components/admin/quran/Usage';
 import { Txt } from '@/components/ui';
@@ -19,7 +20,7 @@ import { useAdminOnly } from '@/hooks/useAdminGuard';
 import { useQuranRefresh } from '@/hooks/useAdminQuran';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
-const TABS = [['overview', 'نظرة عامة'], ['usage', 'الاستخدام'], ['students', 'الطلاب'], ['exams', 'الاختبارات'], ['ops', 'التشغيل']] as const;
+const TABS = [['overview', 'نظرة عامة'], ['usage', 'الاستخدام'], ['students', 'الطلاب'], ['exams', 'الاختبارات'], ['tasmee', 'التسميع الذكي'], ['ops', 'التشغيل']] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function QuranAdmin() {
@@ -38,7 +39,7 @@ export default function QuranAdmin() {
         <Pills items={TABS} value={tab} onPick={(t) => f.set({ tab: t, seg: undefined, page: undefined, mode: undefined })} />
       </View>
       <Filters who={tab !== 'exams' && tab !== 'ops'} platform={tab === 'overview' || tab === 'students'} />
-      {tab === 'overview' ? <Overview /> : tab === 'usage' ? <Usage /> : tab === 'students' ? <Students /> : tab === 'exams' ? <Exams /> : <Ops />}
+      {tab === 'overview' ? <Overview /> : tab === 'usage' ? <Usage /> : tab === 'students' ? <Students /> : tab === 'exams' ? <Exams /> : tab === 'tasmee' ? <SmartUsage /> : <Ops />}
     </AdminShell>
   );
 }

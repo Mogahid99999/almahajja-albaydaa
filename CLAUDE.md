@@ -18,7 +18,8 @@ product has since grown far past it (work batches V2→V17, see `PLAN_*.md` hist
   attempts/time limits, admin editor + results dashboards.
 - **Notifications**: push (FCM/APNs via Expo) + server cron reminders (resume, streak,
   weekly goal), broadcasts ("التذكيرات النافعة"), in-app inbox, per-type prefs, badge count.
-- **Journey**: weekly goals, daily streak (المداومة) with 2-day tolerance + recovery,
+- **Journey**: weekly goals, daily streak (المداومة): breaks after 7 days away, any activity
+  in the 7 days after brings it back (0199; numbers in `streak_gap()`/`streak_window()`),
   quiet badges, journey page.
 - **Community**: Q&A (public/sheikh-only, anonymity end-to-end), voice notes, private
   lesson notes (autosave), shared "فوائد", study buddy (رفيق الدرب, gender-segregated),

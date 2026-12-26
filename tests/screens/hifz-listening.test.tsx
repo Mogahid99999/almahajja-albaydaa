@@ -142,7 +142,7 @@ test('listening counts for nothing, and stops when one recites from memory or le
 });
 test('in the settings: a part or the whole is downloaded, and stopped, and taken off the phone', async () => {
   await open(ROUTES, 'settings');
-  await tap(/^تلاوة القارئ/);
+  await tap(/^التنزيلات/);
   await tap('المصحف كله');
   await tap(/^نزّل المصحف كله/);
   expect((reciteFiles.download as jest.Mock).mock.calls.at(-1)![1]).toHaveLength(604);

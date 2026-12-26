@@ -12,6 +12,7 @@ import { Pressable, View } from 'react-native';
 import type { LiveSessionPublic } from '@/api/live';
 import { ConcentricMotif, RhombusEmblem, Txt } from '@/components/ui';
 import { colors, radius, shadows } from '@/constants/theme';
+import { everyWhileSeen } from '@/lib/quietStore';
 import { useLiveStore } from '@/stores/liveStore';
 import { LiveMarker, VoiceBars } from './LiveAvatar';
 import { LIVE_COPY, inRoomLine, liveRoomHref, roleKind, startedAgoLine } from './liveUi';
@@ -20,8 +21,7 @@ import { LIVE_COPY, inRoomLine, liveRoomHref, roleKind, startedAgoLine } from '.
 export function useNow(ms: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
+    return everyWhileSeen(() => setNow(Date.now()), ms);
   }, [ms]);
   return now;
 }

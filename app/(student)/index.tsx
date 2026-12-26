@@ -1,4 +1,6 @@
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
+
+import { BrandSplash } from '@/components/BrandSplash';
 
 import { colors, spacing } from '@/constants/theme';
 import { useHome } from '@/hooks/useSections';
@@ -62,9 +64,7 @@ export default function HomeScreen() {
 
   if (isLoading && !data) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bgSand, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={colors.primaryTeal} />
-      </View>
+      <BrandSplash still />
     );
   }
 

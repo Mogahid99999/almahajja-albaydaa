@@ -4,8 +4,15 @@
  * word and nothing else (TRD 7). A word is two numbers: the ayah (global index)
  * and its position in the approved text of that ayah.
  */
-/** «said»: the ayah the reciter is at. Seen only over a plain word, and never a state of the word itself. */
-export type WordLook = 'plain' | 'hidden' | 'stumble' | 'outside' | 'said';
+/**
+ * «said»: the ayah the reciter is at. Seen only over a plain word, and never a state of the word itself.
+ * While the app listens (smart تسميع): «next» is the hidden word expected now, «shake» the same word
+ * just after a slip, «peeked» a word the student asked to see. In the review after it: «red»,
+ * «orange», «blue» for the kinds of notes, «faint» for what was not read.
+ */
+export type WordLook = 'plain' | 'hidden' | 'stumble' | 'outside' | 'said' | 'next' | 'shake' | 'peeked' | 'red' | 'orange' | 'blue' | 'faint';
+/** Looks in which the word is not shown. */
+export const isHiddenLook = (l: WordLook): boolean => l === 'hidden' || l === 'next' || l === 'shake';
 export type WordRef = readonly [g: number, w: number];
 type Rule = (g: number, w: number) => WordLook;
 
@@ -80,10 +87,13 @@ export class WordMask {
  */
 export function lookOf(mask: WordMask, words: readonly WordRef[]): WordLook {
   let out: WordLook = 'plain';
+  let hidden: WordLook | null = null;
   for (const [g, w] of words) {
     const look = mask.get(g, w);
     if (look === 'hidden') return 'hidden';
-    if (look !== 'plain' && out !== 'stumble') out = look;
+    if (isHiddenLook(look)) hidden = hidden === 'shake' ? hidden : look;
+    else if (look !== 'plain' && out !== 'stumble') out = look;
   }
+  if (hidden) return hidden;
   return out === 'plain' && mask.said !== null && words.some(([g]) => g === mask.said) ? 'said' : out;
 }

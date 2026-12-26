@@ -19,7 +19,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { buildManifest, rollbackDirective, signatureHeader } from '../scripts/ota/lib.mjs';
 import { makeTarget } from '../scripts/ota/target.mjs';
-import { createOtaServer } from './server.mjs';
+import { createOtaServer, inShare } from './server.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const realKey = path.join(ROOT, '..', 'ota-keys', 'private-key.pem');
@@ -231,4 +231,31 @@ test('bad input is refused and paths cannot escape the data folder', async () =>
   assert.equal((await fetch(`${base}/assets/${'a'.repeat(64)}.png`)).status, 404);
   assert.equal((await fetch(`${base}/api/manifest`, { method: 'POST' })).status, 405);
   assert.throws(() => makeTarget(data).writeFile('../escape.json', '{}'), /unsafe/);
+});
+
+test('offered to a share of the phones: the same phones always, the others keep what was live', async () => {
+  const clients = Array.from({ length: 2000 }, (_, i) => `client-${i}`);
+  const id = published.manifest.id;
+  const ten = clients.filter((c) => inShare(c, id, 10));
+  assert.ok(ten.length > 140 && ten.length < 260, `about a tenth: ${ten.length}`);
+  assert.ok(ten.every((c) => inShare(c, id, 50)), 'raising the share keeps who had it');
+  assert.ok(!inShare(undefined, id, 99) && inShare(undefined, id, 100));
+
+  const next = stageUpdate('2026-12-25T10:00:00.000Z');
+  assert.notEqual(next.manifest.id, id);
+  const put = (x) => makeTarget(data).writeFile(`channels/${RUNTIME}/android.json`, JSON.stringify(x));
+  put({ type: 'update', id: next.manifest.id, pct: 10, before: { type: 'update', id } });
+  const inside = clients.find((c) => inShare(c, next.manifest.id, 10));
+  const outside = clients.find((c) => !inShare(c, next.manifest.id, 10));
+  const served = async (h) => {
+    const r = await ask(h);
+    return r.status === 204 ? null : JSON.parse((await parts(r))[0].body.toString()).id;
+  };
+  assert.equal(await served({ 'eas-client-id': inside }), next.manifest.id);
+  assert.equal(await served({ 'eas-client-id': outside }), id);
+  assert.equal(await served({}), id);
+  assert.equal(await served({ 'eas-client-id': outside, 'expo-current-update-id': id }), null);
+  assert.equal(await served({ 'eas-client-id': outside, 'expo-current-update-id': next.manifest.id }), null, 'who has it keeps it');
+  put({ type: 'update', id: next.manifest.id, pct: 10, before: { type: 'none' } });
+  assert.equal(await served({ 'eas-client-id': outside }), null);
 });

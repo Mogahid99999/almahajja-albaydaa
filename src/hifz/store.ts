@@ -48,6 +48,19 @@ export type Prefs = {
   cwd: number[];
   /** The reciter: whom (null: the server's default), what he repeats and how often, the silence after each ayah (in its own lengths). */
   hear: { who: string | null; loop: 'none' | 'ayah' | 'passage'; n: number; gap: number; speed: number; show: boolean };
+  /** The smart تسميع: the app begins listening when the student presses «ابدأ», or by itself as soon as the text is hidden. */
+  listenGo: 'tap' | 'auto';
+  /** After a word or an ayah left out: what he reads next still appears (false), or nothing appears until he reads what he left (true). */
+  listenHold: boolean;
+  /** The phone vibrates once at a slip, or again each time he speaks until the word is read. */
+  listenBuzz: 'once' | 'again';
+  /** The app's voice while it listens (where the build has recordings of the words): it opens after a silence, and says a mistake not put right. */
+  listenOpen: boolean;
+  /** Seconds of silence before it opens. (Was `listenOpenAfter`, 30 by default: renamed so that 20 reaches the phones that had saved 30.) */
+  listenOpenSecs: number;
+  listenOpenWords: number;
+  listenFix: boolean;
+  listenFixTries: number;
 };
 export const DEFAULT_PREFS: Prefs = {
   size: 1,
@@ -62,6 +75,14 @@ export const DEFAULT_PREFS: Prefs = {
   swiped: false,
   cwd: [],
   hear: { who: null, loop: 'none', n: 5, gap: 0, speed: 1, show: true },
+  listenGo: 'tap',
+  listenHold: true,
+  listenBuzz: 'again',
+  listenOpen: true,
+  listenOpenSecs: 20,
+  listenOpenWords: 1,
+  listenFix: true,
+  listenFixTries: 3,
 };
 export type Note = { t: string; n: string; d: number };
 export type Similar = { sv: boolean; n: string };

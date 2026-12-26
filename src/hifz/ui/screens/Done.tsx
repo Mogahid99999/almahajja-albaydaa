@@ -8,6 +8,7 @@ import { View } from 'react-native';
 
 import type { AyahMark, SessionWords } from '@/components/mushaf/MushafPage';
 import { Txt } from '@/components/ui';
+import { hifzAyat, notesLine, summarize } from '@/tasmee/results';
 
 import { asks, PAIRS, touches } from '../../data/similar';
 import type { SelfRating } from '../../engine/events';
@@ -16,6 +17,7 @@ import { both, size, some, type Seg } from '../../engine/segs';
 import { hasWard } from '../../model/wird';
 import { asksWhere, covered, endOf, gained, mostlyKept, newMark, outcomeChange, undoChange, type Mark, type Outcome } from '../../model/session';
 import { ar, nAyatObj, nOf, nSpots, nTimesObj, pageNo, pageSeg, passage, passages } from '../../model/words';
+import { ResultsSheet } from '../listen/ResultsSheet';
 import { act, endSession, say, spotsOf, stumbled, useHifz } from '../../store';
 import { savedOf } from '../../recording';
 import { RecBox } from '../../recording/ui';
@@ -92,6 +94,16 @@ export function Done({ rec, setRec, text, onNext, onBack }: { rec: Recorded; set
   const similar = useMemo(() => PAIRS.filter((x) => touches(x, [[a, b]]) && asks(x)).length, [a, b]);
   const [x, y] = [pageNo(a), pageNo(o.b)];
   const stopped = Math.min(rec.maxPage, y - 1);
+  // The take the app listened to, if there was one: its notes can be read again, and the student may
+  // add the ayat of its memorization mistakes to his stumbles. Nothing is added, and nothing rated, for him.
+  const heard = useMemo(() => (rec.heard ? summarize(rec.heard.take) : null), [rec.heard]);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const toMark = heard ? hifzAyat(heard).filter((g) => g >= a && g <= b && !stumbled(h.docs, g)) : [];
+  const addStumbles = () => {
+    const n = toMark.length;
+    toMark.forEach((g) => toggleStumble(g, true));
+    say(`${n > 2 && n % 100 <= 10 ? 'أُضيفت' : 'أُضيف'} ${nSpots(n)} إلى تعثّراتك`);
+  };
   const said = [nStumbles && `${nSpots(nStumbles)} للتعثر`, note.trim() && 'ملاحظة', o.later && 'موعد'].filter(Boolean).join(' · ');
 
   return (
@@ -107,6 +119,7 @@ export function Done({ rec, setRec, text, onNext, onBack }: { rec: Recorded; set
           </Txt>
           {o.rn ? <Mut align="center">{`كرّرته ${nTimesObj(o.rn)}`}</Mut> : null}
           {rec.tested && rec.peeks ? <Mut align="center">{`كشفت النص ${nTimesObj(rec.peeks)}`}</Mut> : null}
+          {heard ? <Link t={notesLine(heard)} onPress={() => setNotesOpen(true)} /> : null}
           {!next && hasWard(st, h.day) ? <P align="center">أتممت ورد اليوم، تقبّل الله منك.</P> : soon ? <Mut align="center">تراجعه غدًا ضمن وردك.</Mut> : null}
         </View>
 
@@ -138,6 +151,7 @@ export function Done({ rec, setRec, text, onNext, onBack }: { rec: Recorded; set
           {() => (
             <>
               {isNew ? <Choice L={[['kept', 'حفظته'], ['learn', 'ما زلت أحفظه']]} v={o.status === 'learn' ? 'learn' : 'kept'} onPick={(status) => set({ status, ...(status === 'learn' ? { later: 0, move: false } : {}) })} /> : null}
+              {toMark.length ? <Btn soft icon="plus" t="أضف مواضع أخطاء الحفظ إلى تعثّراتي" onPress={addStumbles} /> : null}
               <P>المس الآية التي تعثرت فيها:</P>
               {text ? <Stumbles text={text} from={Math.max(a, pageSeg(p)[0])} to={Math.min(b, pageSeg(p)[1])} /> : null}
               {pageNo(b) > x ? <Pager at={p - x} n={pageNo(b) - x + 1} next="الصفحة التالية" go={(i) => setP(x + i)} /> : null}
@@ -151,6 +165,7 @@ export function Done({ rec, setRec, text, onNext, onBack }: { rec: Recorded; set
         </Fold>
       </Page>
       <NoteSheet g={noteAt} onClose={() => setNoteAt(null)} />
+      <ResultsSheet open={notesOpen} s={heard} onClose={() => setNotesOpen(false)} onDone={() => setNotesOpen(false)} />
     </View>
   );
 }

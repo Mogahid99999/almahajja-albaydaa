@@ -3,6 +3,7 @@
 //
 //   node scripts/ota/activate.mjs --status
 //   node scripts/ota/activate.mjs --platform android --id <uuid>   # go live
+//   node scripts/ota/activate.mjs --platform android --id <uuid> --percent 10   # to a tenth of the phones; again with 50, then without it
 //   node scripts/ota/activate.mjs --platform android --rollback    # back to the store build's bundle
 //   node scripts/ota/activate.mjs --platform android --none        # stop offering anything
 //
@@ -63,6 +64,18 @@ if (flag('rollback')) {
   if (!/^[0-9a-f-]{36}$/.test(id)) fail('--id <uuid> required');
   if (!target.readFile(`updates/${runtime}/${platform}/${id}/manifest.json`))
     fail(`update ${id} is not uploaded for ${platform} ${runtime}`);
-  target.writeFile(channel, JSON.stringify({ type: 'update', id }));
-  console.log(`${platform} ${runtime}: ${id} is live`);
+  const pct = opt('percent') === undefined ? 100 : Number(opt('percent'));
+  if (!Number.isInteger(pct) || pct < 1 || pct > 100) fail('--percent 1..100');
+  let live = null;
+  if (pct < 100) {
+    const now = target.readFile(channel);
+    live = now ? JSON.parse(now) : { type: 'none' };
+    // Raising the share of the same update: the others keep what they had before it.
+    if (live.id === id) {
+      if (live.pct === undefined) fail(`${id} is already live for everyone`);
+      live = live.before;
+    } else if (live.pct !== undefined) live = live.before;
+  }
+  target.writeFile(channel, JSON.stringify(pct < 100 ? { type: 'update', id, pct, before: live } : { type: 'update', id }));
+  console.log(`${platform} ${runtime}: ${id} is live${pct < 100 ? ` for ${pct}% of the phones` : ''}`);
 }

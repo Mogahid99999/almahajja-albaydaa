@@ -4,11 +4,16 @@
 //   node scripts/ota/publish.mjs                 # android + ios, to the VPS
 //   node scripts/ota/publish.mjs --platform android
 //   node scripts/ota/publish.mjs --local <dir>   # dry run into a folder
+//   node scripts/ota/publish.mjs --test tajriba-1 --label v11.1
+//        the testers' build: its own runtime name (no store build asks for it), Staging,
+//        reports on. The tree may be dirty; the native files must be those of that build
+//        (<runtime>.native, written beside the APK by build-tajriba.ps1).
 //
 // Refuses unless:
 //   - the working tree is clean (every update is a commit);
 //   - nothing native changed since the store build (tag store-<version>, or
-//     --base <ref>): package.json / lock, patches/, plugins/, app.json, certs/.
+//     --base <ref>): package.json / lock, patches/, plugins/, app.json, certs/,
+//     modules/*/android|ios.
 //     A native change needs a store build with a new version, never an update;
 //   - .env's EXPO_PUBLIC_* equal EAS production's (the update embeds them).
 import { execFileSync } from 'node:child_process';
@@ -17,6 +22,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { buildManifest, signatureHeader } from './lib.mjs';
+import { NATIVE_PATHS, nativeFingerprint } from './native.mjs';
 import { makeTarget } from './target.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..');
@@ -43,8 +49,10 @@ const fail = (msg) => {
 
 const app = JSON.parse(readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo;
 if (app.runtimeVersion?.policy !== 'appVersion') fail('app.json runtimeVersion.policy must be "appVersion"');
-const runtimeVersion = app.version;
-const platforms = (opt('platform', 'all') === 'all' ? ['android', 'ios'] : [opt('platform')]).filter(Boolean);
+const test = opt('test');
+if (flag('test') && !/^tajriba-\d+$/.test(test ?? '')) fail('--test needs the test runtime, e.g. tajriba-1');
+const runtimeVersion = test ?? app.version;
+const platforms = test ? ['android'] : (opt('platform', 'all') === 'all' ? ['android', 'ios'] : [opt('platform')]).filter(Boolean);
 const baseUrl = opt('base-url', 'https://updates.almahajja.app');
 const keyPath = opt('key', process.env.OTA_PRIVATE_KEY ?? path.join(ROOT, '..', 'ota-keys', 'private-key.pem'));
 const local = opt('local');
@@ -52,33 +60,57 @@ const local = opt('local');
 // 1. Clean tree
 // .claude/ and supabase/ (CLI temp, migrations) never reach the app bundle.
 const dirty = run('git', ['status', '--porcelain', '--untracked-files=no', '--', '.', ':!.claude', ':!supabase']).trim();
-if (!flag('allow-dirty') && dirty)
+if (!test && !flag('allow-dirty') && dirty)
   fail('uncommitted changes — commit first (or --allow-dirty for a local dry run)');
 const commit = run('git', ['rev-parse', '--short', 'HEAD']).trim();
 
 // 2. Native layer unchanged since the store build
-const base = opt('base', `store-${runtimeVersion}`);
-try {
-  run('git', ['rev-parse', '--verify', `${base}^{commit}`], { stdio: 'pipe' });
-} catch {
-  fail(`no git ref "${base}" — tag the store build commit (git tag store-${runtimeVersion} <commit>) or pass --base`);
+if (test) {
+  const file = path.join(opt('builds', path.join(ROOT, '..', '_work')), `${test}.native`);
+  let built;
+  try {
+    built = readFileSync(file, 'utf8').trim();
+  } catch {
+    fail(`${file} is missing — build the testers' APK first`);
+  }
+  if (built !== nativeFingerprint(ROOT)) fail(`native files changed since the ${test} build — testers need a new APK with a new runtime name`);
+} else {
+  const base = opt('base', `store-${runtimeVersion}`);
+  try {
+    run('git', ['rev-parse', '--verify', `${base}^{commit}`], { stdio: 'pipe' });
+  } catch {
+    fail(`no git ref "${base}" — tag the store build commit (git tag store-${runtimeVersion} <commit>) or pass --base`);
+  }
+  const nativeDiff = run('git', ['diff', '--name-only', base, '--', ...NATIVE_PATHS]).trim();
+  if (nativeDiff && !flag('allow-native-diff'))
+    fail(`native files changed since ${base} — this needs a store build, not an update:\n${nativeDiff}`);
 }
-const nativePaths = ['package.json', 'package-lock.json', 'patches', 'plugins', 'app.json', 'certs'];
-const nativeDiff = run('git', ['diff', '--name-only', base, '--', ...nativePaths]).trim();
-if (nativeDiff && !flag('allow-native-diff'))
-  fail(`native files changed since ${base} — this needs a store build, not an update:\n${nativeDiff}`);
 
 // 3. Embedded env equals EAS production
-if (!flag('skip-env-check')) {
-  const parse = (s) =>
-    Object.fromEntries(
-      s
-        .split(/\r?\n/)
-        .filter((l) => /^EXPO_PUBLIC_\w+=/.test(l))
-        .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim().replace(/^"|"$/g, '')]),
-    );
+const parse = (s) =>
+  Object.fromEntries(
+    s
+      .split(/\r?\n/)
+      .filter((l) => /^EXPO_PUBLIC_\w+=/.test(l))
+      .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim().replace(/^"|"$/g, '')]),
+  );
+const production = parse(readFileSync(path.join(ROOT, '.env'), 'utf8'));
+const env = { ...process.env };
+// Set only for testers: a store update must never carry them, whatever the shell holds.
+for (const k of ['EXPO_PUBLIC_TASMEE_DUMP', 'EXPO_PUBLIC_TASMEE_REPORT', 'EXPO_PUBLIC_TASMEE_BUILD']) delete env[k];
+if (test) {
+  const staging = parse(readFileSync(path.join(ROOT, '.env.staging.local'), 'utf8'));
+  if (!staging.EXPO_PUBLIC_SUPABASE_URL || staging.EXPO_PUBLIC_SUPABASE_URL === production.EXPO_PUBLIC_SUPABASE_URL) fail('.env.staging.local does not name Staging');
+  Object.assign(env, {
+    EXPO_PUBLIC_SUPABASE_URL: staging.EXPO_PUBLIC_SUPABASE_URL,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: staging.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: staging.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+    EXPO_PUBLIC_TASMEE_REPORT: '1',
+    EXPO_PUBLIC_TASMEE_BUILD: opt('label', `${test}+`),
+  });
+} else if (!flag('skip-env-check')) {
   const eas = parse(run('npx', ['eas-cli', 'env:list', 'production'], { stdio: ['ignore', 'pipe', 'ignore'] }));
-  const loc = parse(readFileSync(path.join(ROOT, '.env'), 'utf8'));
+  const loc = production;
   const keys = new Set([...Object.keys(eas), ...Object.keys(loc)]);
   if (!keys.size) fail('could not read EAS production env');
   const bad = [...keys].filter((k) => eas[k] !== loc[k]);
@@ -91,12 +123,18 @@ const privateKey = readFileSync(keyPath, 'utf8');
 const work = mkdtempSync(path.join(tmpdir(), 'ota-'));
 const dist = path.join(work, 'dist');
 console.log(`exporting ${platforms.join(' + ')} (runtime ${runtimeVersion}, commit ${commit}) …`);
-run('npx', ['expo', 'export', ...platforms.flatMap((p) => ['--platform', p]), '--output-dir', dist], {
+run('npx', ['expo', 'export', ...platforms.flatMap((p) => ['--platform', p]), '--output-dir', dist, ...(test ? ['--clear'] : [])], {
   stdio: 'inherit',
+  env,
 });
 const metadata = JSON.parse(readFileSync(path.join(dist, 'metadata.json'), 'utf8'));
 const expoConfig = JSON.parse(run('npx', ['expo', 'config', '--json', '--type', 'public'], { stdio: ['ignore', 'pipe', 'ignore'] }));
-if (expoConfig.version !== runtimeVersion) fail('expo config version differs from app.json');
+if (test) {
+  // What is really in the bundle, not what was asked for.
+  const bundle = readFileSync(path.join(dist, metadata.fileMetadata.android.bundle));
+  if (!bundle.includes(env.EXPO_PUBLIC_SUPABASE_URL) || bundle.includes(production.EXPO_PUBLIC_SUPABASE_URL)) fail('the bundle does not point at Staging only');
+}
+if (expoConfig.version !== app.version) fail('expo config version differs from app.json');
 
 // 5. Stage: manifests (signed) + content-addressed assets
 const stage = path.join(work, 'stage');
@@ -134,4 +172,4 @@ rmSync(work, { recursive: true, force: true });
 
 console.log('\nUploaded, NOT live. To make it live:');
 for (const [p, id] of Object.entries(ids))
-  console.log(`  node scripts/ota/activate.mjs --platform ${p} --id ${id}${local ? ` --local ${local}` : ''}`);
+  console.log(`  node scripts/ota/activate.mjs --platform ${p} --id ${id}${test ? ` --runtime ${test}` : ''}${local ? ` --local ${local}` : ''}`);

@@ -3,7 +3,7 @@
     "name": "المحجة البيضاء",
     "slug": "riwaq-al-ilm",
     "scheme": "riwaqalilm",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -23,9 +23,10 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.riwaqalilm.app",
-      "buildNumber": "27",
+      "buildNumber": "30",
       "entitlements": {
-        "aps-environment": "production"
+        "aps-environment": "production",
+        "com.apple.developer.devicecheck.appattest-environment": "production"
       },
       "infoPlist": {
         "UIBackgroundModes": [
@@ -75,7 +76,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 26,
+      "versionCode": 27,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -111,7 +112,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "يستخدم التطبيق الميكروفون لتسجيل الإجابات الصوتية على أسئلة طلبة العلم، وللتحدث في البث المباشر عندما يُؤذن لك بالتحدث، وللتسميع: تسجيل خاص يبقى على هاتفك، أو جلسة مباشرة مع رفيقك.",
+          "microphonePermission": "يستخدم التطبيق الميكروفون لتسجيل الإجابات الصوتية على أسئلة طلبة العلم، وللتحدث في البث المباشر عندما يُؤذن لك بالتحدث، وللتسميع: يستمع التطبيق إلى قراءتك ليعينك على حفظك، أو تسجيل خاص يبقى على هاتفك، أو جلسة مباشرة مع رفيقك.",
           "recordAudioAndroid": true
         }
       ],
@@ -127,15 +128,17 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
+          "image": "./assets/splash-blank.png",
           "resizeMode": "contain",
           "backgroundColor": "#f3ecdd"
         }
       ],
       "./plugins/withReleaseSigning.js",
       "./plugins/withLiveKitProguard.js",
+      "./plugins/withAndroidStart.js",
       "./plugins/withOptionalFeatures.js",
       "./plugins/withHifzBackupRules.js",
+      "./plugins/withQuranLabTasmee.js",
       "expo-sharing",
       [
         "@livekit/react-native-expo-plugin",

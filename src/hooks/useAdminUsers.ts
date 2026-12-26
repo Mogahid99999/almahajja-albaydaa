@@ -6,12 +6,15 @@ import {
   deleteUser,
   getAdminCountryCounts,
   getAdminUserDetail,
+  getAdminStreak,
   getAdminUserList,
   getLiveSpeaker,
+  restoreStreak,
   setLiveSpeaker,
   setUserPassword,
   setUserRole,
   unbanUser,
+  undoStreakRestore,
   updateUserEmail,
   updateUserGender,
   updateUserName,
@@ -90,6 +93,22 @@ export function useAdminLiveSpeaker(userId: string) {
     onSuccess: (on) => qc.setQueryData(key, on),
   });
   return { query, toggle };
+}
+
+/** «إرجاع المداومة» (0198). Failing, the page is read again: what it listed has changed. */
+export function useAdminStreak(userId: string) {
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: queryKeys.adminUserStreak(userId), queryFn: () => getAdminStreak(userId), enabled: !!userId });
+  // The detail key is the start of the streak key, so this reads both again.
+  const onSettled = () => {
+    qc.invalidateQueries({ queryKey: queryKeys.adminUserDetail(userId) });
+    qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+  };
+  return {
+    query,
+    restore: useMutation({ mutationFn: (lastDay: string) => restoreStreak(userId, lastDay), onSettled }),
+    undo: useMutation({ mutationFn: (id: number) => undoStreakRestore(id), onSettled }),
+  };
 }
 
 /**

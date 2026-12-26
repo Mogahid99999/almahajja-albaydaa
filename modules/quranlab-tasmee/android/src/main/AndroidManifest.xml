@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+  <!-- The SDK needs Android 8.0 (API 26); the app still installs on Android 7.
+       The module never touches the SDK below 26 (isSupported() is false there). -->
+  <uses-sdk tools:overrideLibrary="ai.quranlab.tajweedformer" />
+</manifest>

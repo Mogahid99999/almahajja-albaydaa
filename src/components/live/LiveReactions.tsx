@@ -26,6 +26,7 @@ import {
   reactionEmoji,
   type ReactionKey,
 } from '@/lib/liveReactions';
+import { isHidden } from '@/lib/quietStore';
 import { onLiveReaction } from '@/stores/liveStore';
 
 export const LIVE_REACT_COPY = {
@@ -59,7 +60,7 @@ export function ReactionsOverlay({
   useEffect(() => {
     alive.current = true;
     const off = onLiveReaction((e) => {
-      if (flying.current >= MAX_FLYING) return; // a burst: skip, never queue
+      if (isHidden() || flying.current >= MAX_FLYING) return; // nobody sees it, or a burst: skip, never queue
       flying.current++;
       const id = ++seq.current;
       const anim = new Animated.Value(0);

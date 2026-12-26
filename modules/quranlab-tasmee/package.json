@@ -1,0 +1,7 @@
+{
+  "name": "quranlab-tasmee",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI recitation check (تسميع) on the phone through the Quran Lab TajweedFormer SDK. Android only for now.",
+  "main": "index.ts"
+}
