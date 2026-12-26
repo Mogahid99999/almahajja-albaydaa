@@ -54,6 +54,9 @@ class QuranLabTasmeeModule : Module() {
   private var model: TajweedModel? = null
   private var session: TajweedSession? = null
   private var take: Job? = null
+  /** The take's microphone, and what carries its sound to the engine. */
+  private var mic: MicCapture? = null
+  private var feed: Job? = null
   private var sentSettled = 0
   private var takeStartWall = 0L
   /** The heads of the last finished take: judged after it ends, never chunk by chunk. */
@@ -223,7 +226,7 @@ class QuranLabTasmeeModule : Module() {
     }
 
     /**
-     * Starts one take. source: "mic" (the SDK records the microphone itself) or "sample"
+     * Starts one take. source: "mic" (MicCapture, our own) or "sample"
      * (the model's first sample clip, no microphone). Resolves once the take is running.
      */
     AsyncFunction("start") { source: String, context: String?, promise: Promise ->
@@ -231,17 +234,15 @@ class QuranLabTasmeeModule : Module() {
         try {
           val m = ensureModel()
           lock.withLock {
-            session?.cancel()
-            take?.cancel()
+            letGo()
             sentSettled = 0
-            val opts = TajweedSessionOptions(context = context, heads = takeHeads)
             // Measured from before the take opens: the delay shown is never better than the truth.
             takeStartWall = SystemClock.elapsedRealtime()
             val s = if (source == "sample") {
               val clip = m.sampleClips.firstOrNull() ?: throw IllegalStateException("no_sample_clip")
-              m.listen(clip, opts)
+              m.listen(clip, TajweedSessionOptions(context = context, heads = takeHeads))
             } else {
-              m.listen(opts)
+              openMic(m, context)
             }
             session = s
             take = scope.launch {
@@ -275,11 +276,13 @@ class QuranLabTasmeeModule : Module() {
     AsyncFunction("finish") { promise: Promise ->
       scope.launch {
         try {
-          val s = lock.withLock { session.also { session = null } }
+          val (s, carried) = lock.withLock { (session to feed).also { mic?.stop(); mic = null; session = null; feed = null } }
           if (s == null) {
             promise.resolve(null)
             return@launch
           }
+          // All that was heard before «انتهيت» reaches the engine first.
+          carried?.join()
           val heads = s.finish()
           lastHeads = heads
           // Shapes only: the values stay on the native side for judge().
@@ -322,17 +325,72 @@ class QuranLabTasmeeModule : Module() {
       }
     }
 
+    /** While the app says a word aloud the engine is given silence: see MicCapture. */
+    Function("hush") { on: Boolean ->
+      mic?.hushed = on
+    }
+
     Function("cancel") {
-      // The collectors first: the session's streams end with an error when it is cancelled.
-      take?.cancel()
-      session?.cancel()
-      session = null
+      letGo()
     }
 
     OnDestroy {
-      session?.cancel()
-      take?.cancel()
+      letGo()
     }
+  }
+
+  private fun letGo() {
+    // The collectors first: the session's streams end with an error when it is cancelled.
+    take?.cancel()
+    feed?.cancel()
+    mic?.stop()
+    session?.cancel()
+    mic = null
+    feed = null
+    session = null
+  }
+
+  /** The engine's session, fed from our own microphone. */
+  private suspend fun openMic(m: TajweedModel, context: String?): TajweedSession {
+    val ctx = appContext.reactContext?.applicationContext ?: throw IllegalStateException("no_context")
+    val heard = MicCapture(ctx) { n ->
+      sendEvent("onEvent", when (n) {
+        MicCapture.Notice.INTERRUPTED -> mapOf("type" to "interrupted")
+        MicCapture.Notice.RESUMED -> mapOf("type" to "resumed")
+        MicCapture.Notice.LOST -> mapOf("type" to "ended", "reason" to "ERROR", "error" to "microphone_unavailable")
+      })
+    }
+    val s = m.session(TajweedSessionOptions(context = context, sampleRate = heard.rate, heads = takeHeads))
+    try {
+      heard.start()
+    } catch (e: Throwable) {
+      s.cancel()
+      throw e
+    }
+    mic = heard
+    feed = scope.launch {
+      try {
+        for (first in heard.sound) {
+          // What piled up while the engine was busy goes in together, a second at most.
+          var n = first.size
+          val parts = arrayListOf(first)
+          while (n < heard.rate) {
+            val more = heard.sound.tryReceive().getOrNull() ?: break
+            parts.add(more)
+            n += more.size
+          }
+          val x = if (parts.size == 1) first else FloatArray(n).also { all ->
+            var i = 0
+            for (p in parts) { p.copyInto(all, i); i += p.size }
+          }
+          s.push(x)
+        }
+      } finally {
+        // The engine closed the session (its longest take, the app left), or the take was given up.
+        heard.stop()
+      }
+    }
+    return s
   }
 
   private suspend fun ensureModel(): TajweedModel = lock.withLock {
@@ -460,6 +518,8 @@ class QuranLabTasmeeModule : Module() {
     if (e is TajweedError) {
       val cause = e.errorCause?.let { " [${it.stage}/${it.reason}${it.needs?.let { n -> " needs=$n" } ?: ""}]" } ?: ""
       promise.reject(e.code, "${e.message}$cause — ${e.fix}", e)
+    } else if (e is MicCapture.Unavailable) {
+      promise.reject("microphone_unavailable", e.message, e)
     } else {
       promise.reject("tasmee_failed", e.message ?: e.javaClass.simpleName, e)
     }

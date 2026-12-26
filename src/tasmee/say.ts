@@ -15,6 +15,13 @@ const WORD_MAX_MS = 8000;
 
 let run = 0;
 let player: AudioPlayer | null = null;
+/** Told when the app's voice begins and ends, by whoever listens meanwhile. */
+let loud: ((on: boolean) => void) | null = null;
+const tell = (on: boolean) => {
+  const f = loud;
+  if (!on) loud = null;
+  f?.(on);
+};
 const free = () => {
   const p = player;
   player = null;
@@ -27,23 +34,32 @@ const free = () => {
 export function stopSaying(): void {
   run++;
   free();
+  tell(false);
 }
 
-/** Says these words one after another. Resolves when the last has ended, or it was stopped; never rejects. */
-export function say(spots: readonly Spot[]): Promise<void> {
+/**
+ * Says these words one after another. Resolves when the last has ended, or it was stopped; never rejects.
+ * `sounding(true)` comes just before the first is heard, not while it is being fetched: what the
+ * student says until then is his. `sounding(false)` comes once, when the last has ended.
+ */
+export function say(spots: readonly Spot[], sounding?: (on: boolean) => void): Promise<void> {
   stopSaying();
   const mine = run;
   if (!canSay() || !spots.length) return Promise.resolve();
   // Asked for here: screens that only carry the session need not load the player.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { createAudioPlayer, setAudioModeAsync } = require('expo-audio') as typeof import('expo-audio');
+  let heard = false;
   return new Promise((done) => {
     // The engine that listens holds the audio focus and stops hearing for good when it is taken
     // from it: these words are played beside it, never in its place.
     const mixed = setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: 'mixWithOthers' }).catch(() => {});
     const next = (i: number) => {
       free();
-      if (mine !== run || i >= spots.length) return done();
+      if (mine !== run || i >= spots.length) {
+        if (mine === run) tell(false);
+        return done();
+      }
       let over = false;
       const on = () => {
         if (over) return;
@@ -65,6 +81,11 @@ export function say(spots: readonly Spot[]): Promise<void> {
           if (player !== p) return;
           if (!begun && s.isLoaded) {
             begun = true;
+            if (!heard) {
+              heard = true;
+              loud = sounding ?? null;
+              tell(true);
+            }
             p.play();
           } else if (s.didJustFinish) on();
         });

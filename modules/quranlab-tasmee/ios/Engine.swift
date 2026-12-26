@@ -136,6 +136,9 @@ final class Take {
     return try await session.finish()
   }
 
+  /// While the app says a word aloud: see MicCapture.
+  func hush(_ on: Bool) { mic?.hush(on) }
+
   /// Silent at once; the task ends when the SDK has closed the session.
   func cancel() -> Task<Void, Never> {
     readers.forEach { $0.cancel() }

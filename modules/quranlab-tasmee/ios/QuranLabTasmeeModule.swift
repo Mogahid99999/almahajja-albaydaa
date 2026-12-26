@@ -141,6 +141,11 @@ public class QuranLabTasmeeModule: Module {
       }
     }
 
+    /// While the app says a word aloud the engine is given silence: see MicCapture.
+    Function("hush") { (on: Bool) in
+      self.current()?.hush(on)
+    }
+
     Function("cancel") {
       self.giveUp()
     }
@@ -159,6 +164,12 @@ public class QuranLabTasmeeModule: Module {
     let was = take
     take = next
     return was
+  }
+
+  private func current() -> Take? {
+    lock.lock()
+    defer { lock.unlock() }
+    return take
   }
 
   private func giveUp() {

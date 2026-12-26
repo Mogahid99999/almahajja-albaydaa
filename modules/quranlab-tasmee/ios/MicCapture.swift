@@ -36,6 +36,7 @@ final class MicCapture: @unchecked Sendable {
   private var converter: AVAudioConverter?
   private var running = false
   private var paused = false
+  private var hushed = false
   private var restarting = false
   private var turn = 0
   private var heardAt = 0.0
@@ -79,6 +80,13 @@ final class MicCapture: @unchecked Sendable {
       self.observers = []
       self.close()
     }
+  }
+
+  /// While the app says a word aloud: silence of the same length is given in place of what the
+  /// microphone hears. A word said right after the same word is often not heard at all by the engine
+  /// (measured 2026-12-26), so the app's own voice must not reach it.
+  func hush(_ on: Bool) {
+    Self.queue.async { self.hushed = on }
   }
 
   private func open() throws {
@@ -130,7 +138,9 @@ final class MicCapture: @unchecked Sendable {
     }
     heardAt = now
     filledTo += length
-    if let out = convert(samples, rate: rate), !out.isEmpty { deliver(out) }
+    if let out = convert(samples, rate: rate), !out.isEmpty {
+      deliver(hushed ? [Float](repeating: 0, count: out.count) : out)
+    }
   }
 
   private func convert(_ samples: [Float], rate: Double) -> [Float]? {

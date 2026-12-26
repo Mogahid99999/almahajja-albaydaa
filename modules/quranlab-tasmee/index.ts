@@ -138,6 +138,11 @@ export type QuranLabTasmeeNative = {
   reference(surah: number, ayah: number): Promise<QlRefWord[]>;
   calibration(): Promise<string | null>;
   start(source: 'mic' | 'sample', context: string | null): Promise<{ chunkMs: number }>;
+  /**
+   * While the app says a word aloud, the engine is given silence in place of what the microphone
+   * hears: it often does not hear a word said right after the same word. Not in builds before 1.4.0.
+   */
+  hush?(on: boolean): void;
   /** Ends the take; returns the heads' shapes (the values stay native, for judge()). */
   finish(): Promise<Record<string, { frameMs: number; frames: number; classes: number }> | null>;
   /** Quran Lab's documented readout on the last finished take. */

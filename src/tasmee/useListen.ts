@@ -467,7 +467,11 @@ export function useListen(a: number, b: number, mode: LiveMode = EASY, voice: Vo
     for (const k of ks) vo.current.tries.set(k, says.current.tries - 1);
     if (LOG) c.log.push({ say: ks, why });
     const run = c.run;
-    void say(ks.map((k) => spotOf(c.words, k))).then(() => {
+    // The engine does not hear the app's voice: after it, it often misses the same word from him.
+    void say(ks.map((k) => spotOf(c.words, k)), (on) => {
+      try { ql?.hush?.(on); } catch { /* it hears the app, as before */ }
+      if (LOG) c.log.push({ hush: on, wallMs: Date.now() - c.from });
+    }).then(() => {
       vo.current.speaking = false;
       vo.current.heardAt = Date.now();
       if (run === c.run && c.phase === 'on') show((how.current.hold ? blame : peek)(c.live, [], soon(), how.current));
