@@ -121,6 +121,9 @@ export async function uploadToR2(
   return key;
 }
 
+/** The server did not accept the session; it said nothing of the file. */
+const refused = (e: unknown): boolean => (e as { context?: { status?: number } } | null)?.context?.status === 401;
+
 /**
  * Resolve an object key → a short-lived (60 min) signed GET URL, gated by
  * `can_read_storage_object` (draft/published rules, migration 0063). Returns
@@ -131,10 +134,20 @@ export async function uploadToR2(
  * query then errors and React Query retries, rather than silently caching an
  * empty URL as if it were a valid (if absent) result for the full staleTime —
  * a transient network hiccup must not look identical to "not available" for
- * up to 45 minutes (useLecture.ts's staleTime).
+ * up to 45 minutes (useLecture.ts's staleTime). The same for a session the server
+ * does not accept (401): kept as an empty link, it silenced every lecture for half
+ * an hour on the owner's phone (2026-12-27).
  */
 export async function getReadUrl(key: string): Promise<string | null> {
-  const { data, error } = await supabase.functions.invoke('r2-read-url', { body: { key } });
+  const ask = () => supabase.functions.invoke('r2-read-url', { body: { key } });
+  let { data, error } = await ask();
+  if (refused(error)) {
+    // The session was not accepted, which says nothing about the file: renew it and ask once more.
+    // A session that is over is found out here too, and SessionGate brings the device a new one.
+    await supabase.auth.refreshSession().catch(() => undefined);
+    ({ data, error } = await ask());
+    if (refused(error)) throw error;
+  }
   if (error) {
     if (!(error as any).context) throw error; // no HTTP response at all — transient
     return null; // backend responded (even non-2xx) — an intentional denial

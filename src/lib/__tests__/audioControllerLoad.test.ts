@@ -316,3 +316,22 @@ describe('perf 2026-10-03 — playback save cadence', () => {
     expect(saveResumePosition.mock.calls.length).toBeGreaterThanOrEqual(12);
   });
 });
+
+describe('a lecture kept without its link (refused session, 2026-12-27)', () => {
+  test('is asked for anew and plays', async () => {
+    const { controller, queryClient, queryKeys } = fresh();
+    queryClient.setQueryData(queryKeys.lecture('L8'), playback('L8', { audioUrl: '' }));
+    mockGetLecturePlayback.mockResolvedValue(playback('L8'));
+    await controller.playLecture('L8');
+    await flush();
+    expect(mockGetLecturePlayback).toHaveBeenCalledWith('L8');
+    expect(mockPlayers).toHaveLength(1);
+  });
+
+  test('an empty link is never given to the player: the screen is told instead', async () => {
+    const { controller } = fresh();
+    mockGetLecturePlayback.mockResolvedValue(playback('L9', { audioUrl: '' }));
+    await expect(controller.playLecture('L9')).rejects.toThrow('no audio link');
+    expect(mockPlayers).toHaveLength(0);
+  });
+});

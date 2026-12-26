@@ -1050,7 +1050,7 @@ async function loadLectureBody(lectureId: string, gen: number, opts?: LoadOpts) 
     // Reuse a freshly prefetched entry (gapless auto-advance / instant resume);
     // a stale or persisted entry is past the staleTime so it refetches a fresh
     // signed URL. Same cache entry the player screen reads (queryKeys.lecture).
-    const data = await withTimeout(
+    let data = await withTimeout(
       queryClient.ensureQueryData({
         queryKey: queryKeys.lecture(lectureId),
         queryFn: () => getLecturePlayback(lectureId),
@@ -1058,6 +1058,14 @@ async function loadLectureBody(lectureId: string, gen: number, opts?: LoadOpts) 
       }),
       PLAYBACK_FETCH_TIMEOUT_MS,
     );
+    // Kept without a link (it was refused then): asked for anew. An empty one is never given to the player.
+    if (!localUri && !data.audioUrl) {
+      data = await withTimeout(
+        queryClient.fetchQuery({ queryKey: queryKeys.lecture(lectureId), queryFn: () => getLecturePlayback(lectureId), staleTime: 0 }),
+        PLAYBACK_FETCH_TIMEOUT_MS,
+      );
+      if (!data.audioUrl) throw new Error('lecture has no audio link');
+    }
     title = data.title;
     sheikhName = data.sheikhName;
     durationSec = data.durationSec;

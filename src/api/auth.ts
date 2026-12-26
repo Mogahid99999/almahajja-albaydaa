@@ -888,14 +888,16 @@ export async function signOut(): Promise<CurrentUser | null> {
 }
 
 async function signOutInner(): Promise<CurrentUser | null> {
-  // The global sign-out revokes server-side but fails on a network hiccup or a
+  // The sign-out revokes server-side but fails on a network hiccup or a
   // stale refresh token — which used to leave the button visibly dead. Fall
   // back to clearing the LOCAL session so signing out always takes effect.
   // Bounded so a stalled server revoke (or a stuck GoTrue lock) can't hang the
   // sign-out spinner forever — on timeout we still guarantee a LOCAL sign-out,
   // which is what actually returns the app to the guest session.
   try {
-    const { error } = await withAuthTimeout(supabase.auth.signOut());
+    // This device only. The default ends the account's sessions everywhere: signing out on one phone
+    // left the student's other phone rejected by the server, with no lecture playing (2026-12-27).
+    const { error } = await withAuthTimeout(supabase.auth.signOut({ scope: 'local' }));
     if (error) throw error;
   } catch {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
