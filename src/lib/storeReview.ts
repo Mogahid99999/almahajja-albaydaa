@@ -6,10 +6,12 @@
  *  1. The official in-app review window (Google Play In-App Review / App Store
  *     SKStoreReviewController) through expo-store-review. Per both stores'
  *     policies it is NEVER opened from a button and never depends on the
- *     internal stars: it is asked for only at a natural pause (a lecture just
- *     completed, app in front) once the person has really used the app, and at
- *     most once every ASK_GAP_DAYS. The stores keep their own quota on top and
- *     may show nothing — there is no way to know, so nothing waits on it.
+ *     internal stars: it is asked for only at a natural pause (a lecture
+ *     completed, or a live attended and left) once the person has really used
+ *     the app, and at most once every ASK_GAP_DAYS. A pause reached with the
+ *     screen off waits for the return to the app (owner, 2026-12-26: people
+ *     who listen that way were never asked). The stores keep their own quota on
+ *     top and may show nothing — there is no way to know, so nothing waits on it.
  *  2. A button («قيّم التطبيق في المتجر») that opens the store's review page
  *     directly — what both stores advise for a button.
  *
@@ -35,12 +37,10 @@ const native =
 const APP_STORE_ID = '6791291132';
 const androidPackage = Constants.expoConfig?.android?.package ?? 'com.riwaqalilm.app';
 
-const FIRST_SEEN_KEY = 'riwaq-store-review-first-seen';
 const LAST_ASKED_KEY = 'riwaq-store-review-last-asked';
 
-/** Real use before the first ask: three hours in front, over at least a week. */
+/** Real use before the first ask: three hours with the app in front. */
 export const MIN_USAGE_SECONDS = 3 * 3600;
-export const MIN_DAYS_INSTALLED = 7;
 /** Never ask again sooner than this (Apple caps at 3 a year; Google has its own quota). */
 export const ASK_GAP_DAYS = 120;
 const DAY_MS = 86_400_000;
@@ -48,12 +48,10 @@ const DAY_MS = 86_400_000;
 /** Pure: may the official window be asked for now? */
 export function mayAskOfficial(s: {
   now: number;
-  firstSeen: number;
   lastAsked: number | null;
   usageSeconds: number;
 }): boolean {
   if (s.usageSeconds < MIN_USAGE_SECONDS) return false;
-  if (s.now - s.firstSeen < MIN_DAYS_INSTALLED * DAY_MS) return false;
   if (s.lastAsked != null && s.now - s.lastAsked < ASK_GAP_DAYS * DAY_MS) return false;
   return true;
 }
@@ -68,49 +66,75 @@ async function readNumber(key: string): Promise<number | null> {
   }
 }
 
-/** Remember the first day this install was used (the week counts from here). */
-export async function noteFirstSeen(now = Date.now()): Promise<number> {
-  const seen = await readNumber(FIRST_SEEN_KEY);
-  if (seen != null) return seen;
-  try {
-    await AsyncStorage.setItem(FIRST_SEEN_KEY, String(now));
-  } catch {
-    // Non-fatal.
-  }
-  return now;
-}
-
 let busyElsewhere: () => boolean = () => false;
 /** The root layout says when another window is up (live, tour, update, popup, internal rating). */
 export function setStoreReviewBlocker(fn: () => boolean) {
   busyElsewhere = fn;
 }
 
-let askedThisSession = false;
+/** Let the screen settle first (the player's end, the room closing, the app coming back). */
+const SETTLE_MS = 2000;
+/** Less than this in a live is a look or a failed join, not a sitting. */
+export const MIN_LIVE_MS = 5 * 60_000;
 
-/**
- * A natural pause happened (a lecture just completed). Asks for the official
- * window if every condition holds; otherwise does nothing. Never throws.
- */
-export async function maybeAskOfficialReview(now = Date.now()): Promise<boolean> {
+let askedThisSession = false;
+/** A natural pause was reached and not answered yet (screen off, or another window was up). */
+let pending = false;
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+function tryLater() {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    void askIfPending();
+  }, SETTLE_MS);
+}
+
+/** A natural pause: ask now if the app is in front, else on the return to it. */
+export function noteReviewMoment(): void {
+  if (!native?.requestReview || askedThisSession) return;
+  pending = true;
+  if (AppState.currentState === 'active') tryLater();
+}
+
+if (native?.requestReview) {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active' && pending) tryLater();
+  });
+}
+
+let liveSince: number | null = null;
+/** Follows the live room: leaving it after a real sitting is a natural pause. */
+export function followLiveForReview(live: { inSession: boolean; connected: boolean }, now = Date.now()): void {
+  if (live.inSession) {
+    if (live.connected) liveSince ??= now;
+    return;
+  }
+  const since = liveSince;
+  liveSince = null;
+  if (since != null && now - since >= MIN_LIVE_MS) noteReviewMoment();
+}
+
+/** Asks for the official window if every condition holds; otherwise does nothing. Never throws. */
+async function askIfPending(): Promise<void> {
   try {
-    if (!native?.requestReview || askedThisSession) return false;
-    if (AppState.currentState !== 'active' || busyElsewhere()) return false;
-    const firstSeen = await noteFirstSeen(now);
+    if (!native?.requestReview || !pending || askedThisSession) return;
+    // Still pending: the next return to the app tries again.
+    if (AppState.currentState !== 'active' || busyElsewhere()) return;
+    pending = false;
+    const now = Date.now();
     const ok = mayAskOfficial({
       now,
-      firstSeen,
       lastAsked: await readNumber(LAST_ASKED_KEY),
       usageSeconds: await getUsageSeconds(),
     });
-    if (!ok) return false;
-    if (native.isAvailableAsync && !(await native.isAvailableAsync())) return false;
+    if (!ok) return;
+    if (native.isAvailableAsync && !(await native.isAvailableAsync())) return;
     askedThisSession = true;
     await AsyncStorage.setItem(LAST_ASKED_KEY, String(now));
     await native.requestReview();
-    return true;
   } catch {
-    return false;
+    // Never in the way of anything else.
   }
 }
 
@@ -132,4 +156,8 @@ export async function openStoreReviewPage(): Promise<void> {
 /** For tests. */
 export function resetStoreReviewSession() {
   askedThisSession = false;
+  pending = false;
+  liveSince = null;
+  if (timer) clearTimeout(timer);
+  timer = null;
 }

@@ -39,7 +39,7 @@ import {
 } from '@/lib/downloads';
 import { queryClient } from '@/lib/queryClient';
 import { readResumePosition, saveResumePosition } from '@/lib/resumeCache';
-import { maybeAskOfficialReview } from '@/lib/storeReview';
+import { noteReviewMoment } from '@/lib/storeReview';
 import { usePlayerStore, type PlaybackRate } from '@/stores/playerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -728,9 +728,7 @@ function persist(positionSec: number, finished = false) {
       // A finished lecture is the natural pause for the official store rating
       // window (src/lib/storeReview.ts decides whether it may appear at all);
       // never on top of a badge celebration.
-      if (justCompleted && !newBadges?.length) {
-        setTimeout(() => void maybeAskOfficialReview(), 1500);
-      }
+      if (justCompleted && !newBadges?.length) noteReviewMoment();
     })
     .catch(() => {});
 }

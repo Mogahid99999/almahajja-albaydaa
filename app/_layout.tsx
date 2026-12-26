@@ -55,7 +55,7 @@ import { AppPopup } from '@/components/AppPopup';
 import { appPopupPending } from '@/stores/appPopupStore';
 import { useCelebrationStore } from '@/stores/celebrationStore';
 import { useTourStore } from '@/stores/tourStore';
-import { setStoreReviewBlocker } from '@/lib/storeReview';
+import { followLiveForReview, setStoreReviewBlocker } from '@/lib/storeReview';
 import { hrefOf, useAutoUpdate, useOpeningUpdate } from '@/lib/autoUpdate';
 import { colors, radius } from '@/constants/theme';
 import {
@@ -440,6 +440,9 @@ function NotificationsBootstrap() {
         useTourStore.getState().isActive ||
         useTourStore.getState().startHereVisible ||
         !!useCelebrationStore.getState().current,
+    );
+    return useLiveStore.subscribe((s) =>
+      followLiveForReview({ inSession: s.session !== null, connected: s.conn === 'ok' || s.conn === 'poor' }),
     );
   }, []);
   // iOS deferred-gender flow: a women's-section lecture opened (via a
