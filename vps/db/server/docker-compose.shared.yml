@@ -22,7 +22,7 @@ services:
     mem_limit: 256m
   functions:
     <<: *log
-    mem_limit: 768m
+    mem_limit: 1536m
   meta:
     <<: *log
     mem_limit: 192m
