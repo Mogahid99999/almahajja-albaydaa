@@ -73,9 +73,11 @@ type FakePlayer = {
   addListener: (name: string, cb: (s: Record<string, unknown>) => void) => void;
 };
 const mockPlayers: FakePlayer[] = [];
+const mockSources: unknown[] = [];
 jest.mock('expo-audio', () => ({
   setAudioModeAsync: async () => {},
-  createAudioPlayer: () => {
+  createAudioPlayer: (src: { uri?: string } | string) => {
+    mockSources.push(typeof src === 'string' ? src : src?.uri);
     const p: FakePlayer = {
       playing: false,
       currentTime: 0,
@@ -333,5 +335,28 @@ describe('a lecture kept without its link (refused session, 2026-12-27)', () => 
     mockGetLecturePlayback.mockResolvedValue(playback('L9', { audioUrl: '' }));
     await expect(controller.playLecture('L9')).rejects.toThrow('no audio link');
     expect(mockPlayers).toHaveLength(0);
+  });
+});
+
+describe('a downloaded file that does not open', () => {
+  test('is played from the internet at the second retry, and stays downloaded', async () => {
+    jest.useFakeTimers();
+    try {
+      const { controller } = fresh();
+      mockLocalUriFor.mockReturnValue('content://x/1.mp3');
+      mockReadDownloadMeta.mockReturnValue({ id: 'L10', title: 'درس', sheikhName: null, durationSec: 100, sectionTitle: null });
+      mockGetLecturePlayback.mockResolvedValue(playback('L10'));
+      await controller.playLecture('L10');
+      const fail = async () => {
+        mockPlayers[mockPlayers.length - 1].statusCb?.({ playing: false, isLoaded: false, error: 'Source error', currentTime: 0, duration: 0 });
+        await jest.advanceTimersByTimeAsync(1600);
+      };
+      await fail();
+      expect(mockSources[mockSources.length - 1]).toBe('content://x/1.mp3');
+      await fail();
+      expect(mockSources[mockSources.length - 1]).toBe('https://cdn/L10.mp3');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

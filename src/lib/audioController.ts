@@ -203,7 +203,7 @@ let loadGen = 0;
 /** Options accepted by the load path. `restart` forces playback from 0:00.
  * `_isErrorRetry` is internal-only (see `onStatus`'s error handling below) — it
  * marks a load as a silent auto-retry so it doesn't reset `errorRetryCount`. */
-type LoadOpts = { startAtSec?: number; restart?: boolean; _isErrorRetry?: boolean };
+type LoadOpts = { startAtSec?: number; restart?: boolean; _isErrorRetry?: boolean; /** The downloaded file does not open: from the internet this time. */ _stream?: boolean };
 
 // A streamed track's `status.error` is often a transient hiccup (weak/flapping
 // signal) rather than a real failure — expo-audio has no built-in retry, so left
@@ -459,7 +459,9 @@ function onStatus(status: AudioStatus) {
       s.setLoading(true);
       setTimeout(() => {
         if (currentId !== id) return; // superseded by a newer load — drop it
-        reloadCurrent(id, { startAtSec: at, _isErrorRetry: true });
+        // A downloaded file that does not open twice is played from the internet, if there is any.
+        const stream = errorRetryCount >= MAX_ERROR_RETRIES && localUriFor(id) != null && isOnlineSync();
+        reloadCurrent(id, { startAtSec: at, _isErrorRetry: true, ...(stream ? { _stream: true } : null) });
       }, ERROR_RETRY_DELAY_MS);
     } else {
       s.setLoading(false);
@@ -941,7 +943,7 @@ async function loadLectureBody(lectureId: string, gen: number, opts?: LoadOpts) 
   // one so it can't commit a stale track over the newer one (rapid switching).
   if (gen !== loadGen) return;
 
-  const localUri = localUriFor(lectureId);
+  const localUri = opts?._stream ? null : localUriFor(lectureId);
   const meta = localUri ? readDownloadMeta(lectureId) : null;
 
   // ── Fast path: downloaded + cached sidecar → start now, refresh later. ──

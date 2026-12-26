@@ -538,8 +538,10 @@ export function listDownloadedAttachmentIds(): string[] {
  * on the content:// URI; a bare local file (iOS) is a sync `.exists`. To avoid a
  * FALSE "missing" at a cold start — when the SAF content provider is briefly
  * unavailable and `getInfoAsync` throws — a thrown check is retried a couple of
- * times with a short backoff. Only after those retries still can't confirm the
- * file is it treated as gone.
+ * times with a short backoff. Still no answer is not «gone»: the entry stays. It was
+ * dropped for good, and lectures that were on the phone showed as not downloaded
+ * (student's complaint, 2026-12-02). Only the provider's own «no» ends it; a file that
+ * then does not open is played from the internet (audioController).
  */
 async function entryFileExists(entry: ManifestEntry): Promise<boolean> {
   if (entry.safUri) {
@@ -552,7 +554,7 @@ async function entryFileExists(entry: ManifestEntry): Promise<boolean> {
         if (attempt < 2) await new Promise((r) => setTimeout(r, 400));
       }
     }
-    return false; // couldn't confirm after retries → treat as missing
+    return true;
   }
   try {
     return fileFor(entry.relativePath).exists;

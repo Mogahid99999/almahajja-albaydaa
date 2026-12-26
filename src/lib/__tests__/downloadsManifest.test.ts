@@ -229,3 +229,28 @@ describe('the list survives the app being closed while it is written (complaint 
     expect(dl.getDownloadedCards()).toHaveLength(3);
   });
 });
+
+describe('a download that could not be checked (complaint of 2026-12-02: «after a while it shows as not downloaded»)', () => {
+  const legacy = () => require('expo-file-system/legacy') as { getInfoAsync: jest.Mock };
+  /** As a lecture kept in the phone's public folder is listed. */
+  function listed() {
+    mockFiles.set('file:///doc/المحجة البيضاء/.manifest.json', JSON.stringify({ 'lec-2': { ...META, relativePath: 'التوحيد/الدرس الثاني.mp3', safUri: 'content://x/2.mp3' } }));
+    return freshDownloads();
+  }
+
+  test('stays while the storage does not answer', async () => {
+    const dl = listed();
+    expect(dl.listDownloadedIds()).toEqual(['lec-2']);
+    legacy().getInfoAsync.mockRejectedValue(new Error('provider not ready'));
+    expect(await dl.verifyDownload('lec-2')).toBe(true);
+    expect(await dl.verifyDownloads()).toEqual([]);
+    expect(dl.listDownloadedIds()).toEqual(['lec-2']);
+  });
+
+  test('goes when the storage says the file is gone', async () => {
+    const dl = listed();
+    legacy().getInfoAsync.mockResolvedValue({ exists: false });
+    expect(await dl.verifyDownload('lec-2')).toBe(false);
+    expect(dl.listDownloadedIds()).toEqual([]);
+  });
+});
