@@ -56,6 +56,23 @@ export type PassageWord = JudgeWord & { g: number; w: number; text: string; also
 
 const LETTER = /[\u0621-\u064A\u0671]/;
 const refs = new Map<number, QlRefWord[]>();
+/** Waits before asking again for an ayah's words. */
+const AGAIN_MS = [1000, 3000];
+/**
+ * An ayah's words from the engine. The first asking ever downloads them, and that can fail on a
+ * weak connection right after the model came down (first day on the store, 2026-12-26: the same
+ * phone had them a minute later); asking again fetches what is missing, so he need not start over.
+ */
+async function askReference(surah: number, ayah: number): Promise<QlRefWord[]> {
+  for (let i = 0; ; i++) {
+    try {
+      return await ql!.reference(surah, ayah);
+    } catch (e) {
+      if (i >= AGAIN_MS.length) throw e;
+      await new Promise((r) => setTimeout(r, AGAIN_MS[i]));
+    }
+  }
+}
 
 /** The words of ayat a..b (global indices), in order. Throws 'passage_mismatch' when the page and the reference disagree. */
 export async function loadPassage(a: number, b: number): Promise<PassageWord[]> {
@@ -66,7 +83,7 @@ export async function loadPassage(a: number, b: number): Promise<PassageWord[]> 
   const out: PassageWord[] = [];
   for (let g = a; g <= b; g++) {
     const s = suraOf(g);
-    const ref = refs.get(g) ?? (await ql.reference(s + 1, g - suraStart(s) + 1));
+    const ref = refs.get(g) ?? (await askReference(s + 1, g - suraStart(s) + 1));
     refs.set(g, ref);
     out.push(...ayahWords(g, text[g].split(' '), ref, clean));
   }

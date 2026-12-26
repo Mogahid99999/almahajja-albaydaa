@@ -64,6 +64,26 @@ it('loadPassage keys words by ayah and position', async () => {
   expect(ws.every((w) => w.ayah === 0)).toBe(true);
 });
 
+it('the ayah words are asked for again when their first download fails, then the failure is told', async () => {
+  jest.useFakeTimers();
+  try {
+    await engineReady({ isGuest: false, gender: 'male' });
+    const four = [word([5]), word([7]), word([8]), word([9])];
+    mockRef.mockRejectedValueOnce(new Error('The reference data is not on this device.')).mockResolvedValueOnce(four);
+    const got = loadPassage(0, 0);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(await got).toHaveLength(4);
+    mockRef.mockReset();
+    mockRef.mockRejectedValue(new Error('offline'));
+    const lost = expect(loadPassage(1, 1)).rejects.toThrow('offline');
+    await jest.advanceTimersByTimeAsync(5000);
+    await lost;
+    expect(mockRef).toHaveBeenCalledTimes(3);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('a page mark that is not recited is shown with the word after it', () => {
   const ws = ayahWords(32, ['۞', 'إِنَّ', 'ٱللَّهَ'], [word([1]), word([2])]);
   expect(ws.map((w) => [w.w, w.text])).toEqual([[1, 'إِنَّ'], [2, 'ٱللَّهَ']]);
