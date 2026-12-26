@@ -65,7 +65,58 @@ export function near(forms: readonly (readonly number[])[], said: readonly numbe
   });
 }
 
+/**
+ * What was heard is the end of this word and nothing else: every sound its own, in order, to its last
+ * consonant. The engine often loses the beginning of a word said alone after a silence: «رَبُّكَ» was
+ * heard «كَ», «ٱلرَّحۡمَٰنِ» «َمَان» (students' reports, 2026-12-26). 'part': all its own too, but its
+ * last consonant has not come: he may still be saying it.
+ */
+export function tailOf(forms: readonly (readonly number[])[], said: readonly number[]): boolean | 'part' {
+  const s = said.map(short);
+  if (s.length < 2) return false;
+  let part = false;
+  const whole = forms.some((form) => {
+    const f = form.map(short);
+    const end = f.reduce((at, t, i) => (t < FIRST_VOWEL ? i : at), -1);
+    let i = f.length - 1;
+    let last = false;
+    for (let j = s.length - 1; j >= 0; j--, i--) {
+      while (i >= 0 && f[i] !== s[j]) i--;
+      if (i < 0) return false;
+      if (i === end) last = true;
+    }
+    part = true;
+    return last;
+  });
+  return whole || (part && 'part');
+}
+
+/** Sounds at the end of what he says that must also be the passage's, and how much may differ. */
+const BACK_TAIL = 6;
+const BACK_DIFFS = 0.34;
+/** What was said is found, near enough, within `text`: he is reading again what comes before the word he is stopped at. */
+export function within(text: readonly number[], said: readonly number[]): boolean {
+  const off = (s: readonly number[]): number => {
+    let d = new Array<number>(text.length + 1).fill(0);
+    s.forEach((t, i) => {
+      const e = [i + 1];
+      for (let j = 1; j <= text.length; j++) e.push(Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + (short(text[j - 1]) === short(t) ? 0 : 1)));
+      d = e;
+    });
+    return Math.min(...d) / s.length;
+  };
+  return said.length >= BACK_TAIL && off(said) <= BACK_DIFFS && off(said.slice(-BACK_TAIL)) <= BACK_DIFFS;
+}
+/** Words before the one he is stopped at that he may go back to. */
+const BACK_WORDS = 25;
+
 type Sized = { behindMax: number; behindKeep: number; ahead: number };
+
+/**
+ * The follower's result, and with `hold` what his last attempt was: roughly the word expected
+ * (`near`), the end of it alone (`tail`; 'part': its beginning, so far), or the words before it read again (`back`).
+ */
+export type Heard = FollowResult & { near?: boolean; tail?: boolean | 'part'; back?: boolean };
 
 export class Follower {
   private w0 = 0;
@@ -95,7 +146,7 @@ export class Follower {
    * the same word said earlier — «وَمِن شَرِّ» comes three times in al-Falaq, and the third was
    * tied to the first (the owner's takes, 2026-12-25).
    */
-  feed(heard: readonly number[], since?: { ms: readonly number[]; floor: number; next: number }): FollowResult & { near?: boolean } {
+  feed(heard: readonly number[], since?: { ms: readonly number[]; floor: number; next: number }): Heard {
     if (since && since.floor > this.floor && this.last) {
       const r = this.last;
       // Measured on six reciters: keeping a word or more before it in view made a word said alone pass less often.
@@ -132,7 +183,14 @@ export class Follower {
     // His last attempt: what he said since the last stop, after his last pause.
     let i = heard.length;
     while (i > 0 && since.ms[i - 1] >= since.floor && (i === heard.length || since.ms[i] - since.ms[i - 1] < PAUSE_MS)) i--;
-    return { ...out, near: near(words[since.next].forms, heard.slice(i)) };
+    const { forms } = words[since.next];
+    const said = heard.slice(i);
+    const text = words.slice(Math.max(0, since.next - BACK_WORDS), since.next).flatMap((w) => w.forms[0] ?? []);
+    // A word drawn out or said haltingly comes in pieces: all he has said since the stop is looked at too.
+    let j = heard.length;
+    while (j > 0 && since.ms[j - 1] >= since.floor) j--;
+    const all = heard.slice(j);
+    return { ...out, near: near(forms, said), tail: tailOf(forms, said) === true || tailOf(forms, all), back: within(text, said) || within(text, all) };
   }
 
   /** The settled words, then the view, then what was not reached. */
@@ -202,13 +260,13 @@ export type LiveState = {
   floor: number;
   /** The take's time of the last vibration. */
   rang: number;
-  /** Words the app itself said aloud and still asks for (with `hold`). */
-  given: Set<number>;
+  /** Words the app itself said aloud and still asks for (with `hold`), and how many times it said each. */
+  given: Map<number, number>;
   /** With `hold`: the take's time at which each word read was read (the end of it). */
   shownAt: Map<number, number>;
 };
 
-export const startLive = (n: number): LiveState => ({ words: Array.from({ length: n }, () => 'hidden' as const), next: 0, furthest: 0, slips: new Set(), stuck: null, maybe: new Map(), floor: 0, rang: 0, given: new Set(), shownAt: new Map() });
+export const startLive = (n: number): LiveState => ({ words: Array.from({ length: n }, () => 'hidden' as const), next: 0, furthest: 0, slips: new Set(), stuck: null, maybe: new Map(), floor: 0, rang: 0, given: new Map(), shownAt: new Map() });
 
 /**
  * A new attempt at the word he is stopped at: sounds that begin after a pause of PAUSE_MS, judged
@@ -221,6 +279,10 @@ const REREAD = 3;
 const PAUSE_MS = 450;
 const QUIET_MS = 900;
 const LONG_MS = 3000;
+/** In the middle of the word asked for he may draw it out or take a breath: more quiet is waited for. */
+const PART_MS = 1800;
+/** The app says a word this many times at most: he has answered each time, and goes on with the word left red. */
+const SAID_MOST = 2;
 
 const waiting = (w: LiveWord) => w === 'hidden' || w === 'slip';
 const settle = (s: Omit<LiveState, 'next' | 'stuck'>, hold: boolean, stuck: number | null): LiveState => {
@@ -240,7 +302,7 @@ const settle = (s: Omit<LiveState, 'next' | 'stuck'>, hold: boolean, stuck: numb
  * take's time now. `buzz`: the word to shake and vibrate for; null otherwise. `tried`: the word a
  * slip was just believed at, or that he has just tried again and not read; null otherwise.
  */
-export function step(prev: LiveState, r: FollowResult & { near?: boolean }, ms: readonly number[], mode: LiveMode = EASY, now: number = (ms[ms.length - 1] ?? -1) + 1): { state: LiveState; buzz: number | null; tried: number | null } {
+export function step(prev: LiveState, r: Heard, ms: readonly number[], mode: LiveMode = EASY, now: number = (ms[ms.length - 1] ?? -1) + 1): { state: LiveState; buzz: number | null; tried: number | null } {
   const words = prev.words.slice();
   const slips = new Set(prev.slips);
   const maybe = new Map<number, number>();
@@ -262,7 +324,7 @@ export function step(prev: LiveState, r: FollowResult & { near?: boolean }, ms: 
   // he waits for the app. Once he is quiet, what he said is weighed as it is (Honor X7c, 2026-12-25:
   // «وَٱدۡعُواْ» said five times).
   const quiet = now - (ms[ms.length - 1] ?? now) >= QUIET_MS;
-  const passed = (j: number) => prev.given.has(j) && (roughly(j) || (j + 1 < n && read(j + 1)) || (j === prev.next && quiet && r.near === true));
+  const passed = (j: number) => prev.given.has(j) && (roughly(j) || (j + 1 < n && read(j + 1)) || (j === prev.next && quiet && (r.near === true || r.tail === true)));
   let buzz: number | null = null;
   let floor = prev.floor;
   const shownAt = new Map(prev.shownAt);
@@ -307,7 +369,8 @@ export function step(prev: LiveState, r: FollowResult & { near?: boolean }, ms: 
       // Another word said where this one is due is often heard as a word he has already read,
       // read again badly («فالمدبرات أمرا» as «فالزاجرات زجرا», the owner's take of 2026-12-25): going
       // back is no mistake, but a word he had read and now is not itself is not going back.
-      for (let j = k - 1; j >= 0 && j >= k - REREAD && !flag; j--) flag = !waiting(words[j]) && r.marks[j] === 'wrong' && fresh(j) && at(from(j)) > (shownAt.get(j) ?? -1);
+      // A word passed without being heard in full (`missed`) he may well say again, and be heard no better.
+      for (let j = k - 1; j >= 0 && j >= k - REREAD && !flag; j--) flag = !waiting(words[j]) && words[j] !== 'missed' && r.marks[j] === 'wrong' && fresh(j) && at(from(j)) > (shownAt.get(j) ?? -1);
       for (let j = k + 1; j < n && !flag; j++) flag = from(j) >= 0 && r.marks[j] !== 'skipped' && at(from(j)) > after;
       if (flag && free(k)) {
         words[k] = 'shown';
@@ -326,7 +389,7 @@ export function step(prev: LiveState, r: FollowResult & { near?: boolean }, ms: 
     }
   }
   const furthest = Math.max(prev.furthest, r.current);
-  const state = settle({ words, slips, maybe, furthest, floor, rang: prev.rang, given: prev.given, shownAt }, mode.hold, buzz ?? prev.stuck);
+  let state = settle({ words, slips, maybe, furthest, floor, rang: prev.rang, given: prev.given, shownAt }, mode.hold, buzz ?? prev.stuck);
   // Still stopped at the same word: he has spoken again since the last vibration, and it is not that word he is in the middle of.
   let tried: number | null = buzz;
   const last = ms[ms.length - 1] ?? -1;
@@ -336,9 +399,16 @@ export function step(prev: LiveState, r: FollowResult & { near?: boolean }, ms: 
     // The first sound since the last vibration that begins after a pause.
     let from = -1;
     for (let j = i; j < ms.length && from < 0; j++) if (j === 0 || ms[j] - ms[j - 1] >= PAUSE_MS) from = j;
-    if (from >= 0 && ms.length - from >= ATTEMPT_SOUNDS && (now - last >= QUIET_MS || last - ms[from] >= LONG_MS)) {
-      tried = state.stuck;
-      if (mode.again) buzz = state.stuck;
+    // Going back to read up to the word is no attempt at it that failed: the app would speak over him.
+    if (from >= 0 && !r.back && ms.length - from >= ATTEMPT_SOUNDS && (now - last >= (r.tail === 'part' ? PART_MS : QUIET_MS) || last - ms[from] >= LONG_MS)) {
+      if (mode.hold && quiet && (prev.given.get(state.stuck) ?? 0) >= SAID_MOST) {
+        words[state.stuck] = 'missed';
+        shownAt.set(state.stuck, last);
+        state = settle({ words, slips, maybe, furthest, floor: Math.max(floor, last + 1), rang: last + 1, given: prev.given, shownAt }, true, null);
+      } else {
+        tried = state.stuck;
+        if (mode.again) buzz = state.stuck;
+      }
     }
   }
   // What he says next is weighed from the last sound heard, not from the clock: he may answer at once.
@@ -364,12 +434,12 @@ export function peek(prev: LiveState, ks: readonly number[], now: number, mode: 
 export function blame(prev: LiveState, ks: readonly number[], now: number, mode: LiveMode = EASY): LiveState {
   const words = prev.words.slice();
   const slips = new Set(prev.slips);
-  const given = new Set(prev.given);
+  const given = new Map(prev.given);
   for (const k of ks) {
     if (!waiting(words[k])) continue;
     words[k] = 'slip';
     slips.add(k);
-    given.add(k);
+    given.set(k, (given.get(k) ?? 0) + 1);
   }
   return settle({ words, slips, maybe: new Map(), furthest: prev.furthest, floor: Math.max(prev.floor, now), rang: Math.max(prev.rang, now), given, shownAt: prev.shownAt }, mode.hold, ks[0] ?? prev.stuck);
 }
