@@ -54,7 +54,7 @@ import { AppPopup } from '@/components/AppPopup';
 import { appPopupPending } from '@/stores/appPopupStore';
 import { useCelebrationStore } from '@/stores/celebrationStore';
 import { useTourStore } from '@/stores/tourStore';
-import { followLiveForReview, reviewPath, setStoreReviewBlocker } from '@/lib/storeReview';
+import { followLiveForReview, inLiveNow, reviewPath, setStoreReviewBlocker } from '@/lib/storeReview';
 import { hrefOf, useAutoUpdate, useOpeningUpdate } from '@/lib/autoUpdate';
 import { colors, radius } from '@/constants/theme';
 import {
@@ -390,7 +390,7 @@ function NotificationsBootstrap() {
     setStoreReviewBlocker(
       () =>
         ratingShownRef.current ||
-        !!useLiveStore.getState().session ||
+        inLiveNow(useLiveStore.getState()) ||
         storeUpdatePromptPending() ||
         appPopupPending() ||
         useTourStore.getState().isActive ||
@@ -398,7 +398,7 @@ function NotificationsBootstrap() {
         !!useCelebrationStore.getState().current,
     );
     return useLiveStore.subscribe((s) =>
-      followLiveForReview({ inSession: s.session !== null, connected: s.conn === 'ok' || s.conn === 'poor' }),
+      followLiveForReview({ inSession: inLiveNow(s), connected: s.conn === 'ok' || s.conn === 'poor' }),
     );
   }, []);
   // iOS deferred-gender flow: a women's-section lecture opened (via a

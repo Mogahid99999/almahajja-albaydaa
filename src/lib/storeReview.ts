@@ -73,10 +73,13 @@ export function setStoreReviewBlocker(fn: () => boolean) {
 const NOT_OVER = /^\/(mushaf\/.|hifz\/(session|pair|pair-ask|wait|live|exam|quiz|own|ward|pick)(\/|$)|quiz-attempt|live|sign-in|register|reset|edit-profile|lecture-note|lecture-questions|tickets|questions|admin|sheikh(\/|$))/;
 export const mayAskOver = (path: string): boolean => !NOT_OVER.test(path);
 let path = '/';
+/** The live of the screen he is on has just ended (cleared as he leaves it). */
+let liveOver = false;
 /** The root layout tells of every screen: one he comes to may be the pause that was waited for. */
 export function reviewPath(p: string): void {
   if (p === path) return;
   path = p;
+  liveOver = false;
   if (pending && AppState.currentState === 'active') tryLater();
 }
 
@@ -127,8 +130,11 @@ export function followListeningForReview(playing: boolean, now = Date.now()): vo
   lastTick = playing ? now : 0;
 }
 
+/** In a live that goes on. Once the sheikh has ended it «انتهى المجلس» stays on the screen: that is after it. */
+export const inLiveNow = (s: { session: unknown; conn: string }): boolean => !!s.session && s.conn !== 'ended';
+
 let liveSince: number | null = null;
-/** Follows the live room: leaving it after a real sitting is a natural pause. */
+/** Follows the live room: leaving it after a real sitting, or its end on the very screen that tells of it, is a natural pause. */
 export function followLiveForReview(live: { inSession: boolean; connected: boolean }, now = Date.now()): void {
   if (live.inSession) {
     if (live.connected) liveSince ??= now;
@@ -136,7 +142,9 @@ export function followLiveForReview(live: { inSession: boolean; connected: boole
   }
   const since = liveSince;
   liveSince = null;
-  if (since != null && now - since >= MIN_LIVE_MS) noteReviewMoment();
+  if (since == null || now - since < MIN_LIVE_MS) return;
+  liveOver = true;
+  noteReviewMoment();
 }
 
 /** Asks for the official window if every condition holds; otherwise does nothing. Never throws. */
@@ -144,7 +152,7 @@ async function askIfPending(): Promise<void> {
   try {
     if (!native?.requestReview || !pending || askedThisSession) return;
     // Still pending: the next return to the app tries again.
-    if (AppState.currentState !== 'active' || busyElsewhere() || !mayAskOver(path)) return;
+    if (AppState.currentState !== 'active' || busyElsewhere() || !(mayAskOver(path) || (liveOver && path.startsWith('/live')))) return;
     pending = false;
     const now = Date.now();
     const ok = mayAskOfficial({
@@ -184,6 +192,7 @@ export function resetStoreReviewSession() {
   listened = 0;
   lastTick = 0;
   path = '/';
+  liveOver = false;
   if (timer) clearTimeout(timer);
   timer = null;
 }

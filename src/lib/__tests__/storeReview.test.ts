@@ -7,6 +7,7 @@ import {
   LISTEN_MS,
   followListeningForReview,
   followLiveForReview,
+  inLiveNow,
   mayAskOfficial,
   mayAskOver,
   noteReviewMoment,
@@ -111,6 +112,37 @@ describe('when the window is asked for', () => {
     followLiveForReview({ inSession: false, connected: false }, now + MIN_LIVE_MS);
     await settle();
     expect(mockRequestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('the sheikh ends it: on «انتهى المجلس» itself, before he leaves the screen', async () => {
+    const tell = (conn: string, at: number) => followLiveForReview({ inSession: inLiveNow({ session: {}, conn }), connected: conn === 'ok' }, at);
+    reviewPath('/live/7');
+    tell('ok', now);
+    tell('reconnecting', now + MIN_LIVE_MS);
+    await settle();
+    expect(mockRequestReview).not.toHaveBeenCalled();
+    tell('ended', now + MIN_LIVE_MS);
+    await settle();
+    expect(mockRequestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('it ended with the screen off: on the return to that screen', async () => {
+    reviewPath('/live/7');
+    followLiveForReview({ inSession: true, connected: true }, now);
+    go('background');
+    followLiveForReview({ inSession: false, connected: false }, now + MIN_LIVE_MS);
+    await settle();
+    expect(mockRequestReview).not.toHaveBeenCalled();
+    go('active');
+    await settle();
+    expect(mockRequestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('something else noted before is not asked while he is about to enter a live', async () => {
+    reviewPath('/live/7');
+    noteReviewMoment();
+    await settle();
+    expect(mockRequestReview).not.toHaveBeenCalled();
   });
 
   it('a short look at a live, or a join that failed, asks nothing', async () => {
