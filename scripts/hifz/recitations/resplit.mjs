@@ -4,7 +4,9 @@
  * the sound breaks between two ayat. The sura is joined again, decoded once, cut
  * at the same places, and each ayah is encoded by itself with the frame that says
  * where it truly begins and ends.
- *   node scripts/hifz/recitations/resplit.mjs <src folder> <ffmpeg>    mp3/ → cut/
+ *   node scripts/hifz/recitations/resplit.mjs <src folder> <ffmpeg> [--mono] [--kbps 64] [--gain 4]    mp3/ → cut/
+ * --mono: one channel (a source whose two are the same) · --kbps: of the files made · --gain: decibels, for a
+ * recording lower than the other reciters. The decoded sura is kept in a file, not in memory (al-Baqarah: hours).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +15,12 @@ import path from 'node:path';
 
 import { frames } from './mp3.mjs';
 
-const [dir, ff] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : Number(args.splice(i, 2)[1]); };
+const [outKbps, gain] = [opt('--kbps'), opt('--gain')];
+const one = args.includes('--mono');
+const [dir, ff] = args.filter((a) => a !== '--mono');
+const pcmFile = path.join(dir, 'sura.pcm');
 const from = path.join(dir, 'mp3');
 const to = path.join(dir, 'cut');
 fs.mkdirSync(to, { recursive: true });
@@ -42,11 +49,12 @@ for (let s = 1; s <= 114; s++) {
   const { list, junk } = frames(whole);
   if (junk) console.log(`${s}: ${junk} bytes that are no frame`);
   const { rate, mono, kbps, spf } = list[0];
-  const ch = mono ? 1 : 2;
+  const ch = mono || one ? 1 : 2;
   // Only the sound frames, so that places are counted in them alone.
-  const r = spawnSync(ff, ['-v', 'error', '-f', 'mp3', '-i', '-', '-f', 's16le', '-ar', String(rate), '-ac', String(ch), '-'], { input: Buffer.concat(list.map((f) => whole.subarray(f.at, f.at + f.size))), maxBuffer: 4e9 });
-  const pcm = r.stdout;
-  const samples = pcm.length / (2 * ch);
+  const r = spawnSync(ff, ['-v', 'error', '-y', '-f', 'mp3', '-i', '-', ...(gain ? ['-af', `volume=${gain}dB,alimiter=limit=0.94:level=false`] : []), '-f', 's16le', '-ar', String(rate), '-ac', String(ch), pcmFile], { input: Buffer.concat(list.map((f) => whole.subarray(f.at, f.at + f.size))), maxBuffer: 4e9 });
+  const samples = fs.statSync(pcmFile).size / (2 * ch);
+  const fd = fs.openSync(pcmFile, 'r');
+  const sound = (a, z) => { const b = Buffer.alloc((z - a) * 2 * ch); fs.readSync(fd, b, 0, b.length, a * 2 * ch); return b; };
   if (Math.abs(samples - list.length * spf) > 2 * spf) { lost++; console.log(`${s}: ${samples} samples for ${list.length * spf}. ${String(r.stderr).slice(0, 120)}`); }
   const cuts = [0];
   let byte = 0;
@@ -57,8 +65,10 @@ for (let s = 1; s <= 114; s++) {
     cuts.push(Math.min(samples, k * spf + LATE));
   }
   cuts[cuts.length - 1] = samples;
-  const jobs = files.map((f, i) => () => encode(pcm.subarray(cuts[i] * 2 * ch, cuts[i + 1] * 2 * ch), path.join(to, f), rate, ch, kbps));
+  const jobs = files.map((f, i) => () => encode(sound(cuts[i], cuts[i + 1]), path.join(to, f), rate, ch, outKbps ?? kbps));
   await Promise.all(Array.from({ length: os.cpus().length }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await j(); }));
+  fs.closeSync(fd);
   if (s % 20 === 0) console.log(s);
 }
+fs.rmSync(pcmFile, { force: true });
 console.log('done', fs.readdirSync(to).length, 'files;', lost, 'suras with lost sound');
